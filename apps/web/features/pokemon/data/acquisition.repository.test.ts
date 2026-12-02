@@ -427,7 +427,7 @@ describe("Acquisition Repository & Atomic Pull Transaction", () => {
                .fn()
                .mockResolvedValue({ totalBalance: 500, reservedBalance: 0 }),
          },
-         // 499 hours logged (1,796,400s across 42 days <= 43,200s/day) -> ineligible for Legendary (requires 1,800,000s)
+         // 499 hours logged (1,796,400s across 42 days <= 50,400s/day) -> ineligible for Legendary (requires 1,800,000s)
          dailyStudyLog: {
             findMany: vi.fn().mockResolvedValue(
                Array.from({ length: 42 }, (_, i) => ({
@@ -496,7 +496,7 @@ describe("Acquisition Repository & Atomic Pull Transaction", () => {
                .fn()
                .mockResolvedValue({ totalBalance: 500, reservedBalance: 0 }),
          },
-         // Exactly 500 hours logged (1,800,000s across 42 days <= 43,200s/day) -> eligible for Legendary!
+         // Exactly 500 hours logged (1,800,000s across 42 days <= 50,400s/day) -> eligible for Legendary!
          dailyStudyLog: {
             findMany: vi.fn().mockResolvedValue(
                Array.from({ length: 42 }, (_, i) => ({

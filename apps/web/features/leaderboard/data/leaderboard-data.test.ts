@@ -745,7 +745,7 @@ describe("buildScoreboardViewModel", () => {
          expect(result.standings[0].totalLoggedClock).toBe("06:00:00");
       });
 
-      it("caps todayLoggedSeconds at 12h while preserving raw dailyLogs for admin override", () => {
+      it("caps todayLoggedSeconds at 14h while preserving raw dailyLogs for admin override", () => {
          const today = new Date("2026-10-05T14:30:00.000Z");
          const challengeWithLongLog: RawChallengePayload = {
             ...mockChallenge,
@@ -779,9 +779,9 @@ describe("buildScoreboardViewModel", () => {
             today
          );
 
-         expect(result.standings[0].todayLoggedSeconds).toBe(43_200);
-         expect(result.standings[0].todayLoggedClock).toBe("12:00:00");
-         expect(result.standings[0].totalLoggedSeconds).toBe(43_200);
+         expect(result.standings[0].todayLoggedSeconds).toBe(50_400);
+         expect(result.standings[0].todayLoggedClock).toBe("14:00:00");
+         expect(result.standings[0].totalLoggedSeconds).toBe(50_400);
          expect(result.standings[0].dailyLogs?.["2026-10-05"]).toBe(57_600);
       });
    });
