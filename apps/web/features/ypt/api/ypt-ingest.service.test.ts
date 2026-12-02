@@ -187,10 +187,10 @@ describe("ingestYptActivity", () => {
       } as any);
       vi.mocked(studyRewardService.processStudyReward).mockResolvedValue({
          ok: true,
-         coinsCredited: 1_200,
+         coinsCredited: 1_400,
          fractionalSecondsRemaining: 0,
          isDuplicate: false,
-         eligibleSeconds: 43_200,
+         eligibleSeconds: 50_400,
       });
 
       const result = await ingestYptActivity({

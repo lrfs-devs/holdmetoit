@@ -123,7 +123,7 @@ describe("duration constants", () => {
    it("exposes specification limits", () => {
       expect(MIN_WEEKLY_TARGET_SECONDS).toBe(3_600);
       expect(MAX_WEEKLY_TARGET_SECONDS).toBe(378_000);
-      expect(MAX_COUNTED_DAILY_STUDY_SECONDS).toBe(43_200);
+      expect(MAX_COUNTED_DAILY_STUDY_SECONDS).toBe(50_400);
       expect(MAX_DAILY_LOG_SECONDS).toBe(72_000);
    });
 });
@@ -185,19 +185,19 @@ describe("decomposeSecondsToParts", () => {
 });
 
 describe("capDailyStudySeconds", () => {
-   it("returns the original duration when under 12 hours", () => {
+   it("returns the original duration when under 14 hours", () => {
       expect(capDailyStudySeconds(0)).toBe(0);
       expect(capDailyStudySeconds(3_600)).toBe(3_600);
-      expect(capDailyStudySeconds(43_199)).toBe(43_199);
+      expect(capDailyStudySeconds(50_399)).toBe(50_399);
       expect(capDailyStudySeconds(MAX_COUNTED_DAILY_STUDY_SECONDS)).toBe(
-         43_200
+         50_400
       );
    });
 
-   it("caps durations exceeding 12 hours to 43,200 seconds (12:00:00)", () => {
-      expect(capDailyStudySeconds(43_201)).toBe(43_200);
-      expect(capDailyStudySeconds(16 * 3_600)).toBe(43_200);
-      expect(capDailyStudySeconds(24 * 3_600)).toBe(43_200);
+   it("caps durations exceeding 14 hours to 50,400 seconds (14:00:00)", () => {
+      expect(capDailyStudySeconds(50_401)).toBe(50_400);
+      expect(capDailyStudySeconds(16 * 3_600)).toBe(50_400);
+      expect(capDailyStudySeconds(24 * 3_600)).toBe(50_400);
    });
 
    it("rejects negative numbers and non-integers", () => {
