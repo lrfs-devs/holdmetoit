@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cacheTags, invalidateTags } from "@/core/cache";
+import { prisma } from "@/core/db";
 import { toClientError } from "@/core/errors";
 import {
    DevAccessError,
@@ -20,6 +22,7 @@ import {
    appendPolledYptGroupId,
    getYptSettingsViewModel,
    listYptSettingsAuditLogs,
+   resetAllYptSettings,
    resetYptSettingsField,
    updateYptCronSettings,
 } from "../data/ypt-settings.repository";
@@ -56,8 +59,36 @@ function revalidateSettingsConsumers(): void {
       revalidatePath("/devboard");
       revalidatePath("/leaderboard");
       revalidatePath("/challenges");
+      revalidatePath("/wallet");
    } catch {
       // Ignore outside Next.js request context (e.g. Vitest)
+   }
+}
+
+async function invalidateAllChallengeScoreboards(): Promise<void> {
+   try {
+      const delegate = (
+         prisma as unknown as {
+            challenge?: {
+               findMany?: (args: unknown) => Promise<Array<{ id: string }>>;
+            };
+         }
+      )?.challenge;
+      if (typeof delegate?.findMany !== "function") {
+         return;
+      }
+
+      const challenges = await delegate.findMany({
+         where: { isDeleted: false },
+         select: { id: true },
+      });
+      if (challenges.length > 0) {
+         invalidateTags(
+            challenges.map((c) => cacheTags.challengeScoreboard(c.id))
+         );
+      }
+   } catch {
+      // Best-effort cache invalidation (safe in test / partial-mock contexts)
    }
 }
 
@@ -110,6 +141,9 @@ export async function updateYptSettingsAction(
       if (parsed.data.yptGroupIds !== undefined) {
          resetYptServiceRoster();
       }
+      if (parsed.data.maxCountedDailyStudySeconds !== undefined) {
+         await invalidateAllChallengeScoreboards();
+      }
       revalidateSettingsConsumers();
 
       return { ok: true, data: updated };
@@ -121,9 +155,10 @@ export async function updateYptSettingsAction(
          defaultCode: "UPDATE_YPT_SETTINGS_FAILED",
          defaultMessage:
             error instanceof Error &&
-            error.message.includes("Daily leaderboard limit")
+            (error.message.includes("Daily leaderboard limit") ||
+               error.message.includes("Minimum weekly target"))
                ? error.message
-               : "Failed to save YPT settings.",
+               : "Failed to save platform settings.",
       });
       return {
          ok: false,
@@ -158,6 +193,9 @@ export async function resetYptSettingsFieldAction(
       if (parsed.data.field === "yptGroupIds") {
          resetYptServiceRoster();
       }
+      if (parsed.data.field === "maxCountedDailyStudySeconds") {
+         await invalidateAllChallengeScoreboards();
+      }
       revalidateSettingsConsumers();
 
       return { ok: true, data: updated };
@@ -169,9 +207,43 @@ export async function resetYptSettingsFieldAction(
          defaultCode: "RESET_YPT_SETTINGS_FAILED",
          defaultMessage:
             error instanceof Error &&
-            error.message.includes("Daily leaderboard limit")
+            (error.message.includes("Daily leaderboard limit") ||
+               error.message.includes("Minimum weekly target"))
                ? error.message
                : "Failed to reset setting.",
+      });
+      return {
+         ok: false,
+         code: clientError.code,
+         message: clientError.message,
+      };
+   }
+}
+
+export async function resetAllYptSettingsAction(): Promise<
+   YptSettingsActionResult<YptSettingsViewModel>
+> {
+   try {
+      const devUser = await requireDevUser();
+
+      const updated = await resetAllYptSettings({
+         id: devUser.id,
+         username: devUser.username,
+         displayName: devUser.displayName,
+      });
+
+      resetYptServiceRoster();
+      await invalidateAllChallengeScoreboards();
+      revalidateSettingsConsumers();
+
+      return { ok: true, data: updated };
+   } catch (error) {
+      if (isDevAccessError(error)) return FORBIDDEN;
+
+      const clientError = toClientError(error, {
+         scope: "ypt_settings.reset_all",
+         defaultCode: "RESET_ALL_YPT_SETTINGS_FAILED",
+         defaultMessage: "Failed to reset all platform settings.",
       });
       return {
          ok: false,

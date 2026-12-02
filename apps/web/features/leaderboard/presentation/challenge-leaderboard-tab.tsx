@@ -2242,6 +2242,12 @@ export function ChallengeLeaderboardTab({
                   }}
                   challengeId={challenge.id}
                   participant={targetOverrideParticipant}
+                  minTargetSeconds={
+                     challenge.studyLimits?.minWeeklyTargetSeconds
+                  }
+                  maxTargetSeconds={
+                     challenge.studyLimits?.maxWeeklyTargetSeconds
+                  }
                />
 
                {/* Admin Pardon Modal (FEAT-PUN-04) */}

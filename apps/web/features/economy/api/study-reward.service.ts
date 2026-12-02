@@ -166,6 +166,7 @@ export async function processStudyReward(
          userId: targetUserId,
          studySessionId: log.id,
          eligibleSeconds,
+         secondsPerCoin: settings.coinSecondsPerCoin,
          sourceType: "DAILY_STUDY_LOG",
          idempotencyKey,
          metadata: {

@@ -156,6 +156,8 @@ export function buildScoreboardViewModel(
    limits?: {
       maxCountedDailyStudySeconds?: number;
       maxDailyStudySeconds?: number;
+      minWeeklyTargetSeconds?: number;
+      maxWeeklyTargetSeconds?: number;
    }
 ): ChallengeScoreboardViewModel {
    const maxCountedDailyStudySeconds =
@@ -530,6 +532,12 @@ export function buildScoreboardViewModel(
       studyLimits: {
          maxCountedDailyStudySeconds,
          maxDailyStudySeconds,
+         ...(limits?.minWeeklyTargetSeconds !== undefined
+            ? { minWeeklyTargetSeconds: limits.minWeeklyTargetSeconds }
+            : {}),
+         ...(limits?.maxWeeklyTargetSeconds !== undefined
+            ? { maxWeeklyTargetSeconds: limits.maxWeeklyTargetSeconds }
+            : {}),
       },
       currentUser: {
          isLoggedIn: Boolean(currentUserId),
@@ -693,5 +701,7 @@ export async function getChallengeScoreboard(
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
       maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
       maxDailyStudySeconds: settings.maxDailyStudySeconds,
+      minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,
    });
 }

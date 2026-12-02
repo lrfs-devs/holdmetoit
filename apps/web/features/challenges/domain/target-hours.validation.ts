@@ -1,4 +1,5 @@
 import {
+   formatSecondsToClock,
    MAX_WEEKLY_TARGET_SECONDS,
    MIN_WEEKLY_TARGET_SECONDS,
 } from "@/features/study-logs/domain/duration";
@@ -6,13 +7,30 @@ import {
 export type TargetValidationResult =
    { ok: true } | { ok: false; code: string; message: string };
 
+export interface WeeklyTargetBounds {
+   minSeconds?: number;
+   maxSeconds?: number;
+}
+
+function formatBoundLabel(seconds: number): string {
+   if (seconds % 3_600 === 0) {
+      const hours = seconds / 3_600;
+      return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+   }
+   return formatSecondsToClock(seconds);
+}
+
 /**
  * Validates declared weekly target study time in seconds (Law L7 / Law L8).
- * Must be an integer between MIN_WEEKLY_TARGET_SECONDS (1h) and MAX_WEEKLY_TARGET_SECONDS (105h).
+ * Must be an integer within `[minSeconds, maxSeconds]` (defaults: 1h .. 105h).
  */
 export function validateWeeklyTargetSeconds(
-   targetSeconds: number
+   targetSeconds: number,
+   bounds?: WeeklyTargetBounds
 ): TargetValidationResult {
+   const minSeconds = bounds?.minSeconds ?? MIN_WEEKLY_TARGET_SECONDS;
+   const maxSeconds = bounds?.maxSeconds ?? MAX_WEEKLY_TARGET_SECONDS;
+
    if (!Number.isInteger(targetSeconds)) {
       return {
          ok: false,
@@ -21,19 +39,19 @@ export function validateWeeklyTargetSeconds(
       };
    }
 
-   if (targetSeconds < MIN_WEEKLY_TARGET_SECONDS) {
+   if (targetSeconds < minSeconds) {
       return {
          ok: false,
          code: "TARGET_TOO_LOW",
-         message: "Weekly target must be at least 1 hour.",
+         message: `Weekly target must be at least ${formatBoundLabel(minSeconds)}.`,
       };
    }
 
-   if (targetSeconds > MAX_WEEKLY_TARGET_SECONDS) {
+   if (targetSeconds > maxSeconds) {
       return {
          ok: false,
          code: "TARGET_TOO_HIGH",
-         message: "Weekly target cannot exceed 105 hours.",
+         message: `Weekly target cannot exceed ${formatBoundLabel(maxSeconds)}.`,
       };
    }
 

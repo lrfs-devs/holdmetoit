@@ -35,6 +35,7 @@ export type AuditEventType =
    | "USER_ROLE_UPDATED"
    | "USERNAME_UPDATED"
    | "YPT_SETTINGS_UPDATED"
+   | "YPT_SETTINGS_RESET_ALL"
    | "YPT_GROUP_JOINED";
 
 export type AuditTargetType =

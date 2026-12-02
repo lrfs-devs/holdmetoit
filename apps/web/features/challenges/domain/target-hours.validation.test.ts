@@ -31,4 +31,21 @@ describe("validateWeeklyTargetSeconds", () => {
          expect(result.code).toBe("TARGET_TOO_HIGH");
       }
    });
+
+   it("validates against custom min/max weekly target bounds", () => {
+      const customBounds = { minSeconds: 7_200, maxSeconds: 504_000 }; // 2h .. 140h
+      expect(validateWeeklyTargetSeconds(504_000, customBounds)).toEqual({
+         ok: true,
+      });
+      expect(validateWeeklyTargetSeconds(3_600, customBounds)).toEqual({
+         ok: false,
+         code: "TARGET_TOO_LOW",
+         message: "Weekly target must be at least 2 hours.",
+      });
+      expect(validateWeeklyTargetSeconds(540_000, customBounds)).toEqual({
+         ok: false,
+         code: "TARGET_TOO_HIGH",
+         message: "Weekly target cannot exceed 140 hours.",
+      });
+   });
 });

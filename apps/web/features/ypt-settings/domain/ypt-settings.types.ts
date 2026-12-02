@@ -13,6 +13,9 @@ export const YPT_SETTING_FIELDS = [
    "backupCatchUpDelaySeconds",
    "backupRetentionDays",
    "backupPrefix",
+   "coinSecondsPerCoin",
+   "minWeeklyTargetSeconds",
+   "maxWeeklyTargetSeconds",
 ] as const;
 
 export type YptSettingField = (typeof YPT_SETTING_FIELDS)[number];
@@ -30,6 +33,9 @@ export interface EffectiveYptSettings {
    backupCatchUpDelaySeconds: number;
    backupRetentionDays: number;
    backupPrefix: string;
+   coinSecondsPerCoin: number;
+   minWeeklyTargetSeconds: number;
+   maxWeeklyTargetSeconds: number;
 }
 
 export interface YptSettingsOverrides {
@@ -45,6 +51,9 @@ export interface YptSettingsOverrides {
    backupCatchUpDelaySeconds: number | null;
    backupRetentionDays: number | null;
    backupPrefix: string | null;
+   coinSecondsPerCoin: number | null;
+   minWeeklyTargetSeconds: number | null;
+   maxWeeklyTargetSeconds: number | null;
 }
 
 export type YptSettingsSources = Record<YptSettingField, SettingSource>;

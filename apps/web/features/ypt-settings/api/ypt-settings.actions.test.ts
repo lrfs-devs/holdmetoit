@@ -4,6 +4,21 @@ vi.mock("next/cache", () => ({
    revalidatePath: vi.fn(),
 }));
 
+vi.mock("@/core/cache", () => ({
+   cacheTags: {
+      challengeScoreboard: (id: string) => `challenge:${id}:scoreboard`,
+   },
+   invalidateTags: vi.fn(),
+}));
+
+vi.mock("@/core/db", () => ({
+   prisma: {
+      challenge: {
+         findMany: vi.fn().mockResolvedValue([{ id: "ch_1" }, { id: "ch_2" }]),
+      },
+   },
+}));
+
 vi.mock("@/features/auth/api/require-dev", () => ({
    DevAccessError: class DevAccessError extends Error {
       readonly code = "FORBIDDEN_NOT_DEV";
@@ -30,9 +45,13 @@ vi.mock("../data/ypt-settings.repository", () => ({
    getYptSettingsViewModel: vi.fn(),
    updateYptCronSettings: vi.fn(),
    resetYptSettingsField: vi.fn(),
+   resetAllYptSettings: vi.fn(),
    appendPolledYptGroupId: vi.fn(),
    listYptSettingsAuditLogs: vi.fn(),
 }));
+
+import { invalidateTags } from "@/core/cache";
+import { prisma } from "@/core/db";
 
 import {
    DevAccessError,
@@ -51,12 +70,16 @@ import {
    appendPolledYptGroupId,
    getYptSettingsViewModel,
    listYptSettingsAuditLogs,
+   resetAllYptSettings,
+   resetYptSettingsField,
    updateYptCronSettings,
 } from "../data/ypt-settings.repository";
 import {
    getYptSettingsAction,
    getYptSettingsAuditLogsAction,
    joinYptGroupAction,
+   resetAllYptSettingsAction,
+   resetYptSettingsFieldAction,
    searchYptGroupsAction,
    updateYptSettingsAction,
 } from "./ypt-settings.actions";
@@ -95,6 +118,11 @@ describe("ypt-settings server actions", () => {
       expect(res.ok).toBe(true);
       expect(updateYptCronSettings).toHaveBeenCalledTimes(1);
       expect(resetYptServiceRoster).toHaveBeenCalledTimes(1);
+      expect(prisma.challenge.findMany).toHaveBeenCalledTimes(1);
+      expect(invalidateTags).toHaveBeenCalledWith([
+         "challenge:ch_1:scoreboard",
+         "challenge:ch_2:scoreboard",
+      ]);
    });
 
    it("searches joined and public YPT groups", async () => {
@@ -205,5 +233,39 @@ describe("ypt-settings server actions", () => {
          expect(res.data[0].actionType).toBe("YPT_SETTINGS_UPDATED");
       }
       expect(listYptSettingsAuditLogs).toHaveBeenCalledWith(25);
+   });
+
+   it("invalidates scoreboard cache when resetting maxCountedDailyStudySeconds", async () => {
+      vi.mocked(resetYptSettingsField).mockResolvedValue({} as any);
+      const res = await resetYptSettingsFieldAction({
+         field: "maxCountedDailyStudySeconds",
+      });
+
+      expect(res.ok).toBe(true);
+      expect(resetYptSettingsField).toHaveBeenCalledWith(
+         "maxCountedDailyStudySeconds",
+         {
+            id: DEV_USER.id,
+            username: DEV_USER.username,
+            displayName: DEV_USER.displayName,
+         }
+      );
+      expect(invalidateTags).toHaveBeenCalledWith([
+         "challenge:ch_1:scoreboard",
+         "challenge:ch_2:scoreboard",
+      ]);
+   });
+
+   it("resets all overrides and invalidates roster + scoreboard caches", async () => {
+      vi.mocked(resetAllYptSettings).mockResolvedValue({} as any);
+      const res = await resetAllYptSettingsAction();
+
+      expect(res.ok).toBe(true);
+      expect(resetAllYptSettings).toHaveBeenCalledTimes(1);
+      expect(resetYptServiceRoster).toHaveBeenCalledTimes(1);
+      expect(invalidateTags).toHaveBeenCalledWith([
+         "challenge:ch_1:scoreboard",
+         "challenge:ch_2:scoreboard",
+      ]);
    });
 });

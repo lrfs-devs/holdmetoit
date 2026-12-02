@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/state/empty-state";
 import { CoinsIcon } from "@/features/economy/presentation/coins-icon";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 export const dynamic = "force-dynamic";
 
@@ -81,12 +82,14 @@ export default async function WalletPage({ searchParams }: WalletPageProps) {
    }
 
    const userId = session.user.id;
-   const [summary, history, yptId, userTrophies] = await Promise.all([
-      getWalletSummary(userId),
-      findTransactionsByUserId(userId, { page: 1, limit: 20 }),
-      getUserYptId(userId),
-      getUserTrophyBalance(userId),
-   ]);
+   const [summary, history, yptId, userTrophies, platformSettings] =
+      await Promise.all([
+         getWalletSummary(userId),
+         findTransactionsByUserId(userId, { page: 1, limit: 20 }),
+         getUserYptId(userId),
+         getUserTrophyBalance(userId),
+         getEffectiveYptSettings(),
+      ]);
 
    return (
       <div className="min-h-[calc(100vh-4rem)] bg-surface-page text-text-primary">
@@ -103,6 +106,7 @@ export default async function WalletPage({ searchParams }: WalletPageProps) {
 
             <WalletView
                initialSummary={summary}
+               secondsPerCoin={platformSettings.coinSecondsPerCoin}
                initialTransactions={history.transactions as any}
                initialPagination={history.pagination}
                isAdmin={isAdmin}

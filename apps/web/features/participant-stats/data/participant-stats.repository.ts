@@ -454,5 +454,7 @@ export async function getChallengeParticipantStats(
          isOwner,
       },
       maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
+      minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,
    };
 }

@@ -91,6 +91,8 @@ export interface ChallengeScoreboardViewModel {
    studyLimits?: {
       maxCountedDailyStudySeconds: number;
       maxDailyStudySeconds: number;
+      minWeeklyTargetSeconds?: number;
+      maxWeeklyTargetSeconds?: number;
    };
    currentUser: {
       isLoggedIn: boolean;

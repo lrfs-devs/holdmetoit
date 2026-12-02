@@ -8,13 +8,18 @@ import {
    MAX_COUNTED_DAILY_STUDY_SECONDS,
    MAX_DAILY_LOG_SECONDS,
    MAX_POSSIBLE_DAILY_SECONDS,
+   MAX_WEEKLY_TARGET_BOUND_SECONDS,
+   MAX_WEEKLY_TARGET_SECONDS,
+   MIN_WEEKLY_TARGET_SECONDS,
+   SECONDS_PER_COIN,
 } from "./ypt-settings.schema";
-import type {
-   EffectiveYptSettings,
-   SettingSource,
-   YptSettingField,
-   YptSettingsOverrides,
-   YptSettingsSources,
+import {
+   YPT_SETTING_FIELDS,
+   type EffectiveYptSettings,
+   type SettingSource,
+   type YptSettingField,
+   type YptSettingsOverrides,
+   type YptSettingsSources,
 } from "./ypt-settings.types";
 
 export interface RawYptSettingsRow {
@@ -30,6 +35,9 @@ export interface RawYptSettingsRow {
    backupCatchUpDelaySeconds?: number | null;
    backupRetentionDays?: number | null;
    backupPrefix?: string | null;
+   coinSecondsPerCoin?: number | null;
+   minWeeklyTargetSeconds?: number | null;
+   maxWeeklyTargetSeconds?: number | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -105,6 +113,9 @@ export function resolveYptSettings(
       backupCatchUpDelaySeconds: DEFAULT_BACKUP_CATCH_UP_DELAY_SECONDS,
       backupRetentionDays: DEFAULT_BACKUP_RETENTION_DAYS,
       backupPrefix: DEFAULT_BACKUP_PREFIX,
+      coinSecondsPerCoin: SECONDS_PER_COIN,
+      minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
+      maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -152,6 +163,18 @@ export function resolveYptSettings(
             ? row.backupRetentionDays
             : null,
       backupPrefix: dbPrefix,
+      coinSecondsPerCoin:
+         typeof row?.coinSecondsPerCoin === "number"
+            ? row.coinSecondsPerCoin
+            : null,
+      minWeeklyTargetSeconds:
+         typeof row?.minWeeklyTargetSeconds === "number"
+            ? row.minWeeklyTargetSeconds
+            : null,
+      maxWeeklyTargetSeconds:
+         typeof row?.maxWeeklyTargetSeconds === "number"
+            ? row.maxWeeklyTargetSeconds
+            : null,
    };
 
    const maxDailyStudySeconds = clampInt(
@@ -166,6 +189,20 @@ export function resolveYptSettings(
       fallbacks.maxCountedDailyStudySeconds,
       3_600,
       maxDailyStudySeconds
+   );
+
+   const maxWeeklyTargetSeconds = clampInt(
+      overrides.maxWeeklyTargetSeconds,
+      fallbacks.maxWeeklyTargetSeconds,
+      3_600,
+      MAX_WEEKLY_TARGET_BOUND_SECONDS
+   );
+
+   const minWeeklyTargetSeconds = clampInt(
+      overrides.minWeeklyTargetSeconds,
+      fallbacks.minWeeklyTargetSeconds,
+      60,
+      maxWeeklyTargetSeconds
    );
 
    const effective: EffectiveYptSettings = {
@@ -207,6 +244,14 @@ export function resolveYptSettings(
          3650
       ),
       backupPrefix: overrides.backupPrefix ?? fallbacks.backupPrefix,
+      coinSecondsPerCoin: clampInt(
+         overrides.coinSecondsPerCoin,
+         fallbacks.coinSecondsPerCoin,
+         1,
+         3_600
+      ),
+      minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds,
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -228,7 +273,42 @@ export function resolveYptSettings(
       backupCatchUpDelaySeconds: resolveSource("backupCatchUpDelaySeconds"),
       backupRetentionDays: resolveSource("backupRetentionDays"),
       backupPrefix: resolveSource("backupPrefix"),
+      coinSecondsPerCoin: resolveSource("coinSecondsPerCoin"),
+      minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
+      maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
    };
 
    return { effective, overrides, fallbacks, sources };
+}
+
+/**
+ * Returns a partial payload containing only the fields where `draft` differs from `baseline`
+ * so untouched settings stay NULL in the database and continue inheriting env/defaults.
+ */
+export function buildDirtyYptSettingsPatch(
+   baseline: EffectiveYptSettings,
+   draft: EffectiveYptSettings
+): Partial<EffectiveYptSettings> {
+   const patch: Partial<EffectiveYptSettings> = {};
+
+   for (const field of YPT_SETTING_FIELDS) {
+      const baseVal = baseline[field];
+      const nextVal = draft[field];
+
+      if (Array.isArray(baseVal) && Array.isArray(nextVal)) {
+         const same =
+            baseVal.length === nextVal.length &&
+            baseVal.every((v, idx) => v === nextVal[idx]);
+         if (!same) {
+            patch.yptGroupIds = nextVal;
+         }
+         continue;
+      }
+
+      if (baseVal !== nextVal) {
+         (patch as Record<string, unknown>)[field] = nextVal;
+      }
+   }
+
+   return patch;
 }

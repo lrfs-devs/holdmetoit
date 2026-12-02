@@ -6,6 +6,7 @@ import {
    BookOpen,
    Check,
    Clock,
+   Coins,
    Database,
    History,
    Info,
@@ -21,6 +22,16 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+   AlertDialog,
+   AlertDialogAction,
+   AlertDialogCancel,
+   AlertDialogContent,
+   AlertDialogDescription,
+   AlertDialogFooter,
+   AlertDialogHeader,
+   AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,17 +48,20 @@ import {
    getYptSettingsAction,
    joinYptGroupAction,
    listJoinedYptGroupsAction,
+   resetAllYptSettingsAction,
    resetYptSettingsFieldAction,
    searchYptGroupsAction,
    updateYptSettingsAction,
 } from "../api/ypt-settings.actions";
-import type {
-   EffectiveYptSettings,
-   SettingSource,
-   YptJoinedGroupSummary,
-   YptSearchGroupSummary,
-   YptSettingField,
-   YptSettingsViewModel,
+import { buildDirtyYptSettingsPatch } from "../domain/ypt-settings.domain";
+import {
+   YPT_SETTING_FIELDS,
+   type EffectiveYptSettings,
+   type SettingSource,
+   type YptJoinedGroupSummary,
+   type YptSearchGroupSummary,
+   type YptSettingField,
+   type YptSettingsViewModel,
 } from "../domain/ypt-settings.types";
 import { YptSettingsAuditDrawer } from "./ypt-settings-audit-drawer";
 
@@ -139,6 +153,8 @@ export function YptSettingsPanel() {
    const [resettingField, setResettingField] = useState<YptSettingField | null>(
       null
    );
+   const [isResetAllOpen, setIsResetAllOpen] = useState(false);
+   const [isResettingAll, setIsResettingAll] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [isAuditOpen, setIsAuditOpen] = useState(false);
 
@@ -204,10 +220,27 @@ export function YptSettingsPanel() {
       return null;
    }, [draft]);
 
-   const isDirty = useMemo(() => {
-      if (!viewModel || !draft) return false;
-      return JSON.stringify(viewModel.effective) !== JSON.stringify(draft);
+   const targetValidationError = useMemo(() => {
+      if (!draft) return null;
+      if (draft.minWeeklyTargetSeconds > draft.maxWeeklyTargetSeconds) {
+         return "Minimum weekly target cannot exceed maximum weekly target.";
+      }
+      return null;
+   }, [draft]);
+
+   const dirtyPatch = useMemo(() => {
+      if (!viewModel || !draft) return {};
+      return buildDirtyYptSettingsPatch(viewModel.effective, draft);
    }, [viewModel, draft]);
+
+   const isDirty = Object.keys(dirtyPatch).length > 0;
+
+   const hasAnyOverride = useMemo(() => {
+      if (!viewModel) return false;
+      return YPT_SETTING_FIELDS.some(
+         (field) => viewModel.overrides[field] !== null
+      );
+   }, [viewModel]);
 
    const handleSave = async () => {
       if (!draft || !viewModel) return;
@@ -215,31 +248,41 @@ export function YptSettingsPanel() {
          toast.error(limitValidationError);
          return;
       }
+      if (targetValidationError) {
+         toast.error(targetValidationError);
+         return;
+      }
+
+      const patch = buildDirtyYptSettingsPatch(viewModel.effective, draft);
+      if (Object.keys(patch).length === 0) {
+         return;
+      }
 
       setIsSaving(true);
-      const res = await updateYptSettingsAction({
-         ingestEnabled: draft.ingestEnabled,
-         yptGroupIds: draft.yptGroupIds,
-         pollIntervalSeconds: draft.pollIntervalSeconds,
-         maxCountedDailyStudySeconds: draft.maxCountedDailyStudySeconds,
-         maxDailyStudySeconds: draft.maxDailyStudySeconds,
-         maxContinuousSessionSeconds: draft.maxContinuousSessionSeconds,
-         cronLogRetentionDays: draft.cronLogRetentionDays,
-         backupEnabled: draft.backupEnabled,
-         backupCatchUpEnabled: draft.backupCatchUpEnabled,
-         backupCatchUpDelaySeconds: draft.backupCatchUpDelaySeconds,
-         backupRetentionDays: draft.backupRetentionDays,
-         backupPrefix: draft.backupPrefix,
-      });
+      const res = await updateYptSettingsAction(patch);
 
       if (res.ok) {
          setViewModel(res.data);
          setDraft(res.data.effective);
-         toast.success("YPT settings saved to database.");
+         toast.success("Platform settings saved to database.");
       } else {
          toast.error(res.message);
       }
       setIsSaving(false);
+   };
+
+   const handleResetAll = async () => {
+      setIsResettingAll(true);
+      const res = await resetAllYptSettingsAction();
+      if (res.ok) {
+         setViewModel(res.data);
+         setDraft(res.data.effective);
+         setIsResetAllOpen(false);
+         toast.success("All platform settings reset to defaults.");
+      } else {
+         toast.error(res.message);
+      }
+      setIsResettingAll(false);
    };
 
    const handleResetField = async (field: YptSettingField) => {
@@ -396,16 +439,29 @@ export function YptSettingsPanel() {
                         void loadSettings();
                         void loadJoinedGroups();
                      }}
-                     disabled={isSaving}
+                     disabled={isSaving || isResettingAll}
                   >
                      <RefreshCw className="h-3.5 w-3.5" />
                      Reload
                   </Button>
                   <Button
+                     type="button"
+                     variant="outline"
+                     size="sm"
+                     onClick={() => setIsResetAllOpen(true)}
+                     disabled={!hasAnyOverride || isSaving || isResettingAll}
+                  >
+                     <RotateCcw className="h-3.5 w-3.5" />
+                     Reset All
+                  </Button>
+                  <Button
                      size="sm"
                      onClick={() => void handleSave()}
                      disabled={
-                        isSaving || !isDirty || Boolean(limitValidationError)
+                        isSaving ||
+                        isResettingAll ||
+                        !isDirty ||
+                        Boolean(limitValidationError || targetValidationError)
                      }
                      className="bg-white text-black hover:bg-neutral-200 font-semibold"
                   >
@@ -660,6 +716,130 @@ export function YptSettingsPanel() {
                      default).
                   </p>
                </div>
+            </section>
+
+            {/* 2b. Economy & Weekly Target Bounds */}
+            <section className="space-y-4 rounded-2xl border border-border-default bg-surface-primary p-5 shadow-xl">
+               <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                     <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle bg-surface-nested text-text-secondary">
+                        <Coins className="h-3.5 w-3.5" />
+                     </div>
+                     <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
+                        Economy & Weekly Targets
+                     </h3>
+                  </div>
+                  <span className="text-meta text-text-tertiary">
+                     Values in seconds
+                  </span>
+               </div>
+
+               <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
+                  <FieldHeader
+                     label="Economy Coin Rate (seconds per coin)"
+                     source={viewModel.sources.coinSecondsPerCoin}
+                     tooltip="Eligible study seconds required to mint 1 whole coin across daily logging rewards and wallet projections (default 36s per coin = 100 coins/hour)."
+                     onReset={() => void handleResetField("coinSecondsPerCoin")}
+                     resetting={resettingField === "coinSecondsPerCoin"}
+                  />
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                     <Input
+                        type="number"
+                        min={1}
+                        max={3600}
+                        aria-label="Economy Coin Rate (seconds per coin)"
+                        value={draft.coinSecondsPerCoin}
+                        onChange={(e) =>
+                           setDraft({
+                              ...draft,
+                              coinSecondsPerCoin:
+                                 parseInt(e.target.value, 10) || 1,
+                           })
+                        }
+                        className="sm:max-w-48"
+                     />
+                     <span className="text-xs font-mono text-text-secondary">
+                        ={" "}
+                        {(3600 / Math.max(1, draft.coinSecondsPerCoin)).toFixed(
+                           1
+                        )}{" "}
+                        coins / hour
+                     </span>
+                  </div>
+               </div>
+
+               <Separator className="my-2 bg-border-strong/60" />
+
+               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
+                     <FieldHeader
+                        label="Minimum Weekly Target (seconds)"
+                        source={viewModel.sources.minWeeklyTargetSeconds}
+                        tooltip="Lowest allowed participant weekly target commitment when enrolling or via admin target overrides (default 3,600s / 1h)."
+                        onReset={() =>
+                           void handleResetField("minWeeklyTargetSeconds")
+                        }
+                        resetting={resettingField === "minWeeklyTargetSeconds"}
+                     />
+                     <Input
+                        type="number"
+                        min={60}
+                        max={604800}
+                        aria-label="Minimum Weekly Target (seconds)"
+                        value={draft.minWeeklyTargetSeconds}
+                        onChange={(e) =>
+                           setDraft({
+                              ...draft,
+                              minWeeklyTargetSeconds:
+                                 parseInt(e.target.value, 10) || 0,
+                           })
+                        }
+                     />
+                     <span className="block text-meta font-mono text-text-tertiary">
+                        = {formatClockBrief(draft.minWeeklyTargetSeconds)} (
+                        {(draft.minWeeklyTargetSeconds / 3600).toFixed(1)}h)
+                     </span>
+                  </div>
+
+                  <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
+                     <FieldHeader
+                        label="Maximum Weekly Target (seconds)"
+                        source={viewModel.sources.maxWeeklyTargetSeconds}
+                        tooltip="Highest allowed participant weekly target commitment when enrolling or via admin target overrides (default 378,000s / 105h)."
+                        onReset={() =>
+                           void handleResetField("maxWeeklyTargetSeconds")
+                        }
+                        resetting={resettingField === "maxWeeklyTargetSeconds"}
+                     />
+                     <Input
+                        type="number"
+                        min={3600}
+                        max={604800}
+                        aria-label="Maximum Weekly Target (seconds)"
+                        value={draft.maxWeeklyTargetSeconds}
+                        onChange={(e) =>
+                           setDraft({
+                              ...draft,
+                              maxWeeklyTargetSeconds:
+                                 parseInt(e.target.value, 10) || 0,
+                           })
+                        }
+                     />
+                     <span className="block text-meta font-mono text-text-tertiary">
+                        = {formatClockBrief(draft.maxWeeklyTargetSeconds)} (
+                        {(draft.maxWeeklyTargetSeconds / 3600).toFixed(1)}h)
+                     </span>
+                  </div>
+               </div>
+
+               {targetValidationError ? (
+                  <p
+                     role="alert"
+                     className="rounded-xl border border-feedback-error/30 bg-feedback-error/10 px-3 py-2 text-xs text-feedback-error-text"
+                  >
+                     {targetValidationError}
+                  </p>
+               ) : null}
             </section>
 
             {/* 3. YPT Groups & Group Finder */}
@@ -1201,6 +1381,36 @@ export function YptSettingsPanel() {
             isOpen={isAuditOpen}
             onClose={() => setIsAuditOpen(false)}
          />
+
+         <AlertDialog open={isResetAllOpen} onOpenChange={setIsResetAllOpen}>
+            <AlertDialogContent>
+               <AlertDialogHeader>
+                  <AlertDialogTitle>
+                     Reset all platform settings to defaults?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                     This will clear every DB override across ingestion, study
+                     limits, economy rate, weekly target bounds, groups, and
+                     backups so all values inherit `.env` or code defaults.
+                     Scoreboard caches will be refreshed immediately.
+                  </AlertDialogDescription>
+               </AlertDialogHeader>
+               <AlertDialogFooter>
+                  <AlertDialogCancel disabled={isResettingAll}>
+                     Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                     disabled={isResettingAll}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        void handleResetAll();
+                     }}
+                  >
+                     {isResettingAll ? "Resetting..." : "Reset all to defaults"}
+                  </AlertDialogAction>
+               </AlertDialogFooter>
+            </AlertDialogContent>
+         </AlertDialog>
       </TooltipProvider>
    );
 }

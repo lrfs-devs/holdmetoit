@@ -12,6 +12,10 @@ import {
    trackLogRocketEvent,
 } from "@/core/observability/logrocket";
 import { enrollInChallengeAction } from "@/features/challenges/api/enroll-participant.actions";
+import {
+   MAX_WEEKLY_TARGET_SECONDS,
+   MIN_WEEKLY_TARGET_SECONDS,
+} from "@/features/study-logs/domain/duration";
 
 export interface EnrollmentModalProps {
    challengeId: string;
@@ -26,6 +30,8 @@ export interface EnrollmentModalProps {
    isOpen?: boolean;
    onOpenChange?: (open: boolean) => void;
    showTrigger?: boolean;
+   minTargetSeconds?: number;
+   maxTargetSeconds?: number;
    onSuccess?: () => void;
 }
 
@@ -38,6 +44,8 @@ export function EnrollmentModal({
    isOpen: controlledIsOpen,
    onOpenChange,
    showTrigger = true,
+   minTargetSeconds = MIN_WEEKLY_TARGET_SECONDS,
+   maxTargetSeconds = MAX_WEEKLY_TARGET_SECONDS,
    onSuccess,
 }: EnrollmentModalProps) {
    const [internalIsOpen, setInternalIsOpen] = useState(false);
@@ -52,11 +60,24 @@ export function EnrollmentModal({
    const [errorMsg, setErrorMsg] = useState<string | null>(null);
    const [isPending, startTransition] = useTransition();
 
+   const minHoursInput = Math.max(0, Math.ceil(minTargetSeconds / 3_600));
+   const maxHoursInput = Math.max(
+      minHoursInput,
+      Math.floor(maxTargetSeconds / 3_600)
+   );
+
    const handleEnroll = (e: React.FormEvent) => {
       e.preventDefault();
       const h = parseInt(hours, 10);
-      if (isNaN(h) || h < 1 || h > 105) {
-         setErrorMsg("Please enter a target between 1 and 105 hours.");
+      const enteredSeconds = h * 3_600;
+      if (
+         isNaN(h) ||
+         enteredSeconds < minTargetSeconds ||
+         enteredSeconds > maxTargetSeconds
+      ) {
+         setErrorMsg(
+            `Please enter a target between ${minHoursInput} and ${maxHoursInput} hours.`
+         );
          return;
       }
 
@@ -146,8 +167,8 @@ export function EnrollmentModal({
                      <Input
                         id="enrollment-target-hours"
                         type="number"
-                        min={1}
-                        max={100}
+                        min={minHoursInput}
+                        max={maxHoursInput}
                         value={hours}
                         onChange={(e) => setHours(e.target.value)}
                         placeholder="Enter hours..."

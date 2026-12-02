@@ -1638,6 +1638,8 @@ export function ChallengeManageTab({
             }}
             challengeId={challenge.id}
             participant={targetOverrideParticipant}
+            minTargetSeconds={challenge.studyLimits?.minWeeklyTargetSeconds}
+            maxTargetSeconds={challenge.studyLimits?.maxWeeklyTargetSeconds}
             onSuccess={() => {
                startTransition(() => {
                   router.refresh();

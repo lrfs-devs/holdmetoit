@@ -12,6 +12,7 @@ vi.mock("../api/ypt-settings.actions", () => ({
    getYptSettingsAction: vi.fn(),
    updateYptSettingsAction: vi.fn(),
    resetYptSettingsFieldAction: vi.fn(),
+   resetAllYptSettingsAction: vi.fn(),
    listJoinedYptGroupsAction: vi.fn(),
    searchYptGroupsAction: vi.fn(),
    joinYptGroupAction: vi.fn(),
@@ -22,6 +23,8 @@ import {
    getYptSettingsAction,
    getYptSettingsAuditLogsAction,
    listJoinedYptGroupsAction,
+   resetAllYptSettingsAction,
+   updateYptSettingsAction,
 } from "../api/ypt-settings.actions";
 import { YptSettingsPanel } from "./ypt-settings-panel";
 
@@ -39,6 +42,9 @@ const MOCK_VIEW_MODEL = {
       backupCatchUpDelaySeconds: 60,
       backupRetentionDays: 30,
       backupPrefix: "backups",
+      coinSecondsPerCoin: 36,
+      minWeeklyTargetSeconds: 3_600,
+      maxWeeklyTargetSeconds: 378_000,
    },
    overrides: {
       ingestEnabled: null,
@@ -53,6 +59,9 @@ const MOCK_VIEW_MODEL = {
       backupCatchUpDelaySeconds: null,
       backupRetentionDays: null,
       backupPrefix: null,
+      coinSecondsPerCoin: null,
+      minWeeklyTargetSeconds: null,
+      maxWeeklyTargetSeconds: null,
    },
    fallbacks: {
       ingestEnabled: true,
@@ -67,6 +76,9 @@ const MOCK_VIEW_MODEL = {
       backupCatchUpDelaySeconds: 60,
       backupRetentionDays: 30,
       backupPrefix: "backups",
+      coinSecondsPerCoin: 36,
+      minWeeklyTargetSeconds: 3_600,
+      maxWeeklyTargetSeconds: 378_000,
    },
    sources: {
       ingestEnabled: "DEFAULT" as const,
@@ -81,6 +93,9 @@ const MOCK_VIEW_MODEL = {
       backupCatchUpDelaySeconds: "DEFAULT" as const,
       backupRetentionDays: "DEFAULT" as const,
       backupPrefix: "DEFAULT" as const,
+      coinSecondsPerCoin: "DEFAULT" as const,
+      minWeeklyTargetSeconds: "DEFAULT" as const,
+      maxWeeklyTargetSeconds: "DEFAULT" as const,
    },
    updatedAt: "2026-12-02T12:51:49.000Z",
    updatedBy: {
@@ -196,5 +211,95 @@ describe("YptSettingsPanel", () => {
          expect(screen.getByRole("alert")).toBeTruthy();
       });
       expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+   });
+
+   it("submits only dirty fields on Save Changes", async () => {
+      vi.mocked(getYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: MOCK_VIEW_MODEL,
+      });
+      vi.mocked(updateYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            ...MOCK_VIEW_MODEL,
+            effective: {
+               ...MOCK_VIEW_MODEL.effective,
+               coinSecondsPerCoin: 20,
+            },
+            overrides: {
+               ...MOCK_VIEW_MODEL.overrides,
+               coinSecondsPerCoin: 20,
+            },
+            sources: {
+               ...MOCK_VIEW_MODEL.sources,
+               coinSecondsPerCoin: "DB_OVERRIDE",
+            },
+         },
+      });
+
+      render(<YptSettingsPanel />);
+
+      await waitFor(() => {
+         expect(
+            screen.getByLabelText("Economy Coin Rate (seconds per coin)")
+         ).toBeTruthy();
+      });
+
+      fireEvent.change(
+         screen.getByLabelText("Economy Coin Rate (seconds per coin)"),
+         { target: { value: "20" } }
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      await waitFor(() => {
+         expect(updateYptSettingsAction).toHaveBeenCalledTimes(1);
+      });
+
+      expect(updateYptSettingsAction).toHaveBeenCalledWith({
+         coinSecondsPerCoin: 20,
+      });
+   });
+
+   it("opens AlertDialog and resets all overrides on confirmation", async () => {
+      vi.mocked(getYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: MOCK_VIEW_MODEL,
+      });
+      vi.mocked(resetAllYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            ...MOCK_VIEW_MODEL,
+            overrides: {
+               ...MOCK_VIEW_MODEL.overrides,
+               yptGroupIds: null,
+            },
+            sources: {
+               ...MOCK_VIEW_MODEL.sources,
+               yptGroupIds: "DEFAULT",
+            },
+         },
+      });
+
+      render(<YptSettingsPanel />);
+
+      await waitFor(() => {
+         expect(screen.getByRole("button", { name: "Reset All" })).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset All" }));
+
+      await waitFor(() => {
+         expect(
+            screen.getByText("Reset all platform settings to defaults?")
+         ).toBeTruthy();
+      });
+
+      fireEvent.click(
+         screen.getByRole("button", { name: "Reset all to defaults" })
+      );
+
+      await waitFor(() => {
+         expect(resetAllYptSettingsAction).toHaveBeenCalledTimes(1);
+      });
    });
 });

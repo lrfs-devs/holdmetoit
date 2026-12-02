@@ -27,6 +27,9 @@ A `NULL` column in `YptCronSettings` inherits from `.env` or code defaults, allo
    - `backupCatchUpDelaySeconds` (`int`, default `60`)
    - `backupRetentionDays` (`int`, min `1`, fallback `DATABASE_BACKUP_RETENTION_DAYS` / `30`)
    - `backupPrefix` (`string`, fallback `DATABASE_BACKUP_PREFIX` / `"backups"`)
+   - `coinSecondsPerCoin` (`int`, min `1`, max `3600`, default `36` = 100 coins/hr) — **Economy Coin Rate**
+   - `minWeeklyTargetSeconds` (`int`, min `60`, default `3600` / `1h`) — **Minimum Weekly Target**
+   - `maxWeeklyTargetSeconds` (`int`, min `3600`, max `604800`, default `378000` / `105h`) — **Maximum Weekly Target**
 - **Env-only (never stored or exposed in DB/UI):**
    - `YPT_EMAIL`, `YPT_PASSWORD`, `ACTIVE_CHALLENGE_ID`, `DATABASE_BACKUP_SCHEMAS` (plus infra/database/storage keys).
 
@@ -49,10 +52,13 @@ The Study Limits card separates the three daily/session caps with visual divider
 - Searches joined groups (name or ID) and public groups (`client.groups.search({ q })`) simultaneously.
 - Supports joining open/PIN-protected groups (`client.groups.join(groupId, { password })`), applying to approval-gated groups (`client.groups.apply(groupId, { answers })`), or joining directly by numeric ID, optionally appending the group to `yptGroupIds`.
 
-## 4. Database Persistence & Audit Trail
+## 4. Database Persistence, Dirty Saves, Cache Invalidation & Audit Trail
 
-- **Model:** `YptCronSettings` (singleton row `id = "default"`), migration `20261202000000_add_ypt_cron_settings`.
-- **Audit Trail (Law L5):** Every settings update, field reset, or group join writes an immutable `AuditLog` record (`YPT_SETTINGS_UPDATED`, `YPT_GROUP_JOINED`) with `targetEntityType: "YPT_SETTINGS"`.
+- **Model:** `YptCronSettings` (singleton row `id = "default"`), migrations `20261202000000_add_ypt_cron_settings` and `20261202010000_add_ypt_economy_and_target_settings`.
+- **Dirty-Field-Only Saves:** `YptSettingsPanel` diffs draft values against the effective baseline (`buildDirtyYptSettingsPatch`) and submits only modified fields so unchanged settings remain `NULL` and keep inheriting `.env` or code defaults.
+- **Reset All Overrides:** `Reset All` (behind an `AlertDialog` confirmation) invokes `resetAllYptSettingsAction()`, resetting all DB override columns back to `NULL` and recording a `YPT_SETTINGS_RESET_ALL` audit event.
+- **Immediate Cache Invalidation:** Updating/resetting `maxCountedDailyStudySeconds` (or resetting all settings) immediately invalidates `cacheTags.challengeScoreboard(challengeId)` for all non-deleted challenges and revalidates `/`, `/devboard`, `/leaderboard`, `/challenges`, and `/wallet`.
+- **Audit Trail (Law L5):** Every settings update, field reset, reset-all, or group join writes an immutable `AuditLog` record (`YPT_SETTINGS_UPDATED`, `YPT_SETTINGS_RESET_ALL`, `YPT_GROUP_JOINED`) with `targetEntityType: "YPT_SETTINGS"`, viewable in the slide-over audit drawer from `/devboard?tab=platform-settings`.
 
 ## 5. Security & Authorization
 

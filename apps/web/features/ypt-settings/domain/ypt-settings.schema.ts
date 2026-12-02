@@ -1,12 +1,16 @@
 import { z } from "zod";
+import { SECONDS_PER_COIN } from "@/features/economy/domain/economy-constants";
 import {
    MAX_COUNTED_DAILY_STUDY_SECONDS,
    MAX_DAILY_LOG_SECONDS,
+   MAX_WEEKLY_TARGET_SECONDS,
+   MIN_WEEKLY_TARGET_SECONDS,
 } from "@/features/study-logs/domain/duration";
 import { YPT_SETTING_FIELDS } from "./ypt-settings.types";
 
 export const DEFAULT_CONTINUOUS_SESSION_SECONDS = 4 * 3_600; // 14,400 (4h)
 export const MAX_POSSIBLE_DAILY_SECONDS = 24 * 3_600; // 86,400 (24h)
+export const MAX_WEEKLY_TARGET_BOUND_SECONDS = 168 * 3_600; // 604,800 (168h)
 export const DEFAULT_POLL_INTERVAL_SECONDS = 30;
 export const DEFAULT_CRON_LOG_RETENTION_DAYS = 30;
 export const DEFAULT_BACKUP_CATCH_UP_DELAY_SECONDS = 60;
@@ -96,18 +100,63 @@ export const updateYptSettingsSchema = z
          )
          .nullable()
          .optional(),
+      coinSecondsPerCoin: z
+         .number()
+         .int()
+         .min(1, "Coin rate must be at least 1 second per coin.")
+         .max(3_600, "Coin rate cannot exceed 3,600 seconds per coin.")
+         .nullable()
+         .optional(),
+      minWeeklyTargetSeconds: z
+         .number()
+         .int()
+         .min(60, "Minimum weekly target must be at least 1 minute (60s).")
+         .max(
+            MAX_WEEKLY_TARGET_BOUND_SECONDS,
+            "Minimum weekly target cannot exceed 168 hours (604,800s)."
+         )
+         .nullable()
+         .optional(),
+      maxWeeklyTargetSeconds: z
+         .number()
+         .int()
+         .min(3_600, "Maximum weekly target must be at least 1 hour (3,600s).")
+         .max(
+            MAX_WEEKLY_TARGET_BOUND_SECONDS,
+            "Maximum weekly target cannot exceed 168 hours (604,800s)."
+         )
+         .nullable()
+         .optional(),
    })
    .refine(
       (data) => {
-         const counted =
-            data.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
-         const rawMax = data.maxDailyStudySeconds ?? MAX_DAILY_LOG_SECONDS;
-         return counted <= rawMax;
+         if (
+            data.maxCountedDailyStudySeconds == null ||
+            data.maxDailyStudySeconds == null
+         ) {
+            return true;
+         }
+         return data.maxCountedDailyStudySeconds <= data.maxDailyStudySeconds;
       },
       {
          message:
             "Daily leaderboard limit cannot exceed the full daily max log limit.",
          path: ["maxCountedDailyStudySeconds"],
+      }
+   )
+   .refine(
+      (data) => {
+         if (
+            data.minWeeklyTargetSeconds == null ||
+            data.maxWeeklyTargetSeconds == null
+         ) {
+            return true;
+         }
+         return data.minWeeklyTargetSeconds <= data.maxWeeklyTargetSeconds;
+      },
+      {
+         message: "Minimum weekly target cannot exceed maximum weekly target.",
+         path: ["minWeeklyTargetSeconds"],
       }
    );
 
@@ -128,4 +177,10 @@ export const joinYptGroupSchema = z.object({
    addToPolling: z.boolean().default(true),
 });
 
-export { MAX_COUNTED_DAILY_STUDY_SECONDS, MAX_DAILY_LOG_SECONDS };
+export {
+   MAX_COUNTED_DAILY_STUDY_SECONDS,
+   MAX_DAILY_LOG_SECONDS,
+   MAX_WEEKLY_TARGET_SECONDS,
+   MIN_WEEKLY_TARGET_SECONDS,
+   SECONDS_PER_COIN,
+};

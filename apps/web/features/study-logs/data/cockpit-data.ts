@@ -75,6 +75,9 @@ export interface CockpitViewModel {
    studyLimits?: {
       maxCountedDailyStudySeconds: number;
       maxDailyStudySeconds: number;
+      coinSecondsPerCoin?: number;
+      minWeeklyTargetSeconds?: number;
+      maxWeeklyTargetSeconds?: number;
    };
 }
 
@@ -237,6 +240,9 @@ export async function getParticipantCockpit(
       studyLimits: {
          maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
          maxDailyStudySeconds: settings.maxDailyStudySeconds,
+         coinSecondsPerCoin: settings.coinSecondsPerCoin,
+         minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
+         maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,
       },
    };
 }

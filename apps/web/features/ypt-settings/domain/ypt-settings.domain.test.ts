@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+   buildDirtyYptSettingsPatch,
    parseYptGroupIdsList,
    resolveYptSettings,
 } from "./ypt-settings.domain";
@@ -17,6 +18,9 @@ describe("ypt-settings domain", () => {
       expect(result.effective.maxCountedDailyStudySeconds).toBe(50_400);
       expect(result.effective.maxDailyStudySeconds).toBe(72_000);
       expect(result.effective.maxContinuousSessionSeconds).toBe(14_400);
+      expect(result.effective.coinSecondsPerCoin).toBe(36);
+      expect(result.effective.minWeeklyTargetSeconds).toBe(3_600);
+      expect(result.effective.maxWeeklyTargetSeconds).toBe(378_000);
       expect(result.sources.maxCountedDailyStudySeconds).toBe("DEFAULT");
       expect(result.sources.maxDailyStudySeconds).toBe("DEFAULT");
    });
@@ -84,5 +88,34 @@ describe("ypt-settings zod schemas", () => {
          groupId: "abc",
       });
       expect(parsed.success).toBe(false);
+   });
+
+   it("rejects minWeeklyTargetSeconds greater than maxWeeklyTargetSeconds", () => {
+      const parsed = updateYptSettingsSchema.safeParse({
+         minWeeklyTargetSeconds: 200_000,
+         maxWeeklyTargetSeconds: 100_000,
+      });
+      expect(parsed.success).toBe(false);
+   });
+
+   it("allows partial updates when only one paired field is sent", () => {
+      const parsed = updateYptSettingsSchema.safeParse({
+         coinSecondsPerCoin: 20,
+      });
+      expect(parsed.success).toBe(true);
+   });
+
+   it("computes dirty-only patch comparing draft against effective baseline", () => {
+      const baseline = resolveYptSettings(null).effective;
+      const patch = buildDirtyYptSettingsPatch(baseline, {
+         ...baseline,
+         pollIntervalSeconds: 45,
+         coinSecondsPerCoin: 20,
+      });
+
+      expect(patch).toEqual({
+         pollIntervalSeconds: 45,
+         coinSecondsPerCoin: 20,
+      });
    });
 });

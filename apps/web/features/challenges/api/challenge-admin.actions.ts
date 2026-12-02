@@ -30,6 +30,7 @@ import {
 } from "@/features/challenges/domain/challenge-lifecycle";
 import { validateWeeklyTargetSeconds } from "@/features/challenges/domain/target-hours.validation";
 import { composeDurationSeconds } from "@/features/study-logs/domain/daily-log.validation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    extractManagedObjectPath,
    type ChallengeImagePurpose,
@@ -777,7 +778,7 @@ export async function removeChallengeParticipantAction(
 const adminUpdateParticipantTargetSchema = z.object({
    challengeId: z.string().min(1),
    participantId: z.string().min(1),
-   hours: z.number().int().min(0).max(105).optional(),
+   hours: z.number().int().min(0).max(168).optional(),
    minutes: z.number().int().min(0).max(59).optional(),
    seconds: z.number().int().min(0).max(59).optional(),
    targetSeconds: z.number().int().optional(),
@@ -798,8 +799,7 @@ export async function adminUpdateParticipantTargetAction(
          return {
             ok: false,
             code: "INVALID_INPUT",
-            message:
-               "Please enter valid target hours (between 1 and 105 hours).",
+            message: "Please enter a valid target duration.",
          };
       }
 
@@ -812,7 +812,11 @@ export async function adminUpdateParticipantTargetAction(
                  parsed.data.seconds ?? 0
               );
 
-      const validation = validateWeeklyTargetSeconds(targetSeconds);
+      const settings = await getEffectiveYptSettings();
+      const validation = validateWeeklyTargetSeconds(targetSeconds, {
+         minSeconds: settings.minWeeklyTargetSeconds,
+         maxSeconds: settings.maxWeeklyTargetSeconds,
+      });
       if (!validation.ok) {
          return {
             ok: false,

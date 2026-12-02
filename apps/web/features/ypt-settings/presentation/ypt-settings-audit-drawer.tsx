@@ -34,6 +34,9 @@ const FIELD_LABELS: Record<string, string> = {
    backupCatchUpDelaySeconds: "Catch-Up Boot Delay (s)",
    backupRetentionDays: "Backup Retention (d)",
    backupPrefix: "Backup Prefix",
+   coinSecondsPerCoin: "Economy Coin Rate (s/coin)",
+   minWeeklyTargetSeconds: "Min Weekly Target (s)",
+   maxWeeklyTargetSeconds: "Max Weekly Target (s)",
 };
 
 function formatAuditValue(value: unknown): string {

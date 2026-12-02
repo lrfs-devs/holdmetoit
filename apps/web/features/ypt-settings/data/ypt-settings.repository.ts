@@ -1,17 +1,20 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/core/db";
 import { getServerEnv } from "@/core/env/server";
 import { createLogger, logEvents } from "@/core/observability/logger";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
+import type { AuditEventType } from "@/features/audit/domain/audit-log";
 import {
    resolveYptSettings,
    type RawYptSettingsRow,
 } from "../domain/ypt-settings.domain";
 import type { UpdateYptSettingsInput } from "../domain/ypt-settings.schema";
-import type {
-   EffectiveYptSettings,
-   YptSettingField,
-   YptSettingsAuditLogEntry,
-   YptSettingsViewModel,
+import {
+   YPT_SETTING_FIELDS,
+   type EffectiveYptSettings,
+   type YptSettingField,
+   type YptSettingsAuditLogEntry,
+   type YptSettingsViewModel,
 } from "../domain/ypt-settings.types";
 
 const logger = createLogger("ypt-settings.repository");
@@ -155,7 +158,8 @@ export async function getYptSettingsViewModel(): Promise<YptSettingsViewModel> {
 export async function updateYptCronSettings(
    input: UpdateYptSettingsInput,
    actor: SettingsActor,
-   auditReason?: string
+   auditReason?: string,
+   actionType: AuditEventType = "YPT_SETTINGS_UPDATED"
 ): Promise<YptSettingsViewModel> {
    await prisma.$transaction(async (tx) => {
       const existing = await tx.yptCronSettings.findUnique({
@@ -190,13 +194,34 @@ export async function updateYptCronSettings(
          );
       }
 
+      const nextMinTarget =
+         input.minWeeklyTargetSeconds !== undefined
+            ? input.minWeeklyTargetSeconds
+            : (existing?.minWeeklyTargetSeconds ?? null);
+      const nextMaxTarget =
+         input.maxWeeklyTargetSeconds !== undefined
+            ? input.maxWeeklyTargetSeconds
+            : (existing?.maxWeeklyTargetSeconds ?? null);
+
+      const effectiveMinTarget =
+         nextMinTarget ?? merged.fallbacks.minWeeklyTargetSeconds;
+      const effectiveMaxTarget =
+         nextMaxTarget ?? merged.fallbacks.maxWeeklyTargetSeconds;
+
+      if (effectiveMinTarget > effectiveMaxTarget) {
+         throw new Error(
+            "Minimum weekly target cannot exceed maximum weekly target."
+         );
+      }
+
       const data: Record<string, unknown> = {
          updatedById: actor.id,
       };
 
       for (const [key, value] of Object.entries(input)) {
          if (value !== undefined) {
-            data[key] = value;
+            data[key] =
+               key === "yptGroupIds" && value === null ? Prisma.DbNull : value;
          }
       }
 
@@ -214,15 +239,14 @@ export async function updateYptCronSettings(
             actorId: actor.id,
             actorUsername: actor.username,
             actorDisplayName: actor.displayName ?? null,
-            actionType: "YPT_SETTINGS_UPDATED",
+            actionType,
             targetEntityId: YPT_CRON_SETTINGS_ID,
             targetEntityType: "YPT_SETTINGS",
-            targetEntityName: "YPT Cron & Study Limits",
+            targetEntityName: "Platform Settings",
             previousValue: existing ?? null,
             newValue: saved,
             auditReason:
-               auditReason ??
-               "Updated YPT cron & study limit settings via DevBoard",
+               auditReason ?? "Updated platform settings via DevBoard",
          },
          { transactionClient: tx }
       );
@@ -243,6 +267,24 @@ export async function resetYptSettingsField(
       { [field]: null } as UpdateYptSettingsInput,
       actor,
       `Reset ${field} override to env/default`
+   );
+}
+
+/**
+ * Resets all DB override columns back to NULL (inheriting env / defaults).
+ */
+export async function resetAllYptSettings(
+   actor: SettingsActor
+): Promise<YptSettingsViewModel> {
+   const resetPayload = Object.fromEntries(
+      YPT_SETTING_FIELDS.map((field) => [field, null])
+   ) as UpdateYptSettingsInput;
+
+   return updateYptCronSettings(
+      resetPayload,
+      actor,
+      "Reset all platform settings to env/defaults",
+      "YPT_SETTINGS_RESET_ALL"
    );
 }
 

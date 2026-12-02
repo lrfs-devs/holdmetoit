@@ -24,6 +24,7 @@ import {
    getChallengeDayOptions,
    type ChallengeDayOption,
 } from "@/features/study-logs/domain/challenge-day";
+import { SECONDS_PER_COIN } from "@/features/economy/domain/economy-constants";
 import { CoinsIcon } from "@/features/economy/presentation/coins-icon";
 
 export interface DailyHoursModalProps {
@@ -53,6 +54,7 @@ export interface DailyHoursModalProps {
    usedLeaveDays?: number;
    maxCountedDailyStudySeconds?: number;
    maxDailyLogSeconds?: number;
+   coinSecondsPerCoin?: number;
 }
 
 /** Renders the daily study-hours and leave logging modal. */
@@ -83,6 +85,7 @@ export function DailyHoursModal({
    usedLeaveDays,
    maxCountedDailyStudySeconds = MAX_COUNTED_DAILY_STUDY_SECONDS,
    maxDailyLogSeconds = MAX_DAILY_LOG_SECONDS,
+   coinSecondsPerCoin = SECONDS_PER_COIN,
 }: DailyHoursModalProps) {
    const router = useRouter();
    const showYesterdayOption = Boolean(isYesterdayMissed && yesterdayDate);
@@ -909,7 +912,9 @@ export function DailyHoursModal({
                         enteredSeconds,
                         maxCountedDailyStudySeconds
                      );
-                     const coins = Math.floor(countedRewardSeconds / 36);
+                     const coins = Math.floor(
+                        countedRewardSeconds / Math.max(1, coinSecondsPerCoin)
+                     );
                      return (
                         <div className="space-y-2">
                            {enteredSeconds > maxCountedDailyStudySeconds && (
