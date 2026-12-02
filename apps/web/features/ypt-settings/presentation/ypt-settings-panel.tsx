@@ -4,21 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
    AlertTriangle,
    BookOpen,
-   Check,
    Clock,
    Coins,
    Database,
    History,
    Info,
    Loader2,
-   Plus,
    RefreshCw,
    RotateCcw,
    Save,
-   Search,
    Sliders,
-   Users,
-   X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -32,10 +27,8 @@ import {
    AlertDialogHeader,
    AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -46,11 +39,8 @@ import {
 } from "@/components/ui/tooltip";
 import {
    getYptSettingsAction,
-   joinYptGroupAction,
-   listJoinedYptGroupsAction,
    resetAllYptSettingsAction,
    resetYptSettingsFieldAction,
-   searchYptGroupsAction,
    updateYptSettingsAction,
 } from "../api/ypt-settings.actions";
 import { buildDirtyYptSettingsPatch } from "../domain/ypt-settings.domain";
@@ -58,8 +48,6 @@ import {
    YPT_SETTING_FIELDS,
    type EffectiveYptSettings,
    type SettingSource,
-   type YptJoinedGroupSummary,
-   type YptSearchGroupSummary,
    type YptSettingField,
    type YptSettingsViewModel,
 } from "../domain/ypt-settings.types";
@@ -158,26 +146,6 @@ export function YptSettingsPanel() {
    const [error, setError] = useState<string | null>(null);
    const [isAuditOpen, setIsAuditOpen] = useState(false);
 
-   // Group finder & joined groups state
-   const [manualGroupId, setManualGroupId] = useState("");
-   const [joinedGroups, setJoinedGroups] = useState<YptJoinedGroupSummary[]>(
-      []
-   );
-   const [isLoadingJoined, setIsLoadingJoined] = useState(false);
-   const [joinedError, setJoinedError] = useState<string | null>(null);
-
-   const [searchQuery, setSearchQuery] = useState("");
-   const [searchResults, setSearchResults] = useState<YptSearchGroupSummary[]>(
-      []
-   );
-   const [hasSearched, setHasSearched] = useState(false);
-   const [isSearching, setIsSearching] = useState(false);
-   const [joiningGroupId, setJoiningGroupId] = useState<string | null>(null);
-   const [groupPasswords, setGroupPasswords] = useState<Record<string, string>>(
-      {}
-   );
-   const [groupAnswers, setGroupAnswers] = useState<Record<string, string>>({});
-
    const loadSettings = useCallback(async () => {
       setIsLoading(true);
       setError(null);
@@ -191,26 +159,9 @@ export function YptSettingsPanel() {
       setIsLoading(false);
    }, []);
 
-   const loadJoinedGroups = useCallback(async () => {
-      setIsLoadingJoined(true);
-      setJoinedError(null);
-      const res = await listJoinedYptGroupsAction();
-      if (res.ok) {
-         setJoinedGroups(res.data);
-      } else {
-         setJoinedError(res.message);
-      }
-      setIsLoadingJoined(false);
-   }, []);
-
    useEffect(() => {
       void loadSettings();
-      void loadJoinedGroups();
-   }, [loadSettings, loadJoinedGroups]);
-
-   const joinedMap = useMemo(() => {
-      return new Map(joinedGroups.map((g) => [g.id, g]));
-   }, [joinedGroups]);
+   }, [loadSettings]);
 
    const limitValidationError = useMemo(() => {
       if (!draft) return null;
@@ -298,95 +249,6 @@ export function YptSettingsPanel() {
       setResettingField(null);
    };
 
-   const handleAddManualGroup = () => {
-      if (!draft) return;
-      const trimmed = manualGroupId.trim();
-      if (!/^\d+$/.test(trimmed)) {
-         toast.error("Group ID must be numeric.");
-         return;
-      }
-      if (!draft.yptGroupIds.includes(trimmed)) {
-         setDraft({
-            ...draft,
-            yptGroupIds: [...draft.yptGroupIds, trimmed],
-         });
-      }
-      setManualGroupId("");
-   };
-
-   const handleTogglePolledGroup = (groupId: string) => {
-      if (!draft) return;
-      const exists = draft.yptGroupIds.includes(groupId);
-      setDraft({
-         ...draft,
-         yptGroupIds: exists
-            ? draft.yptGroupIds.filter((id) => id !== groupId)
-            : [...draft.yptGroupIds, groupId],
-      });
-   };
-
-   const handleSearchGroups = async (e: React.FormEvent) => {
-      e.preventDefault();
-      const q = searchQuery.trim();
-      if (!q) return;
-
-      setIsSearching(true);
-      setHasSearched(true);
-      const res = await searchYptGroupsAction({ query: q });
-      if (res.ok) {
-         setSearchResults(res.data);
-      } else {
-         toast.error(res.message);
-      }
-      setIsSearching(false);
-   };
-
-   const handleJoinGroup = async (
-      groupId: string,
-      options?: { isApproval?: boolean }
-   ) => {
-      setJoiningGroupId(groupId);
-      const password = groupPasswords[groupId]?.trim() || undefined;
-      const rawAnswers = groupAnswers[groupId]?.trim();
-      const answers =
-         options?.isApproval && rawAnswers
-            ? rawAnswers
-                 .split("\n")
-                 .map((s) => s.trim())
-                 .filter(Boolean)
-            : undefined;
-
-      const res = await joinYptGroupAction({
-         groupId,
-         password,
-         answers,
-         addToPolling: true,
-      });
-
-      if (res.ok) {
-         if (res.data.settings) {
-            setViewModel(res.data.settings);
-            setDraft(res.data.settings.effective);
-         }
-         toast.success(
-            res.data.mode === "APPLIED"
-               ? `Application sent for group ${groupId}.`
-               : `Joined group ${groupId} and added to polled list.`
-         );
-         await loadJoinedGroups();
-         setSearchResults((prev) =>
-            prev.map((item) =>
-               item.id === groupId && res.data.mode === "JOINED"
-                  ? { ...item, isJoined: true }
-                  : item
-            )
-         );
-      } else {
-         toast.error(res.message);
-      }
-      setJoiningGroupId(null);
-   };
-
    if (isLoading) {
       return <SettingsSkeleton />;
    }
@@ -412,14 +274,6 @@ export function YptSettingsPanel() {
       );
    }
 
-   const numericQueryCandidate = /^\d+$/.test(searchQuery.trim())
-      ? searchQuery.trim()
-      : null;
-   const numericQueryMissingFromResults =
-      numericQueryCandidate &&
-      !searchResults.some((g) => g.id === numericQueryCandidate) &&
-      !joinedMap.has(numericQueryCandidate);
-
    return (
       <TooltipProvider delayDuration={150}>
          <div className="space-y-6">
@@ -435,10 +289,7 @@ export function YptSettingsPanel() {
                   <Button
                      variant="outline"
                      size="sm"
-                     onClick={() => {
-                        void loadSettings();
-                        void loadJoinedGroups();
-                     }}
+                     onClick={() => void loadSettings()}
                      disabled={isSaving || isResettingAll}
                   >
                      <RefreshCw className="h-3.5 w-3.5" />
@@ -842,381 +693,7 @@ export function YptSettingsPanel() {
                ) : null}
             </section>
 
-            {/* 3. YPT Groups & Group Finder */}
-            <section className="space-y-5 rounded-2xl border border-border-default bg-surface-primary p-5 shadow-xl">
-               <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                     <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle bg-surface-nested text-text-secondary">
-                        <Users className="h-3.5 w-3.5" />
-                     </div>
-                     <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
-                        YPT Groups & Group Finder
-                     </h3>
-                  </div>
-               </div>
-
-               {/* Polled Groups */}
-               <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
-                  <FieldHeader
-                     label="Polled YPT Group IDs"
-                     source={viewModel.sources.yptGroupIds}
-                     tooltip="Groups scraped by ypt-bot and read by the web roster. When overridden in DB, replaces YPT_GROUP_IDS in .env."
-                     onReset={() => void handleResetField("yptGroupIds")}
-                     resetting={resettingField === "yptGroupIds"}
-                  />
-
-                  <div className="flex flex-wrap gap-2">
-                     {draft.yptGroupIds.length === 0 ? (
-                        <span className="text-xs text-text-tertiary">
-                           No specific groups pinned (web roster reads all
-                           joined groups; ypt-bot skips ingest until at least 1
-                           group ID is configured).
-                        </span>
-                     ) : (
-                        draft.yptGroupIds.map((id) => {
-                           const joined = joinedMap.get(id);
-                           return (
-                              <span
-                                 key={id}
-                                 className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface-secondary px-3 py-1 text-xs text-text-primary"
-                              >
-                                 <span className="font-mono">{id}</span>
-                                 {joined ? (
-                                    <span className="text-text-tertiary">
-                                       · {joined.name}
-                                    </span>
-                                 ) : null}
-                                 <button
-                                    type="button"
-                                    aria-label={`Remove group ${id}`}
-                                    onClick={() => handleTogglePolledGroup(id)}
-                                    className="ml-0.5 rounded-full p-0.5 text-text-tertiary hover:bg-surface-elevated hover:text-text-primary"
-                                 >
-                                    <X className="h-3 w-3" />
-                                 </button>
-                              </span>
-                           );
-                        })
-                     )}
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                     <Input
-                        placeholder="Add numeric YPT Group ID (e.g. 6814572)"
-                        value={manualGroupId}
-                        onChange={(e) => setManualGroupId(e.target.value)}
-                        onKeyDown={(e) => {
-                           if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleAddManualGroup();
-                           }
-                        }}
-                     />
-                     <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleAddManualGroup}
-                     >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add ID
-                     </Button>
-                  </div>
-               </div>
-
-               {/* Joined Groups quick toggle */}
-               <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                     <span className="text-xs font-semibold text-text-primary">
-                        Joined Groups (Service Account)
-                     </span>
-                     <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void loadJoinedGroups()}
-                        disabled={isLoadingJoined}
-                     >
-                        {isLoadingJoined ? (
-                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                           <RefreshCw className="h-3.5 w-3.5" />
-                        )}
-                        Refresh
-                     </Button>
-                  </div>
-
-                  {joinedError ? (
-                     <p className="text-xs text-feedback-error-text">
-                        {joinedError}
-                     </p>
-                  ) : isLoadingJoined ? (
-                     <div className="h-16 animate-pulse rounded-xl bg-surface-secondary" />
-                  ) : joinedGroups.length === 0 ? (
-                     <p className="text-xs text-text-tertiary">
-                        Service account has not joined any YPT groups yet. Use
-                        the search tool below to join a group.
-                     </p>
-                  ) : (
-                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {joinedGroups.map((group) => {
-                           const isPolled = draft.yptGroupIds.includes(
-                              group.id
-                           );
-                           return (
-                              <button
-                                 key={group.id}
-                                 type="button"
-                                 onClick={() =>
-                                    handleTogglePolledGroup(group.id)
-                                 }
-                                 className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-left transition-colors ${
-                                    isPolled
-                                       ? "border-feedback-success/40 bg-feedback-success/10"
-                                       : "border-border-default bg-surface-elevated/60 hover:bg-surface-elevated"
-                                 }`}
-                              >
-                                 <div className="min-w-0">
-                                    <p className="truncate text-xs font-semibold text-text-primary">
-                                       {group.name}
-                                    </p>
-                                    <p className="text-meta font-mono text-text-tertiary">
-                                       ID {group.id} · {group.memberCount}/
-                                       {group.maxCapacity}
-                                    </p>
-                                 </div>
-                                 <span
-                                    className={`shrink-0 text-xs font-semibold ${
-                                       isPolled
-                                          ? "text-feedback-success-text"
-                                          : "text-text-secondary"
-                                    }`}
-                                 >
-                                    {isPolled ? (
-                                       <span className="inline-flex items-center gap-1">
-                                          <Check className="h-3.5 w-3.5" />
-                                          Polled
-                                       </span>
-                                    ) : (
-                                       "+ Poll"
-                                    )}
-                                 </span>
-                              </button>
-                           );
-                        })}
-                     </div>
-                  )}
-               </div>
-
-               {/* Search & Join New Groups */}
-               <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
-                  <Label
-                     htmlFor="ypt-group-search"
-                     className="text-xs font-semibold text-text-primary"
-                  >
-                     Search & Join New YPT Groups (by name or ID)
-                  </Label>
-                  <form
-                     onSubmit={(e) => void handleSearchGroups(e)}
-                     className="flex flex-col gap-2 sm:flex-row"
-                  >
-                     <Input
-                        id="ypt-group-search"
-                        placeholder="Search by group name or numeric ID..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                     />
-                     <Button
-                        type="submit"
-                        variant="outline"
-                        size="sm"
-                        disabled={isSearching || !searchQuery.trim()}
-                     >
-                        {isSearching ? (
-                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                           <Search className="h-3.5 w-3.5" />
-                        )}
-                        Search
-                     </Button>
-                  </form>
-
-                  {hasSearched &&
-                  searchResults.length === 0 &&
-                  !numericQueryMissingFromResults ? (
-                     <p className="text-xs text-text-tertiary">
-                        No matching groups found.
-                     </p>
-                  ) : null}
-
-                  {numericQueryMissingFromResults ? (
-                     <div className="flex flex-col gap-2 rounded-xl border border-border-default bg-surface-secondary p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                           <p className="text-xs font-semibold text-text-primary">
-                              Direct Join Group #{numericQueryCandidate}
-                           </p>
-                           <p className="text-meta text-text-tertiary">
-                              Public search matches names; join directly by
-                              numeric ID if unlisted or private.
-                           </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                           <Input
-                              type="password"
-                              placeholder="PIN (if private)"
-                              value={
-                                 groupPasswords[numericQueryCandidate] ?? ""
-                              }
-                              onChange={(e) =>
-                                 setGroupPasswords((prev) => ({
-                                    ...prev,
-                                    [numericQueryCandidate]: e.target.value,
-                                 }))
-                              }
-                              className="h-8 w-32 text-xs"
-                           />
-                           <Button
-                              type="button"
-                              size="sm"
-                              disabled={
-                                 joiningGroupId === numericQueryCandidate
-                              }
-                              onClick={() =>
-                                 void handleJoinGroup(numericQueryCandidate)
-                              }
-                           >
-                              {joiningGroupId === numericQueryCandidate ? (
-                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                 <Plus className="h-3.5 w-3.5" />
-                              )}
-                              Join & Poll
-                           </Button>
-                        </div>
-                     </div>
-                  ) : null}
-
-                  {searchResults.length > 0 ? (
-                     <div className="space-y-2">
-                        {searchResults.map((group) => (
-                           <div
-                              key={group.id}
-                              className="flex flex-col gap-3 rounded-xl border border-border-default bg-surface-secondary p-3 sm:flex-row sm:items-center sm:justify-between"
-                           >
-                              <div className="min-w-0 space-y-1">
-                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="truncate text-xs font-semibold text-text-primary">
-                                       {group.name}
-                                    </span>
-                                    <span className="font-mono text-meta text-text-tertiary">
-                                       #{group.id}
-                                    </span>
-                                    {group.isPrivate ? (
-                                       <Badge
-                                          variant="outline"
-                                          className="text-label"
-                                       >
-                                          Private
-                                       </Badge>
-                                    ) : null}
-                                    {group.joinType === "APPROVAL" ? (
-                                       <Badge
-                                          variant="outline"
-                                          className="border-border-strong bg-surface-nested text-label text-text-secondary"
-                                       >
-                                          Approval
-                                       </Badge>
-                                    ) : null}
-                                 </div>
-                                 <p className="text-meta text-text-tertiary">
-                                    {group.memberCount}/{group.maxCapacity}{" "}
-                                    members
-                                    {group.category
-                                       ? ` · ${group.category}`
-                                       : ""}
-                                    {group.owner ? ` · by ${group.owner}` : ""}
-                                 </p>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                 {group.isJoined ? (
-                                    <Button
-                                       type="button"
-                                       variant="outline"
-                                       size="sm"
-                                       onClick={() =>
-                                          handleTogglePolledGroup(group.id)
-                                       }
-                                    >
-                                       {draft.yptGroupIds.includes(group.id)
-                                          ? "Polled"
-                                          : "Add to Poll"}
-                                    </Button>
-                                 ) : (
-                                    <>
-                                       {group.isPrivate ? (
-                                          <Input
-                                             type="password"
-                                             placeholder="PIN"
-                                             value={
-                                                groupPasswords[group.id] ?? ""
-                                             }
-                                             onChange={(e) =>
-                                                setGroupPasswords((prev) => ({
-                                                   ...prev,
-                                                   [group.id]: e.target.value,
-                                                }))
-                                             }
-                                             className="h-8 w-24 text-xs"
-                                          />
-                                       ) : null}
-                                       {group.joinType === "APPROVAL" ? (
-                                          <Input
-                                             placeholder="Application answer"
-                                             value={
-                                                groupAnswers[group.id] ?? ""
-                                             }
-                                             onChange={(e) =>
-                                                setGroupAnswers((prev) => ({
-                                                   ...prev,
-                                                   [group.id]: e.target.value,
-                                                }))
-                                             }
-                                             className="h-8 w-40 text-xs"
-                                          />
-                                       ) : null}
-                                       <Button
-                                          type="button"
-                                          size="sm"
-                                          disabled={joiningGroupId === group.id}
-                                          onClick={() =>
-                                             void handleJoinGroup(group.id, {
-                                                isApproval:
-                                                   group.joinType ===
-                                                   "APPROVAL",
-                                             })
-                                          }
-                                       >
-                                          {joiningGroupId === group.id ? (
-                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                          ) : (
-                                             <Plus className="h-3.5 w-3.5" />
-                                          )}
-                                          {group.joinType === "APPROVAL"
-                                             ? "Apply"
-                                             : "Join & Poll"}
-                                       </Button>
-                                    </>
-                                 )}
-                              </div>
-                           </div>
-                        ))}
-                     </div>
-                  ) : null}
-               </div>
-            </section>
-
-            {/* 4. Retention & Database Backups */}
+            {/* 3. Retention & Database Backups */}
             <section className="space-y-4 rounded-2xl border border-border-default bg-surface-primary p-5 shadow-xl">
                <div className="flex items-center gap-2.5">
                   <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle bg-surface-nested text-text-secondary">
@@ -1390,9 +867,9 @@ export function YptSettingsPanel() {
                   </AlertDialogTitle>
                   <AlertDialogDescription>
                      This will clear every DB override across ingestion, study
-                     limits, economy rate, weekly target bounds, groups, and
-                     backups so all values inherit `.env` or code defaults.
-                     Scoreboard caches will be refreshed immediately.
+                     limits, economy rate, weekly target bounds, and backups so
+                     all values inherit `.env` or code defaults. Scoreboard
+                     caches will be refreshed immediately.
                   </AlertDialogDescription>
                </AlertDialogHeader>
                <AlertDialogFooter>

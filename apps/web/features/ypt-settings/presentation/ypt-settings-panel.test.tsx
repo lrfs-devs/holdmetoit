@@ -22,7 +22,6 @@ vi.mock("../api/ypt-settings.actions", () => ({
 import {
    getYptSettingsAction,
    getYptSettingsAuditLogsAction,
-   listJoinedYptGroupsAction,
    resetAllYptSettingsAction,
    updateYptSettingsAction,
 } from "../api/ypt-settings.actions";
@@ -108,21 +107,6 @@ const MOCK_VIEW_MODEL = {
 describe("YptSettingsPanel", () => {
    beforeEach(() => {
       vi.clearAllMocks();
-      vi.mocked(listJoinedYptGroupsAction).mockResolvedValue({
-         ok: true,
-         data: [
-            {
-               id: "6814572",
-               name: "HoldMeToIt Main",
-               category: "Study",
-               owner: "afnan",
-               role: "Member",
-               memberCount: 25,
-               maxCapacity: 50,
-               isPrivate: false,
-            },
-         ],
-      });
       vi.mocked(getYptSettingsAuditLogsAction).mockResolvedValue({
          ok: true,
          data: [
@@ -146,7 +130,7 @@ describe("YptSettingsPanel", () => {
       cleanup();
    });
 
-   it("renders study limits separated clearly and group search/join without credentials", async () => {
+   it("renders study limits separated clearly without exposing credentials or group finder", async () => {
       vi.mocked(getYptSettingsAction).mockResolvedValue({
          ok: true,
          data: MOCK_VIEW_MODEL,
@@ -169,9 +153,7 @@ describe("YptSettingsPanel", () => {
             "Continuous Live Session Cap (maxContinuousSessionSeconds)"
          )
       ).toBeTruthy();
-      expect(
-         screen.getByLabelText("Search & Join New YPT Groups (by name or ID)")
-      ).toBeTruthy();
+      expect(screen.queryByText("YPT Groups & Group Finder")).toBeNull();
       expect(screen.queryByText("DB Override")).toBeNull();
       expect(screen.queryByText("YPT_EMAIL")).toBeNull();
    });

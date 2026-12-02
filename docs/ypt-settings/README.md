@@ -14,9 +14,9 @@ A `NULL` column in `YptCronSettings` inherits from `.env` or code defaults, allo
 
 ### Env-Only vs DB-Overridable Settings
 
-- **DB-overridable (with DevBoard UI):**
+- **DB-overridable:**
    - `ingestEnabled` (`boolean`, default `true`)
-   - `yptGroupIds` (`string[]`, fallback `YPT_GROUP_IDS`)
+   - `yptGroupIds` (`string[]`, fallback `YPT_GROUP_IDS`, managed via DB / `.env`)
    - `pollIntervalSeconds` (`int`, min `5`, fallback `POLL_INTERVAL_IDLE_SEC` / `30`)
    - `maxCountedDailyStudySeconds` (`int`, default `50400` / `14:00:00`) — **Daily Leaderboard & Scoring Limit**
    - `maxDailyStudySeconds` (`int`, default `72000` / `20:00:00`) — **Full Daily Max Log Limit**
@@ -44,13 +44,9 @@ The Study Limits card separates the three daily/session caps with visual divider
 3. **Continuous Live Session Cap (`maxContinuousSessionSeconds`, default `4h` / `14,400s`):**
    Caps the elapsed duration of a single active live YPT timer session inside `ypt-bot` before adding it to recorded daily study time.
 
-## 3. YPT Group Search & Join
+## 3. YPT Group Scope
 
-`YptSettingsPanel` integrates with the shared YPT service account via `ypt-js`:
-
-- Lists joined groups (`client.groups.listJoined()`) with 1-click toggles into/out of `yptGroupIds`.
-- Searches joined groups (name or ID) and public groups (`client.groups.search({ q })`) simultaneously.
-- Supports joining open/PIN-protected groups (`client.groups.join(groupId, { password })`), applying to approval-gated groups (`client.groups.apply(groupId, { answers })`), or joining directly by numeric ID, optionally appending the group to `yptGroupIds`.
+- `yptGroupIds` defaults to `YPT_GROUP_IDS` in `.env` (or can be updated/reset directly in `YptCronSettings` in DB / audit log). The YPT Groups & Group Finder UI card was removed from Platform Settings.
 
 ## 4. Database Persistence, Dirty Saves, Cache Invalidation & Audit Trail
 
