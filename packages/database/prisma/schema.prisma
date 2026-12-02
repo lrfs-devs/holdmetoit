@@ -71,6 +71,7 @@ model User {
   trophyTransactions          TrophyTransaction[]
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
+  yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -1055,6 +1056,27 @@ model CronLog {
   @@index([status, startedAt(sort: Desc)])
   @@index([challengeId, startedAt(sort: Desc)])
   @@index([startedAt])
+}
+
+model YptCronSettings {
+  id                          String   @id @default("default") @db.VarChar(32)
+  ingestEnabled               Boolean?
+  yptGroupIds                 Json?
+  pollIntervalSeconds         Int?
+  maxCountedDailyStudySeconds Int?
+  maxDailyStudySeconds        Int?
+  maxContinuousSessionSeconds Int?
+  cronLogRetentionDays        Int?
+  backupEnabled               Boolean?
+  backupCatchUpEnabled        Boolean?
+  backupCatchUpDelaySeconds   Int?
+  backupRetentionDays         Int?
+  backupPrefix                String?  @db.VarChar(128)
+  updatedById                 String?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  updatedBy User? @relation("YptCronSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ---------------------------------------------------------------------------
