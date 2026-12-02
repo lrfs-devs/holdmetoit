@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { env } from "../config/env.js";
+import { getEffectiveSettings } from "../config/settings.js";
 import { logger } from "../lib/logger.js";
 import { assertConfig, resolveConfig } from "./config.js";
 import {
@@ -96,7 +97,9 @@ export function startDailyBackupScheduler(options = {}) {
 
    const catchUp = async () => {
       try {
-         const config = assertConfig(resolveConfig({}));
+         const settings =
+            options.settings || (await getEffectiveSettings({ log }));
+         const config = assertConfig(resolveConfig({}, settings));
          const bucket = createBucketClient(config);
          const objects = await listAllObjects(bucket, config.prefix);
          const dates = objects

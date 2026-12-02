@@ -2,6 +2,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
    clampDailyStudySeconds,
+   capCountedDailyStudySeconds,
+   MAX_COUNTED_DAILY_STUDY_SECONDS,
    MAX_DAILY_STUDY_SECONDS,
    clampContinuousSessionMs,
    cappedLiveStudyMs,
@@ -9,27 +11,35 @@ import {
    MAX_CONTINUOUS_SESSION_MS,
 } from "../../src/config/limits.js";
 
-describe("MAX_DAILY_STUDY_SECONDS", () => {
-   test("is exactly 14 hours in seconds", () => {
-      assert.strictEqual(MAX_DAILY_STUDY_SECONDS, 50400);
+describe("MAX_COUNTED_DAILY_STUDY_SECONDS & MAX_DAILY_STUDY_SECONDS", () => {
+   test("counted limit is 14 hours and raw daily limit is 20 hours in seconds", () => {
+      assert.strictEqual(MAX_COUNTED_DAILY_STUDY_SECONDS, 50400);
+      assert.strictEqual(MAX_DAILY_STUDY_SECONDS, 72000);
    });
 });
 
 describe("clampDailyStudySeconds", () => {
-   test("passes through durations under the cap", () => {
+   test("passes through durations under the 20h default cap", () => {
       assert.strictEqual(clampDailyStudySeconds(0), 0);
       assert.strictEqual(clampDailyStudySeconds(3600), 3600);
-      assert.strictEqual(clampDailyStudySeconds(50399), 50399);
+      assert.strictEqual(clampDailyStudySeconds(50400), 50400);
+      assert.strictEqual(clampDailyStudySeconds(71999), 71999);
    });
 
    test("keeps the exact cap value unchanged", () => {
-      assert.strictEqual(clampDailyStudySeconds(50400), 50400);
+      assert.strictEqual(clampDailyStudySeconds(72000), 72000);
    });
 
-   test("caps durations above 14 hours down to the cap", () => {
-      assert.strictEqual(clampDailyStudySeconds(50401), 50400);
-      assert.strictEqual(clampDailyStudySeconds(60000), 50400);
-      assert.strictEqual(clampDailyStudySeconds(14 * 60 * 60 * 2), 50400);
+   test("caps durations above 20 hours down to the cap", () => {
+      assert.strictEqual(clampDailyStudySeconds(72001), 72000);
+      assert.strictEqual(clampDailyStudySeconds(86400), 72000);
+      assert.strictEqual(clampDailyStudySeconds(20 * 60 * 60 * 2), 72000);
+   });
+
+   test("supports custom override caps", () => {
+      assert.strictEqual(clampDailyStudySeconds(60000, 50400), 50400);
+      assert.strictEqual(capCountedDailyStudySeconds(60000), 50400);
+      assert.strictEqual(capCountedDailyStudySeconds(60000, 43200), 43200);
    });
 
    test("floors negative and non-numeric inputs to 0", () => {

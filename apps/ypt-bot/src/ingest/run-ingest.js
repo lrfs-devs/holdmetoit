@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { env } from "../config/env.js";
+import { getEffectiveSettings } from "../config/settings.js";
 import { getAggregatedMembers } from "../ypt/client.js";
 import { getOrRefreshAuthToken, invalidateAuthToken } from "../ypt/session.js";
 import { logger } from "../lib/logger.js";
@@ -9,7 +10,10 @@ import { ingestGroupMembersToDailyStudyLogs } from "./daily-study-log.js";
  * Executes a single ingestion iteration across all configured YPT groups.
  * Uses multi-group aggregation to deduplicate members and handle errors gracefully.
  */
-export async function runIngest({ runId = randomUUID() } = {}) {
+export async function runIngest({
+   runId = randomUUID(),
+   settings: providedSettings,
+} = {}) {
    const start = Date.now();
    const run = logger.child({ runId, trigger: "runIngest" });
    run.info("Running YPT study logs ingestion...");
@@ -18,9 +22,11 @@ export async function runIngest({ runId = randomUUID() } = {}) {
       throw new Error("YPT_EMAIL and YPT_PASSWORD must be configured in .env");
    }
 
-   const groupIds = env.YPT_GROUP_IDS;
+   const settings =
+      providedSettings || (await getEffectiveSettings({ log: run }));
+   const groupIds = settings.yptGroupIds;
    if (!groupIds || groupIds.length === 0) {
-      throw new Error("YPT_GROUP_IDS must be configured in .env");
+      throw new Error("No YPT group IDs configured in DB settings or .env");
    }
 
    let token = await getOrRefreshAuthToken();
@@ -56,7 +62,8 @@ export async function runIngest({ runId = randomUUID() } = {}) {
       "aggregated",
       aggregated.members,
       new Date(),
-      run
+      run,
+      { settings }
    );
 
    run.info("Ingestion cycle completed.", { durationMs: Date.now() - start });
