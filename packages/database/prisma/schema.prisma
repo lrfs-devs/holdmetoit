@@ -1072,6 +1072,9 @@ model YptCronSettings {
   backupCatchUpDelaySeconds   Int?
   backupRetentionDays         Int?
   backupPrefix                String?  @db.VarChar(128)
+  coinSecondsPerCoin          Int?
+  minWeeklyTargetSeconds      Int?
+  maxWeeklyTargetSeconds      Int?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt
