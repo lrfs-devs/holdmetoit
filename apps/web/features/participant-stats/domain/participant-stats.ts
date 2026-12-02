@@ -57,7 +57,8 @@ export function calculateParticipantDailyTimeline(
    startAt: Date | string,
    totalDays: number,
    logs: RawStudyLogEntry[],
-   now: Date | string = new Date()
+   now: Date | string = new Date(),
+   maxCountedSeconds?: number
 ): ParticipantDailyHistoryEntry[] {
    const dayOptions: ChallengeDayOption[] = getChallengeDayOptions(
       startAt,
@@ -97,7 +98,10 @@ export function calculateParticipantDailyTimeline(
       };
       const durationSeconds = log.durationSeconds;
       if (!day.isFuture) {
-         cumulativeSeconds += capDailyStudySeconds(durationSeconds);
+         cumulativeSeconds += capDailyStudySeconds(
+            durationSeconds,
+            maxCountedSeconds
+         );
       }
 
       history.push({

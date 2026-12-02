@@ -409,6 +409,10 @@ export function ChallengeOverviewTab({
                totalChallengeDays={challenge.totalDays || 7}
                participant={overrideParticipant}
                initialDayNumber={challenge.currentDayNumber || 1}
+               maxCountedDailyStudySeconds={
+                  challenge.studyLimits?.maxCountedDailyStudySeconds
+               }
+               maxDailyLogSeconds={challenge.studyLimits?.maxDailyStudySeconds}
             />
          )}
       </div>

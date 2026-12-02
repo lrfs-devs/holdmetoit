@@ -17,6 +17,7 @@ import {
 import { computeEventDetailsDiff } from "@/features/challenges/domain/event-audit-diff";
 import { buildTeamTombstoneName } from "@/features/challenges/domain/team-deletion";
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { aggregateTeamScores } from "@/features/leaderboard/domain/leaderboard";
 import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 import { getOrCreateWallet } from "@/features/economy/data/wallet.repository";
@@ -278,6 +279,9 @@ export async function lockChallengeResults(
       //    In SOLOS format, participants compete individually: no team penalty applies.
       const isSoloChallenge = challenge.format === "SOLOS";
 
+      const settings = await getEffectiveYptSettings();
+      const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
+
       const teamTotals = aggregateTeamScores(
          challenge.teams,
          challenge.participants.map((participant) => {
@@ -289,7 +293,7 @@ export async function lockChallengeResults(
                : (participant.dailyStudyLogs ?? []);
             return {
                teamId: participant.teamId ?? "no-assigned",
-               loggedSeconds: sumLoggedSeconds(eligibleLogs),
+               loggedSeconds: sumLoggedSeconds(eligibleLogs, maxCountedSeconds),
             };
          })
       ).filter((aggregate) =>
@@ -317,7 +321,10 @@ export async function lockChallengeResults(
 
          const outcome = evaluateLockOutcome({
             targetSeconds: participant.targetSeconds,
-            loggedSeconds: sumLoggedSeconds(participant.dailyStudyLogs ?? []),
+            loggedSeconds: sumLoggedSeconds(
+               participant.dailyStudyLogs ?? [],
+               maxCountedSeconds
+            ),
             weeklyTasks: weeklyTasksByUser.get(participant.userId) ?? [],
             isInWinningTeam,
          });

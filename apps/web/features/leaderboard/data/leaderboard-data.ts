@@ -14,7 +14,10 @@ import {
    capDailyStudySeconds,
    formatSecondsToClock,
    formatSecondsToHuman,
+   MAX_COUNTED_DAILY_STUDY_SECONDS,
+   MAX_DAILY_LOG_SECONDS,
 } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    getChallengeDayBuckets,
    getChallengeDayDateKey,
@@ -149,8 +152,16 @@ function formatUtcDateKey(date: Date): string {
 export function buildScoreboardViewModel(
    challenge: RawChallengePayload,
    currentUserId?: string,
-   now = new Date()
+   now = new Date(),
+   limits?: {
+      maxCountedDailyStudySeconds?: number;
+      maxDailyStudySeconds?: number;
+   }
 ): ChallengeScoreboardViewModel {
+   const maxCountedDailyStudySeconds =
+      limits?.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
+   const maxDailyStudySeconds =
+      limits?.maxDailyStudySeconds ?? MAX_DAILY_LOG_SECONDS;
    const status = challenge.status ?? calculateChallengeStatus(challenge, now);
    const isResultsLocked = challenge.resultsLockedAt != null;
    const isUpcoming = status === "UPCOMING";
@@ -180,7 +191,10 @@ export function buildScoreboardViewModel(
       return {
          participantId: p.id,
          teamId: p.teamId ?? "no-assigned",
-         loggedSeconds: sumLoggedSeconds(eligibleLogs),
+         loggedSeconds: sumLoggedSeconds(
+            eligibleLogs,
+            maxCountedDailyStudySeconds
+         ),
       };
    });
 
@@ -311,7 +325,10 @@ export function buildScoreboardViewModel(
       : getChallengeDayBuckets(challenge.startAt, now).current.dateKey;
 
    const participantRows = activeParticipants.map((p) => {
-      const totalLoggedSeconds = sumLoggedSeconds(p.dailyStudyLogs);
+      const totalLoggedSeconds = sumLoggedSeconds(
+         p.dailyStudyLogs,
+         maxCountedDailyStudySeconds
+      );
       const todayLog = p.dailyStudyLogs.find((log) => {
          if (!log.logDate) return false;
          const logDateObj =
@@ -319,7 +336,8 @@ export function buildScoreboardViewModel(
          return formatUtcDateKey(logDateObj) === todayDateKey;
       });
       const todayLoggedSeconds = capDailyStudySeconds(
-         todayLog?.durationSeconds ?? 0
+         todayLog?.durationSeconds ?? 0,
+         maxCountedDailyStudySeconds
       );
       const todayLoggedClock = formatSecondsToClock(todayLoggedSeconds);
       const liveStatus =
@@ -509,6 +527,10 @@ export function buildScoreboardViewModel(
       teams,
       matchHeader,
       standings,
+      studyLimits: {
+         maxCountedDailyStudySeconds,
+         maxDailyStudySeconds,
+      },
       currentUser: {
          isLoggedIn: Boolean(currentUserId),
          isEnrolled: Boolean(
@@ -659,11 +681,17 @@ export async function getChallengeScoreboard(
    challengeId: string,
    currentUserId?: string
 ): Promise<ChallengeScoreboardViewModel | null> {
-   const challenge = await getCachedChallengeScoreboardPayload(challengeId);
+   const [challenge, settings] = await Promise.all([
+      getCachedChallengeScoreboardPayload(challengeId),
+      getEffectiveYptSettings(),
+   ]);
 
    if (!challenge) {
       return null;
    }
 
-   return buildScoreboardViewModel(challenge, currentUserId);
+   return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
+      maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
+      maxDailyStudySeconds: settings.maxDailyStudySeconds,
+   });
 }

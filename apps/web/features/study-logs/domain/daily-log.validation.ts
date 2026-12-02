@@ -7,9 +7,10 @@ import {
 export type ValidationResult =
    { ok: true } | { ok: false; code: string; message: string };
 
-/** Validates a daily study duration against integer and 20-hour log-limit constraints. */
+/** Validates a daily study duration against integer and configurable log-limit constraints. */
 export function validateDailyLogDurationSeconds(
-   durationSeconds: number
+   durationSeconds: number,
+   maxLogSeconds: number = MAX_DAILY_LOG_SECONDS
 ): ValidationResult {
    if (!Number.isInteger(durationSeconds)) {
       return {
@@ -27,11 +28,11 @@ export function validateDailyLogDurationSeconds(
       };
    }
 
-   if (durationSeconds > MAX_DAILY_LOG_SECONDS) {
+   if (durationSeconds > maxLogSeconds) {
       return {
          ok: false,
          code: "DAILY_LIMIT_EXCEEDED",
-         message: `A single day cannot exceed ${formatSecondsToClock(MAX_DAILY_LOG_SECONDS)} of study time.`,
+         message: `A single day cannot exceed ${formatSecondsToClock(maxLogSeconds)} of study time.`,
       };
    }
 

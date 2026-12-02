@@ -23,6 +23,10 @@ vi.mock("@/features/cron-logs/presentation/cron-logs-panel", () => ({
    CronLogsPanel: () => <div data-testid="cron-logs-panel" />,
 }));
 
+vi.mock("@/features/ypt-settings/presentation/ypt-settings-panel", () => ({
+   YptSettingsPanel: () => <div data-testid="ypt-settings-panel" />,
+}));
+
 beforeEach(() => {
    window.history.replaceState(null, "", "/devboard");
 });
@@ -64,6 +68,16 @@ describe("DevBoardView tab persistence", () => {
       expect(window.location.pathname).toBe("/devboard");
       expect(window.location.search).toBe("?tab=cron-logs");
       expect(screen.getByTestId("cron-logs-panel")).toBeTruthy();
+   });
+
+   it("opens platform-settings tab from initialTab", () => {
+      render(<DevBoardView initialFlags={[]} initialTab="platform-settings" />);
+      expect(
+         screen
+            .getByRole("tab", { name: /Platform Settings/ })
+            .getAttribute("aria-selected")
+      ).toBe("true");
+      expect(screen.getByTestId("ypt-settings-panel")).toBeTruthy();
    });
 
    it("removes the param when returning to Feature Flags but keeps others", () => {

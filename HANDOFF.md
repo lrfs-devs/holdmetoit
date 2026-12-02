@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-02 (Session 210 — feat(study-logs): raise daily counted study cap from 12h to 14h)
+> **Last Updated:** 2026-12-02 (Session 211 — DB-based YPT cron & study limit settings + DevBoard UI on `feat/ui-for-ypt-settings`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -184,6 +184,15 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 211 — 2026-12-02 (DB-based YPT cron & study limit settings on `feat/ui-for-ypt-settings`)
+
+- **Prisma Schema & Migration:** Added singleton `YptCronSettings` (`id = "default"`) in `packages/database/prisma/schema.prisma` with nullable override columns (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, `maxCountedDailyStudySeconds`, `maxDailyStudySeconds`, `maxContinuousSessionSeconds`, `cronLogRetentionDays`, `backupEnabled`, `backupCatchUpEnabled`, `backupCatchUpDelaySeconds`, `backupRetentionDays`, `backupPrefix`) + migration `20261202000000_add_ypt_cron_settings`.
+- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` (or `npx prisma db push` / `prisma db execute` on push-managed environments) against the target DB before deploying.
+- **`apps/ypt-bot` Dynamic Settings Runtime:** Added `src/config/settings.js` (`DB override > .env > code default`, 15s cache, safe fallback on DB failure). Converted `server.js` to a self-rescheduling `setTimeout` loop so `ingestEnabled`, `pollIntervalSeconds`, `yptGroupIds`, study limits (`limits.js` / `daily-study-log.js` / `reconcileChallengeAccountability`), `cronLogRetentionDays`, and backup settings (`backup/config.js` / `runner.js` / `scheduler.js`) apply dynamically without container restarts. `YPT_EMAIL`, `YPT_PASSWORD`, `ACTIVE_CHALLENGE_ID`, and `DATABASE_BACKUP_SCHEMAS` remain env-only.
+- **`apps/web` Feature Slice & DevBoard Tab:** Created `features/ypt-settings/` (`domain/`, `data/`, `api/`, `presentation/`) and mounted `/devboard?tab=platform-settings` (**Platform Settings**). Includes per-field reset, separated Study Limits (`maxCountedDailyStudySeconds` 14h LB cap vs `maxDailyStudySeconds` 20h raw max log limit vs `maxContinuousSessionSeconds` 4h session cap) with tooltips/docs, and YPT Group Search & Join (`listJoined`, `search`, `join`, `apply`) via `ypt-js` + `AuditLog` tracking (`YPT_SETTINGS_UPDATED`, `YPT_GROUP_JOINED`).
+- **Propagated Limits & Group Scope:** Updated `ypt-service-account.ts`, `log-study-time.actions.ts`, `admin-override.actions.ts`, `ypt-ingest.service.ts`, `ypt-sync.service.ts`, `study-reward.service.ts`, `study-hours.repository.ts`, `challenge-admin.repository.ts`, `cockpit-data.ts`, `leaderboard-data.ts`, `participant-stats.repository.ts`, and study modals/views to consume DB-resolved limits.
+- **Docs:** Added `docs/ypt-settings/README.md`; updated `docs/ypt-bot/README.md`, `docs/ypt-bot/doc.md`, `docs/ypt/README.md`.
 
 ### Session 210 — 2026-12-02 (14h counted daily study cap on `dev`)
 

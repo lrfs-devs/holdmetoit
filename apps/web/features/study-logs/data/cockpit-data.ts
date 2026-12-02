@@ -10,10 +10,8 @@ import {
    calculateInclusiveDaysRemaining,
    sumLoggedSeconds,
 } from "@/features/leaderboard/domain/catch-up-presentation";
-import {
-   formatSecondsToClock,
-   MAX_DAILY_LOG_SECONDS,
-} from "@/features/study-logs/domain/duration";
+import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    calculateChallengeTotalDays,
    getChallengeDayBuckets,
@@ -74,6 +72,10 @@ export interface CockpitViewModel {
    totalChallengeDays?: number;
    isResultsLocked: boolean;
    resultsLockedAt?: string | null;
+   studyLimits?: {
+      maxCountedDailyStudySeconds: number;
+      maxDailyStudySeconds: number;
+   };
 }
 
 function formatUtcDateKey(date: Date): string {
@@ -114,16 +116,20 @@ export async function getParticipantCockpit(
    const todayDate = challengeDayBuckets.current.dateKey;
    const yesterdayDate = challengeDayBuckets.previous?.dateKey;
 
+   const settings = await getEffectiveYptSettings();
    const participantLogs = participant.dailyStudyLogs ?? [];
 
-   const totalLoggedSeconds = sumLoggedSeconds(participantLogs);
+   const totalLoggedSeconds = sumLoggedSeconds(
+      participantLogs,
+      settings.maxCountedDailyStudySeconds
+   );
    const todayLog = participantLogs.find(
       (log) => formatUtcDateKey(log.logDate) === todayDate
    );
    const todayLoggedSeconds = todayLog?.durationSeconds ?? 0;
    const remainingDailyAllowanceSeconds = Math.max(
       0,
-      MAX_DAILY_LOG_SECONDS - todayLoggedSeconds
+      settings.maxDailyStudySeconds - todayLoggedSeconds
    );
 
    const yesterdayLog = challengeDayBuckets.previous
@@ -228,5 +234,9 @@ export async function getParticipantCockpit(
       remainingDailyAllowanceSeconds,
       challengeStartDate: formatUtcDateKey(participant.challenge.startAt),
       totalChallengeDays: totalDays,
+      studyLimits: {
+         maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
+         maxDailyStudySeconds: settings.maxDailyStudySeconds,
+      },
    };
 }

@@ -1,0 +1,310 @@
+import { prisma } from "@/core/db";
+import { getServerEnv } from "@/core/env/server";
+import { createLogger, logEvents } from "@/core/observability/logger";
+import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
+import {
+   resolveYptSettings,
+   type RawYptSettingsRow,
+} from "../domain/ypt-settings.domain";
+import type { UpdateYptSettingsInput } from "../domain/ypt-settings.schema";
+import type {
+   EffectiveYptSettings,
+   YptSettingField,
+   YptSettingsAuditLogEntry,
+   YptSettingsViewModel,
+} from "../domain/ypt-settings.types";
+
+const logger = createLogger("ypt-settings.repository");
+
+export const YPT_CRON_SETTINGS_ID = "default";
+const SETTINGS_CACHE_TTL_MS = 15_000;
+
+let cachedRow: RawYptSettingsRow | null | undefined = undefined;
+let cachedAt = 0;
+let inflightRow: Promise<RawYptSettingsRow | null> | null = null;
+
+export interface SettingsActor {
+   id: string;
+   username: string;
+   displayName?: string | null;
+}
+
+/**
+ * Clears the in-process YptCronSettings cache.
+ */
+export function resetYptSettingsCache(): void {
+   cachedRow = undefined;
+   cachedAt = 0;
+   inflightRow = null;
+}
+
+async function fetchSettingsRowSafe(
+   forceRefresh = false
+): Promise<RawYptSettingsRow | null> {
+   const isTestEnv = process.env.NODE_ENV === "test";
+   const now = Date.now();
+
+   if (
+      !isTestEnv &&
+      !forceRefresh &&
+      cachedRow !== undefined &&
+      now - cachedAt < SETTINGS_CACHE_TTL_MS
+   ) {
+      return cachedRow;
+   }
+
+   if (!isTestEnv && !forceRefresh && inflightRow) {
+      return inflightRow;
+   }
+
+   const load = async (): Promise<RawYptSettingsRow | null> => {
+      try {
+         const delegate = (
+            prisma as unknown as {
+               yptCronSettings?: {
+                  findUnique?: (
+                     args: unknown
+                  ) => Promise<RawYptSettingsRow | null>;
+               };
+            }
+         )?.yptCronSettings;
+
+         if (typeof delegate?.findUnique !== "function") {
+            return null;
+         }
+
+         return await delegate.findUnique({
+            where: { id: YPT_CRON_SETTINGS_ID },
+         });
+      } catch (error) {
+         logger.warn(logEvents.appError, {
+            context: {
+               action: "fetchSettingsRowSafe",
+               reason: "Falling back to env/default settings",
+            },
+            error,
+         });
+         return null;
+      }
+   };
+
+   if (isTestEnv) {
+      return load();
+   }
+
+   inflightRow = load()
+      .then((row) => {
+         cachedRow = row;
+         cachedAt = Date.now();
+         return row;
+      })
+      .finally(() => {
+         inflightRow = null;
+      });
+
+   return inflightRow;
+}
+
+/**
+ * Returns effective settings merged from DB override -> server env -> defaults.
+ */
+export async function getEffectiveYptSettings(options?: {
+   forceRefresh?: boolean;
+}): Promise<EffectiveYptSettings> {
+   const row = await fetchSettingsRowSafe(Boolean(options?.forceRefresh));
+   const env = getServerEnv();
+   return resolveYptSettings(row, { YPT_GROUP_IDS: env.YPT_GROUP_IDS })
+      .effective;
+}
+
+/**
+ * Returns the full DevBoard view model including overrides, fallbacks, and sources.
+ */
+export async function getYptSettingsViewModel(): Promise<YptSettingsViewModel> {
+   const row = await prisma.yptCronSettings.findUnique({
+      where: { id: YPT_CRON_SETTINGS_ID },
+      include: {
+         updatedBy: {
+            select: {
+               id: true,
+               username: true,
+               displayName: true,
+            },
+         },
+      },
+   });
+
+   cachedRow = row;
+   cachedAt = Date.now();
+
+   const env = getServerEnv();
+   const resolved = resolveYptSettings(row, {
+      YPT_GROUP_IDS: env.YPT_GROUP_IDS,
+   });
+
+   return {
+      ...resolved,
+      updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null,
+      updatedBy: row?.updatedBy ?? null,
+   };
+}
+
+/**
+ * Updates DB-backed YPT cron settings overrides inside a transaction with AuditLog.
+ */
+export async function updateYptCronSettings(
+   input: UpdateYptSettingsInput,
+   actor: SettingsActor,
+   auditReason?: string
+): Promise<YptSettingsViewModel> {
+   await prisma.$transaction(async (tx) => {
+      const existing = await tx.yptCronSettings.findUnique({
+         where: { id: YPT_CRON_SETTINGS_ID },
+      });
+
+      const merged = resolveYptSettings(
+         {
+            ...existing,
+            ...input,
+         },
+         { YPT_GROUP_IDS: getServerEnv().YPT_GROUP_IDS }
+      );
+
+      const nextCounted =
+         input.maxCountedDailyStudySeconds !== undefined
+            ? input.maxCountedDailyStudySeconds
+            : (existing?.maxCountedDailyStudySeconds ?? null);
+      const nextRawMax =
+         input.maxDailyStudySeconds !== undefined
+            ? input.maxDailyStudySeconds
+            : (existing?.maxDailyStudySeconds ?? null);
+
+      const effectiveCounted =
+         nextCounted ?? merged.fallbacks.maxCountedDailyStudySeconds;
+      const effectiveRawMax =
+         nextRawMax ?? merged.fallbacks.maxDailyStudySeconds;
+
+      if (effectiveCounted > effectiveRawMax) {
+         throw new Error(
+            "Daily leaderboard limit cannot exceed the full daily max log limit."
+         );
+      }
+
+      const data: Record<string, unknown> = {
+         updatedById: actor.id,
+      };
+
+      for (const [key, value] of Object.entries(input)) {
+         if (value !== undefined) {
+            data[key] = value;
+         }
+      }
+
+      const saved = await tx.yptCronSettings.upsert({
+         where: { id: YPT_CRON_SETTINGS_ID },
+         create: {
+            id: YPT_CRON_SETTINGS_ID,
+            ...data,
+         },
+         update: data,
+      });
+
+      await recordAuditEvent(
+         {
+            actorId: actor.id,
+            actorUsername: actor.username,
+            actorDisplayName: actor.displayName ?? null,
+            actionType: "YPT_SETTINGS_UPDATED",
+            targetEntityId: YPT_CRON_SETTINGS_ID,
+            targetEntityType: "YPT_SETTINGS",
+            targetEntityName: "YPT Cron & Study Limits",
+            previousValue: existing ?? null,
+            newValue: saved,
+            auditReason:
+               auditReason ??
+               "Updated YPT cron & study limit settings via DevBoard",
+         },
+         { transactionClient: tx }
+      );
+   });
+
+   resetYptSettingsCache();
+   return getYptSettingsViewModel();
+}
+
+/**
+ * Resets a single DB override column back to NULL (inheriting env / default).
+ */
+export async function resetYptSettingsField(
+   field: YptSettingField,
+   actor: SettingsActor
+): Promise<YptSettingsViewModel> {
+   return updateYptCronSettings(
+      { [field]: null } as UpdateYptSettingsInput,
+      actor,
+      `Reset ${field} override to env/default`
+   );
+}
+
+/**
+ * Appends a YPT group ID to the DB polled list (initializing from env if not yet overridden).
+ */
+export async function appendPolledYptGroupId(
+   groupId: string,
+   actor: SettingsActor
+): Promise<YptSettingsViewModel> {
+   const current = await getEffectiveYptSettings({ forceRefresh: true });
+   const next = Array.from(new Set([...current.yptGroupIds, groupId.trim()]));
+
+   return updateYptCronSettings(
+      { yptGroupIds: next },
+      actor,
+      `Added joined YPT group ${groupId} to polled groups`
+   );
+}
+
+/**
+ * Lists immutable AuditLog entries for Platform Settings (YPT_SETTINGS) newest first.
+ */
+export async function listYptSettingsAuditLogs(
+   limit = 50
+): Promise<YptSettingsAuditLogEntry[]> {
+   const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+   const rows = await prisma.auditLog.findMany({
+      where: { targetEntityType: "YPT_SETTINGS" },
+      orderBy: { createdAt: "desc" },
+      take: safeLimit,
+      include: {
+         actor: {
+            select: {
+               displayName: true,
+               username: true,
+               image: true,
+            },
+         },
+      },
+   });
+
+   return rows.map((row) => ({
+      id: row.id,
+      actionType: row.actionType,
+      actorId: row.actorId,
+      actorUsername: row.actorUsername,
+      actorDisplayName: row.actor?.displayName ?? row.actorDisplayName,
+      actorImage: row.actor?.image ?? row.actorImage,
+      previousValue:
+         row.previousValue &&
+         typeof row.previousValue === "object" &&
+         !Array.isArray(row.previousValue)
+            ? (row.previousValue as Record<string, unknown>)
+            : null,
+      newValue:
+         row.newValue &&
+         typeof row.newValue === "object" &&
+         !Array.isArray(row.newValue)
+            ? (row.newValue as Record<string, unknown>)
+            : null,
+      auditReason: row.auditReason,
+      createdAt: row.createdAt.toISOString(),
+   }));
+}

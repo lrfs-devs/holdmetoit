@@ -273,6 +273,10 @@ export function HomeCockpitView({
             isAdmin={effectiveIsAdmin}
             plannedLeaveDays={cockpit?.plannedLeaveDays}
             usedLeaveDays={cockpit?.usedLeaveDays}
+            maxCountedDailyStudySeconds={
+               cockpit?.studyLimits?.maxCountedDailyStudySeconds
+            }
+            maxDailyLogSeconds={cockpit?.studyLimits?.maxDailyStudySeconds}
          />
 
          {isLoggedIn && (upcomingChallenge || cockpit) && (

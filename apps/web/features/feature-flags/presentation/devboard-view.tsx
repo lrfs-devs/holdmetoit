@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Flag, Plus, UserCheck } from "lucide-react";
+import { Activity, Flag, Plus, Sliders, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -43,6 +43,7 @@ import { FlagTable } from "./flag-table";
 import { TesterSelectorDialog } from "./tester-selector-dialog";
 import { YptVerificationPanel } from "@/features/ypt/presentation/ypt-verification-panel";
 import { CronLogsPanel } from "@/features/cron-logs/presentation/cron-logs-panel";
+import { YptSettingsPanel } from "@/features/ypt-settings/presentation/ypt-settings-panel";
 
 interface DevBoardViewProps {
    initialFlags: FeatureFlagEntity[];
@@ -384,6 +385,13 @@ export function DevBoardView({
                   <Activity className="h-3.5 w-3.5" />
                   Cron Logs
                </TabsTrigger>
+               <TabsTrigger
+                  value="platform-settings"
+                  className="inline-flex items-center gap-1.5 rounded-xl! px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 data-[state=active]:border data-[state=active]:border-border-strong data-[state=active]:bg-surface-nested data-[state=active]:text-text-primary data-[state=inactive]:hover:bg-surface-tertiary"
+               >
+                  <Sliders className="h-3.5 w-3.5" />
+                  Platform Settings
+               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="flags" className="mt-0 space-y-6">
@@ -458,6 +466,10 @@ export function DevBoardView({
 
             <TabsContent value="cron-logs" className="mt-0">
                <CronLogsPanel />
+            </TabsContent>
+
+            <TabsContent value="platform-settings" className="mt-0">
+               <YptSettingsPanel />
             </TabsContent>
          </Tabs>
 
