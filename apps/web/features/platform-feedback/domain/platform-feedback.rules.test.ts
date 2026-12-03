@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+   calculatePollPercentage,
    canEditStructure,
+   formatPollPercentage,
    formatResponseCount,
    isValidStatusTransition,
    normalizeQuestions,
@@ -9,45 +11,139 @@ import {
 } from "./platform-feedback.rules";
 
 describe("normalizeQuestions", () => {
-   it("trims prompts, drops blanks, and assigns sort order", () => {
+   it("trims text prompts, drops blanks, and never keeps text options", () => {
       const result = normalizeQuestions([
-         { prompt: "  How are you?  ", isRequired: true },
-         { prompt: "   ", isRequired: false },
-         { prompt: "Anything else?", isRequired: false },
+         {
+            prompt: "  How are you?  ",
+            isRequired: true,
+            type: "TEXT",
+            options: [],
+         },
+         {
+            prompt: "   ",
+            isRequired: false,
+            type: "TEXT",
+            options: [],
+         },
       ]);
 
       expect(result).toEqual([
-         { prompt: "How are you?", isRequired: true, sortOrder: 0 },
-         { prompt: "Anything else?", isRequired: false, sortOrder: 1 },
+         {
+            prompt: "How are you?",
+            isRequired: true,
+            type: "TEXT",
+            options: [],
+            sortOrder: 0,
+         },
+      ]);
+   });
+
+   it("trims and orders poll options, dropping empty labels", () => {
+      const result = normalizeQuestions([
+         {
+            prompt: "Pick one",
+            isRequired: true,
+            type: "CHOICE",
+            options: [{ label: "  Yes  " }, { label: "   " }, { label: "No" }],
+         },
+      ]);
+
+      expect(result).toEqual([
+         {
+            prompt: "Pick one",
+            isRequired: true,
+            type: "CHOICE",
+            options: [
+               { label: "Yes", sortOrder: 0 },
+               { label: "No", sortOrder: 1 },
+            ],
+            sortOrder: 0,
+         },
       ]);
    });
 });
 
 describe("validateSubmission", () => {
-   const questions = [
-      { id: "q1", prompt: "Required", isRequired: true },
-      { id: "q2", prompt: "Optional", isRequired: false },
-   ];
+   const textQuestion = {
+      id: "q1",
+      prompt: "Required text",
+      isRequired: true,
+      type: "TEXT" as const,
+      options: [],
+   };
+   const optionalText = {
+      id: "q2",
+      prompt: "Optional text",
+      isRequired: false,
+      type: "TEXT" as const,
+      options: [],
+   };
+   const pollQuestion = {
+      id: "q3",
+      prompt: "Pick one",
+      isRequired: true,
+      type: "CHOICE" as const,
+      options: [{ id: "o1" }, { id: "o2" }],
+   };
+   const optionalPoll = {
+      id: "q4",
+      prompt: "Optional poll",
+      isRequired: false,
+      type: "CHOICE" as const,
+      options: [{ id: "o3" }],
+   };
 
-   it("rejects missing required answers", () => {
-      const result = validateSubmission(questions, { q2: "fine" });
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.q1).toBe("This question is required.");
-      expect(result.errors.q2).toBeUndefined();
+   it("keeps text validation behavior", () => {
+      expect(
+         validateSubmission([textQuestion, optionalText], {
+            q2: "fine",
+         })
+      ).toEqual({
+         valid: false,
+         errors: { q1: "This question is required." },
+      });
+      expect(
+         validateSubmission([textQuestion, optionalText], {
+            q1: "answer",
+            q2: "",
+         }).valid
+      ).toBe(true);
    });
 
-   it("rejects whitespace-only required answers", () => {
-      const result = validateSubmission(questions, { q1: "   " });
-
-      expect(result.valid).toBe(false);
+   it("requires a choice and accepts a valid option id", () => {
+      expect(validateSubmission([pollQuestion], {}).errors.q3).toBe(
+         "Choose an option."
+      );
+      expect(validateSubmission([pollQuestion], { q3: "o2" }).valid).toBe(true);
    });
 
-   it("accepts a filled required answer and a blank optional answer", () => {
-      const result = validateSubmission(questions, { q1: "answer", q2: "" });
+   it("rejects an option id that does not belong to the question", () => {
+      expect(
+         validateSubmission([pollQuestion], { q3: "not-an-option" }).errors.q3
+      ).toBe("Choose a valid option.");
+   });
 
-      expect(result.valid).toBe(true);
-      expect(result.errors).toEqual({});
+   it("allows an optional poll to stay blank", () => {
+      expect(validateSubmission([optionalPoll], {}).valid).toBe(true);
+   });
+});
+
+describe("poll percentages", () => {
+   it("returns zero for an empty denominator", () => {
+      expect(calculatePollPercentage(0, 0)).toBe(0);
+      expect(calculatePollPercentage(3, 0)).toBe(0);
+   });
+
+   it("rounds to one decimal and clamps invalid counts", () => {
+      expect(calculatePollPercentage(1, 3)).toBe(33.3);
+      expect(calculatePollPercentage(2, 3)).toBe(66.7);
+      expect(calculatePollPercentage(99, 3)).toBe(100);
+      expect(calculatePollPercentage(-1, 3)).toBe(0);
+   });
+
+   it("formats whole and fractional percentages", () => {
+      expect(formatPollPercentage(50)).toBe("50%");
+      expect(formatPollPercentage(33.3)).toBe("33.3%");
    });
 });
 

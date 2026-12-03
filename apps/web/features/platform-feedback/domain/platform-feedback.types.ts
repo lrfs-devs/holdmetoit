@@ -1,8 +1,22 @@
 export type PlatformFeedbackStatusValue = "DRAFT" | "ACTIVE" | "CLOSED";
 
+export type PlatformFeedbackQuestionType = "TEXT" | "CHOICE";
+
+export interface PlatformFeedbackQuestionOptionDraft {
+   label: string;
+}
+
 export interface PlatformFeedbackQuestionDraft {
    prompt: string;
    isRequired: boolean;
+   type: PlatformFeedbackQuestionType;
+   options: PlatformFeedbackQuestionOptionDraft[];
+}
+
+export interface PlatformFeedbackQuestionOption {
+   id: string;
+   label: string;
+   sortOrder: number;
 }
 
 export interface PendingPlatformFeedbackQuestion {
@@ -10,6 +24,8 @@ export interface PendingPlatformFeedbackQuestion {
    prompt: string;
    isRequired: boolean;
    sortOrder: number;
+   type: PlatformFeedbackQuestionType;
+   options: PlatformFeedbackQuestionOption[];
 }
 
 export interface PendingPlatformFeedback {
@@ -25,6 +41,8 @@ export interface AdminPlatformFeedbackQuestion {
    prompt: string;
    isRequired: boolean;
    sortOrder: number;
+   type: PlatformFeedbackQuestionType;
+   options: PlatformFeedbackQuestionOption[];
 }
 
 export interface AdminPlatformFeedbackSummary {
@@ -55,4 +73,24 @@ export interface PlatformFeedbackResponseRow {
    image: string | null;
    submittedAt: string;
    answers: PlatformFeedbackAnswerRow[];
+}
+
+export interface PlatformFeedbackPollOptionResult {
+   optionId: string;
+   label: string;
+   percentage: number;
+}
+
+export interface PlatformFeedbackPollResult {
+   questionId: string;
+   prompt: string;
+   answeredCount: number;
+   submittedCount: number;
+   options: PlatformFeedbackPollOptionResult[];
+}
+
+export interface PlatformFeedbackResults {
+   submittedCount: number;
+   textResponses: PlatformFeedbackResponseRow[];
+   pollResults: PlatformFeedbackPollResult[];
 }

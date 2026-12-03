@@ -400,6 +400,11 @@ enum PlatformFeedbackStatus {
   CLOSED
 }
 
+enum PlatformFeedbackQuestionType {
+  TEXT
+  CHOICE
+}
+
 model PlatformFeedbackForm {
   id          String                 @id @default(cuid())
   title       String                 @db.VarChar(120)
@@ -421,16 +426,32 @@ model PlatformFeedbackForm {
 }
 
 model PlatformFeedbackQuestion {
-  id         String @id @default(cuid())
+  id         String                        @id @default(cuid())
   formId     String
-  form       PlatformFeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
-  prompt     String @db.Text
-  sortOrder  Int    @default(0)
-  isRequired Boolean @default(true)
+  form       PlatformFeedbackForm          @relation(fields: [formId], references: [id], onDelete: Cascade)
+  prompt     String                        @db.Text
+  type       PlatformFeedbackQuestionType  @default(TEXT)
+  sortOrder  Int                           @default(0)
+  isRequired Boolean                       @default(true)
 
+  options PlatformFeedbackOption[]
   answers PlatformFeedbackAnswer[]
 
   @@index([formId, sortOrder])
+}
+
+model PlatformFeedbackOption {
+  id         String @id @default(cuid())
+  questionId String
+  question   PlatformFeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  label      String @db.VarChar(120)
+  sortOrder  Int    @default(0)
+  createdAt  DateTime @default(now())
+
+  answers PlatformFeedbackAnswer[]
+
+  @@unique([questionId, label])
+  @@index([questionId, sortOrder])
 }
 
 model PlatformFeedbackResponse {
@@ -459,12 +480,15 @@ model PlatformFeedbackAnswer {
   response   PlatformFeedbackResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
   questionId String
   question   PlatformFeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  /// Free-text answer. Empty string allowed only for optional questions.
-  value      String @db.Text
+  /// Text answers set value; poll answers set optionId. Exactly one is set.
+  value      String? @db.Text
+  optionId   String?
+  option     PlatformFeedbackOption? @relation(fields: [optionId], references: [id], onDelete: Cascade)
   createdAt  DateTime @default(now())
 
   @@unique([responseId, questionId])
   @@index([questionId])
+  @@index([optionId])
 }
 
 // ---------------------------------------------------------------------------

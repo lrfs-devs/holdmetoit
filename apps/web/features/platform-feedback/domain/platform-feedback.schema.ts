@@ -6,14 +6,59 @@ export const platformFeedbackStatusSchema = z.enum([
    "CLOSED",
 ]);
 
-export const questionDraftSchema = z.object({
-   prompt: z
+export const platformFeedbackQuestionTypeSchema = z.enum(["TEXT", "CHOICE"]);
+
+export const optionDraftSchema = z.object({
+   label: z
       .string()
       .trim()
-      .min(1, "Question prompt is required.")
-      .max(500, "Question prompt must be 500 characters or fewer."),
-   isRequired: z.boolean(),
+      .min(1, "Option label is required.")
+      .max(120, "Option label must be 120 characters or fewer."),
 });
+
+export const questionDraftSchema = z
+   .object({
+      prompt: z
+         .string()
+         .trim()
+         .min(1, "Question prompt is required.")
+         .max(500, "Question prompt must be 500 characters or fewer."),
+      isRequired: z.boolean(),
+      type: platformFeedbackQuestionTypeSchema.default("TEXT"),
+      options: z.array(optionDraftSchema).max(10).default([]),
+   })
+   .superRefine((question, context) => {
+      if (question.type === "TEXT") {
+         if (question.options.length > 0) {
+            context.addIssue({
+               code: "custom",
+               message: "Text questions cannot define options.",
+               path: ["options"],
+            });
+         }
+         return;
+      }
+
+      if (question.options.length < 2) {
+         context.addIssue({
+            code: "custom",
+            message: "A poll question needs at least two options.",
+            path: ["options"],
+         });
+         return;
+      }
+
+      const labels = question.options.map((option) =>
+         option.label.trim().toLowerCase()
+      );
+      if (new Set(labels).size !== labels.length) {
+         context.addIssue({
+            code: "custom",
+            message: "Poll option labels must be unique.",
+            path: ["options"],
+         });
+      }
+   });
 
 export const createPlatformFeedbackSchema = z.object({
    title: z
@@ -48,14 +93,19 @@ export const submitPlatformFeedbackSchema = z.object({
    formId: z.string().min(1),
    answers: z
       .array(
-         z.object({
-            questionId: z.string().min(1),
-            value: z
-               .string()
-               .max(4000, "An answer must be 4000 characters or fewer."),
-         })
+         z.union([
+            z.object({
+               questionId: z.string().min(1),
+               value: z
+                  .string()
+                  .max(4000, "An answer must be 4000 characters or fewer."),
+            }),
+            z.object({
+               questionId: z.string().min(1),
+               optionId: z.string().min(1),
+            }),
+         ])
       )
-      .min(1)
       .max(50),
 });
 
