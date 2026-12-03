@@ -244,3 +244,50 @@ Unit coverage lives beside the code:
 - `presentation/platform-feedback-popup.test.tsx`
 - `presentation/feedback-form-editor-dialog.test.tsx`
 - `presentation/admin-feedback-view.test.tsx`
+
+## 9. End-to-end tests
+
+The feature has a Playwright suite that exercises the real admin and participant flows in Chromium. It is **local-only** for now; the GitHub Actions workflow is unchanged.
+
+```bash
+# One-time browser install
+npx playwright install chromium
+
+# Full run: builds shared packages, creates/migrates/seeds the E2E DB,
+# starts Next on :3100 with .next-e2e, runs Playwright, restores next-env.d.ts
+npm run test:e2e:web
+
+# Focused runs
+npm run test:e2e -w @holdmetoit/web -- e2e/platform-feedback/admin.spec.ts
+npm run test:e2e -w @holdmetoit/web -- e2e/platform-feedback/journey.spec.ts
+npm run test:e2e -w @holdmetoit/web -- e2e/platform-feedback/visual.spec.ts
+```
+
+### Harness
+
+- `apps/web/playwright.config.ts` — one Chromium project, one worker, serial shared state, 30s expect timeout.
+- `apps/web/e2e/prepare.ts` — creates the disposable `holdmetoit_e2e` database, applies the Prisma schema with `db push --force-reset`, re-adds the two manual `CHECK` constraints, seeds three users, database-backed Auth.js sessions, and the `platform_form` flag as `GLOBAL`.
+- `apps/web/e2e/global-teardown.ts` — restores `apps/web/next-env.d.ts` from the committed HEAD version.
+- `apps/web/e2e/support/` — destructive-DB guard, seed/reset helpers, admin UI helpers, and storage-state paths.
+
+The E2E server runs on `127.0.0.1:3100` with `NEXT_DIST_DIR=.next-e2e`, so it can run alongside the normal `:3000` dev server. It never touches the developer database; every destructive helper refuses to run unless the database name contains `e2e`.
+
+### Coverage
+
+- Admin: empty state, mixed text/poll creation, preview, publish/close/reopen, structure lock after responses, delete/focus return, flag-off redirect and hidden chip.
+- Participant: required validation, draft restore, submit, permanent suppression, non-strict dismissal + browser-session return, strict forms blocking X/Escape/outside click and ignoring forged dismissal cookies, flag-off popup suppression.
+- Cross-role: admin creates, two participants submit, poll percentages are 50/50, written answers are attributed, poll-only respondents are absent from the written list.
+- Responsive: 320px participant popup and admin editor, 16px inputs, 44px poll rows, 200% text zoom.
+
+### Screenshots
+
+`apps/web/e2e/platform-feedback/visual.spec.ts` writes PR-ready screenshots to `test-results/web-e2e/screenshots/`:
+
+- `admin-list.png`
+- `admin-editor.png`
+- `admin-results.png`
+- `participant-popup.png`
+- `participant-mobile.png`
+- `participant-strict.png`
+
+The PR-description task can copy selected files into `docs/platform-feedback/screenshots/` or upload them to the pull request.

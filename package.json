@@ -38,7 +38,8 @@
       "postinstall": "npm run db:generate",
       "format": "prettier --write .",
       "format:check": "prettier --check .",
-      "prepare": "husky || true"
+      "prepare": "husky || true",
+      "test:e2e:web": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run test:e2e -w @holdmetoit/web"
    },
    "devDependencies": {
       "@types/react": "^19.3.2",

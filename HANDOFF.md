@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-03 (Session 215 — Platform Feedback single-choice polls and aggregate results on `feat/platform-feedback`)
+> **Last Updated:** 2026-12-03 (Session 216 — Platform Feedback Playwright E2E suite on `feat/platform-feedback`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -185,6 +185,16 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 216 — 2026-12-03 (Platform Feedback Playwright E2E suite on `feat/platform-feedback`)
+
+- **Harness:** Added `@playwright/test` with a single-worker Chromium config, an isolated `:3100` Next server using `NEXT_DIST_DIR=.next-e2e`, and storage-state auth. The E2E server can run beside the `:3000` dev server; it never reuses it.
+- **Disposable DB:** `e2e/prepare.ts` creates `holdmetoit_e2e`, applies the schema with `prisma db push --force-reset` (the legacy migration chain cannot bootstrap a fresh DB), re-adds the submitted/dismissed and value/option `CHECK` constraints, seeds admin + two participants with database sessions, and seeds `platform_form` as `GLOBAL`. Every destructive helper refuses to touch a database whose name lacks `e2e`.
+- **Coverage (15 tests):** admin mixed text/poll authoring + preview, publish/close/reopen, structure lock, delete/focus, flag-off redirect/chip; participant validation, draft restore, submit permanence, session dismissal, strict-form X/Escape/outside-click/forged-cookie protection, flag-off popup; cross-role 50/50 aggregate results with poll-only respondents absent from written answers; 320px and 200% zoom checks; screenshot capture.
+- **Responsive fix:** The popup footer buttons now allow wrapping (`whitespace-normal`) so “Submit feedback” is not clipped at 200% text zoom.
+- **Generated-file hygiene:** `global-teardown.ts` restores `next-env.d.ts` from HEAD; `tsconfig.json` intentionally lists `.next-e2e` type globs so Next stops rewriting it. No `.next` or screenshot artifacts are tracked.
+- **Verification:** `npx playwright test` 15/15; `npm run typecheck` ✅; `npm run lint` ✅ (0 errors); screenshots produced in `test-results/web-e2e/screenshots/`. No CI workflow changes (local-only per decision).
+- **NEXT:** Dead-code cleanup, then the PR description with the generated screenshots and usage walkthrough.
 
 ### Session 215 — 2026-12-03 (Platform Feedback single-choice polls on `feat/platform-feedback`)
 

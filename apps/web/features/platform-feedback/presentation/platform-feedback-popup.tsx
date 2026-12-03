@@ -377,7 +377,7 @@ export function PlatformFeedbackPopup({
                      type="button"
                      variant="outline"
                      size="sm"
-                     className="min-h-control-sm"
+                     className="min-h-control-sm whitespace-normal text-center"
                      disabled={isPending}
                      onClick={handleDismiss}
                   >
@@ -387,7 +387,7 @@ export function PlatformFeedbackPopup({
                <Button
                   type="button"
                   size="sm"
-                  className="min-h-control-sm"
+                  className="min-h-control-sm whitespace-normal text-center"
                   disabled={isPending}
                   onClick={handleSubmit}
                >

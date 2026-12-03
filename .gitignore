@@ -9,6 +9,7 @@
 
 # next.js
 **/.next/
+**/.next-e2e/
 **/out/
 
 # build output
@@ -49,3 +50,9 @@ pokemon_metadata.sqlite
 # generated prisma client
 packages/database/src/generated/
 .commandcode/
+
+# playwright
+**/playwright-report/
+**/test-results/
+apps/web/e2e/.auth/
+apps/web/e2e/screenshots/
