@@ -1,5 +1,7 @@
 "use client";
 
+import type { PlatformFeedbackQuestionType } from "@/features/platform-feedback/domain/platform-feedback.types";
+
 interface PlatformFeedbackPreviewProps {
    title: string;
    description: string;
@@ -8,6 +10,8 @@ interface PlatformFeedbackPreviewProps {
       key: string;
       prompt: string;
       isRequired: boolean;
+      type: PlatformFeedbackQuestionType;
+      options: { key: string; label: string }[];
    }[];
 }
 
@@ -56,25 +60,56 @@ export function PlatformFeedbackPreview({
             </p>
          ) : (
             <ul className="space-y-3">
-               {visibleQuestions.map((question, index) => (
-                  <li key={question.key} className="space-y-1.5">
-                     <p className="text-sm leading-relaxed text-text-secondary">
-                        <span className="pr-1 text-text-tertiary">
-                           {index + 1}.
-                        </span>
-                        {question.prompt}
-                        {question.isRequired ? (
-                           <span className="pl-1 text-feedback-error-text">
-                              *
+               {visibleQuestions.map((question, index) => {
+                  const options = question.options.filter(
+                     (option) => option.label.trim().length > 0
+                  );
+
+                  return (
+                     <li key={question.key} className="space-y-1.5">
+                        <p className="text-sm leading-relaxed text-text-secondary">
+                           <span className="pr-1 text-text-tertiary">
+                              {index + 1}.
                            </span>
-                        ) : null}
-                     </p>
-                     <div
-                        aria-hidden="true"
-                        className="h-10 rounded-control border border-input-field-border bg-input-field-bg"
-                     />
-                  </li>
-               ))}
+                           {question.prompt}
+                           {question.isRequired ? (
+                              <span className="pl-1 text-feedback-error-text">
+                                 *
+                              </span>
+                           ) : null}
+                        </p>
+                        {question.type === "CHOICE" ? (
+                           options.length > 0 ? (
+                              <ul aria-hidden="true" className="space-y-1.5">
+                                 {options.map((option) => (
+                                    <li
+                                       key={option.key}
+                                       className="flex items-center gap-2 rounded-control border border-input-field-border bg-input-field-bg px-3 py-2 text-sm text-text-secondary"
+                                    >
+                                       <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-input-field-border" />
+                                       <span className="truncate">
+                                          {option.label}
+                                       </span>
+                                    </li>
+                                 ))}
+                              </ul>
+                           ) : (
+                              <p
+                                 aria-hidden="true"
+                                 className="rounded-control border border-dashed border-border-default px-3 py-2 text-xs text-text-tertiary"
+                              >
+                                 Add options to preview choices.
+                              </p>
+                           )
+                        ) : (
+                           <div
+                              aria-hidden="true"
+                              className="h-10 rounded-control border border-input-field-border bg-input-field-bg"
+                           />
+                        )}
+                     </li>
+                  );
+               })}
             </ul>
          )}
 

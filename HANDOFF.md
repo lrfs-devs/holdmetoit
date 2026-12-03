@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-03 (Session 214 — Platform Feedback relayout: record list, split editor, response lanes on `feat/platform-feedback`)
+> **Last Updated:** 2026-12-03 (Session 215 — Platform Feedback single-choice polls and aggregate results on `feat/platform-feedback`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -185,6 +185,17 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 215 — 2026-12-03 (Platform Feedback single-choice polls on `feat/platform-feedback`)
+
+- **Schema & Migration:** Added `PlatformFeedbackQuestionType` (`TEXT`/`CHOICE`), `PlatformFeedbackQuestion.type` (default `TEXT`), the ordered `PlatformFeedbackOption` model, and nullable `PlatformFeedbackAnswer.value` / `optionId` with `CHECK (optionId IS NULL) <> (value IS NULL)`. Migration `20261203030000_add_poll_questions` applied locally; existing answers were unaffected.
+- **Domain:** Extended types, Zod drafts/submission schemas, `normalizeQuestions`, and `validateSubmission` for option ids. Added `calculatePollPercentage` (one decimal, zero-safe) and `formatPollPercentage`.
+- **Repository:** Question create/update now persists type and nested ordered options. Submission validates choice answers, stores `optionId` (skips blank optional polls), and keeps text answers separate. Added `listPlatformFeedbackTextResponses`, `getPlatformFeedbackPollResults` (submitted answers only, `groupBy` option counts), and `getPlatformFeedbackResults`. The results shape never includes respondent-to-choice rows.
+- **Admin Builder:** Per-question answer type select, 2–10 option rows with reorder/remove, duplicate/blank/length validation, and a preview that renders choice rows. Structure remains locked after the first submitted response.
+- **Participant Popup:** `CHOICE` questions render as a labelled `RadioGroup` with full-row targets, `aria-required`, described errors, and first-invalid focus. Submission sends `optionId`; the draft key is now v3 with a question/option signature so stale choices are discarded.
+- **Admin Results:** Added a quiet poll-results section with neutral percentage bars and “X of Y answered”; written answers keep the searchable, username-attributed list. Poll results and written answers are separate sections; no chart library or respondent mapping.
+- **Tests & verification:** Updated domain, draft, repository, action, editor, popup, and admin-view suites. Feature suite **71 tests green**; full web suite **272 files / 2,868 tests green**; `tsc --noEmit` 0 errors; feature ESLint 0 errors. `prisma migrate status` reports the DB up to date. Verified nested question/option creation, poll `groupBy`, and the text-only response query against PostgreSQL inside rolled-back transactions.
+- **NEXT:** Stop `next dev` and run `npm run build:web` (deferred while the dev server is live). Verify a mixed text/poll form at 320px and 200% zoom, then commit the poll slice and open/refresh the PR → `dev`.
 
 ### Session 214 — 2026-12-03 (Platform Feedback relayout on `feat/platform-feedback`)
 

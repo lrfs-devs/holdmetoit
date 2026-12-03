@@ -22,6 +22,7 @@ import {
    DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import {
    dismissPlatformFeedbackAction,
@@ -55,13 +56,18 @@ export function PlatformFeedbackPopup({
    const [errors, setErrors] = useState<Record<string, string>>({});
    const [isPending, startTransition] = useTransition();
    const handledFormIds = useRef<Set<string>>(new Set());
-   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
-   const questionIdsKey = feedback.questions
-      .map((question) => question.id)
-      .join("\u0000");
-   const questionIds = useMemo(
-      () => questionIdsKey.split("\u0000"),
-      [questionIdsKey]
+   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
+   const questionSignature = useMemo(
+      () =>
+         feedback.questions
+            .map(
+               (question) =>
+                  `${question.id}:${question.type}:${question.options
+                     .map((option) => option.id)
+                     .join(",")}`
+            )
+            .join("|"),
+      [feedback.questions]
    );
 
    const markHandled = useCallback(() => {
@@ -70,19 +76,28 @@ export function PlatformFeedbackPopup({
    }, [feedback.id]);
 
    useEffect(() => {
-      const draft = readPlatformFeedbackDraft(feedback.id, userId, questionIds);
+      const draft = readPlatformFeedbackDraft(
+         feedback.id,
+         userId,
+         questionSignature
+      );
       setAnswers(draft ?? {});
       setErrors({});
       setIsOpen(!handledFormIds.current.has(feedback.id));
-   }, [feedback.id, userId, questionIds]);
+   }, [feedback.id, userId, questionSignature]);
 
    useEffect(() => {
       const timer = window.setTimeout(() => {
-         writePlatformFeedbackDraft(feedback.id, userId, questionIds, answers);
+         writePlatformFeedbackDraft(
+            feedback.id,
+            userId,
+            questionSignature,
+            answers
+         );
       }, 400);
 
       return () => window.clearTimeout(timer);
-   }, [answers, feedback.id, userId, questionIds]);
+   }, [answers, feedback.id, userId, questionSignature]);
 
    useEffect(() => {
       return subscribeToPlatformFeedbackHandled((formId) => {
@@ -139,10 +154,21 @@ export function PlatformFeedbackPopup({
       startTransition(async () => {
          const result = await submitPlatformFeedbackResponseAction({
             formId: feedback.id,
-            answers: feedback.questions.map((question) => ({
-               questionId: question.id,
-               value: answers[question.id] ?? "",
-            })),
+            answers: feedback.questions.flatMap<{
+               questionId: string;
+               value?: string;
+               optionId?: string;
+            }>((question) => {
+               const answer = answers[question.id] ?? "";
+
+               if (question.type === "CHOICE") {
+                  return answer
+                     ? [{ questionId: question.id, optionId: answer }]
+                     : [];
+               }
+
+               return [{ questionId: question.id, value: answer }];
+            }),
          });
 
          if (!result.ok) {
@@ -205,6 +231,89 @@ export function PlatformFeedbackPopup({
                   {feedback.questions.map((question, index) => {
                      const fieldId = `platform-feedback-${feedback.id}-${question.id}`;
                      const fieldError = errors[question.id];
+                     const required = question.isRequired ? (
+                        <span className="pl-1 text-feedback-error-text">*</span>
+                     ) : null;
+
+                     if (question.type === "CHOICE") {
+                        return (
+                           <li key={question.id} className="space-y-2">
+                              <fieldset className="space-y-2">
+                                 <legend
+                                    id={`${fieldId}-prompt`}
+                                    className="flex items-start gap-1 text-sm leading-relaxed text-text-secondary"
+                                 >
+                                    <span className="font-bold text-text-tertiary">
+                                       {index + 1}.
+                                    </span>
+                                    <span>
+                                       {question.prompt}
+                                       {required}
+                                    </span>
+                                 </legend>
+                                 <RadioGroup
+                                    aria-labelledby={`${fieldId}-prompt`}
+                                    aria-required={
+                                       question.isRequired || undefined
+                                    }
+                                    aria-invalid={Boolean(fieldError)}
+                                    aria-describedby={
+                                       fieldError
+                                          ? `${fieldId}-error`
+                                          : undefined
+                                    }
+                                    value={answers[question.id] ?? ""}
+                                    onValueChange={(value) => {
+                                       setAnswers((current) => ({
+                                          ...current,
+                                          [question.id]: value,
+                                       }));
+                                       if (fieldError) {
+                                          setErrors((current) => {
+                                             const next = { ...current };
+                                             delete next[question.id];
+                                             return next;
+                                          });
+                                       }
+                                    }}
+                                 >
+                                    {question.options.map(
+                                       (option, optionIndex) => (
+                                          <Label
+                                             key={option.id}
+                                             htmlFor={`${fieldId}-${option.id}`}
+                                             className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-input-field-border bg-input-field-bg px-3 py-2.5 text-sm leading-relaxed text-text-secondary transition-colors has-[[data-state=checked]]:border-border-focus has-[[data-state=checked]]:bg-surface-elevated"
+                                          >
+                                             <RadioGroupItem
+                                                id={`${fieldId}-${option.id}`}
+                                                value={option.id}
+                                                ref={
+                                                   optionIndex === 0
+                                                      ? (node) => {
+                                                           fieldRefs.current[
+                                                              question.id
+                                                           ] = node;
+                                                        }
+                                                      : undefined
+                                                }
+                                             />
+                                             <span>{option.label}</span>
+                                          </Label>
+                                       )
+                                    )}
+                                 </RadioGroup>
+                              </fieldset>
+                              {fieldError ? (
+                                 <p
+                                    id={`${fieldId}-error`}
+                                    className="text-xs leading-relaxed text-feedback-error-text"
+                                 >
+                                    {fieldError}
+                                 </p>
+                              ) : null}
+                           </li>
+                        );
+                     }
 
                      return (
                         <li key={question.id} className="space-y-2">
@@ -217,11 +326,7 @@ export function PlatformFeedbackPopup({
                               </span>
                               <span>
                                  {question.prompt}
-                                 {question.isRequired ? (
-                                    <span className="pl-1 text-feedback-error-text">
-                                       *
-                                    </span>
-                                 ) : null}
+                                 {required}
                               </span>
                            </Label>
                            <Textarea

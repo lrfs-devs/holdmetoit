@@ -36,6 +36,8 @@ const form = {
          prompt: "How do you study?",
          isRequired: true,
          sortOrder: 0,
+         type: "TEXT" as const,
+         options: [],
       },
    ],
    hasResponses: false,

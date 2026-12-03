@@ -46,6 +46,8 @@ const nonStrictFeedback = {
          prompt: "How do you study?",
          isRequired: true,
          sortOrder: 0,
+         type: "TEXT" as const,
+         options: [],
       },
    ],
 };
@@ -155,6 +157,69 @@ describe("PlatformFeedbackPopup", () => {
 
       await waitFor(() => {
          expect(document.activeElement).toBe(field);
+      });
+   });
+});
+
+const pollFeedback = {
+   id: "poll-form",
+   title: "Quick poll",
+   description: null,
+   isStrict: false,
+   questions: [
+      {
+         id: "q1",
+         prompt: "Pick one",
+         isRequired: true,
+         sortOrder: 0,
+         type: "CHOICE" as const,
+         options: [
+            { id: "o1", label: "One", sortOrder: 0 },
+            { id: "o2", label: "Two", sortOrder: 1 },
+         ],
+      },
+   ],
+};
+
+describe("PlatformFeedbackPopup poll questions", () => {
+   it("requires a choice and focuses the first option", async () => {
+      const user = userEvent.setup();
+
+      render(<PlatformFeedbackPopup feedback={pollFeedback} userId="user-1" />);
+
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+
+      const group = screen.getByRole("radiogroup", { name: /pick one/i });
+      const describedBy = group.getAttribute("aria-describedby");
+
+      expect(screen.getByText("Choose an option.")).toBeTruthy();
+      expect(group.getAttribute("aria-required")).toBe("true");
+      expect(group.getAttribute("aria-invalid")).toBe("true");
+      expect(document.getElementById(describedBy!)?.textContent).toBe(
+         "Choose an option."
+      );
+      await waitFor(() => {
+         expect(document.activeElement).toBe(
+            screen.getByRole("radio", { name: "One" })
+         );
+      });
+      expect(actionMocks.submit).not.toHaveBeenCalled();
+   });
+
+   it("submits the selected option id without any free text", async () => {
+      const user = userEvent.setup();
+      actionMocks.submit.mockResolvedValue({ ok: true });
+
+      render(<PlatformFeedbackPopup feedback={pollFeedback} userId="user-1" />);
+
+      await user.click(screen.getByRole("radio", { name: "Two" }));
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+
+      await waitFor(() => {
+         expect(actionMocks.submit).toHaveBeenCalledWith({
+            formId: "poll-form",
+            answers: [{ questionId: "q1", optionId: "o2" }],
+         });
       });
    });
 });

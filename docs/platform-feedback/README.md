@@ -2,11 +2,12 @@
 
 ## 1. Executive Summary & Scope
 
-Platform Feedback is an admin-authored survey system for the HoldMeToIt web app. Hosts create forms with free-text questions, publish them, and every logged-in participant sees the form in a modal on app open. Hosts review submitted answers together with the respondent's platform username and display name.
+Platform Feedback is an admin-authored survey system for the HoldMeToIt web app. Hosts create forms with written questions and single-choice poll questions, publish them, and every logged-in participant sees the form in a modal on app open. Hosts review written answers together with the respondent's platform username and display name; poll results are shown only as aggregate percentages.
 
 - Admin builder: `/admin/feedback` (create, edit, delete, publish, close).
 - Participant prompt: mounted globally from `app/layout.tsx` through `PlatformFeedbackGate`.
-- Answers are free text only (one answer per question).
+- Question types: `TEXT` (one written answer) and `CHOICE` (one option from an ordered list).
+- Poll privacy boundary: the admin API returns percentages and answered counts only, never respondent-to-choice rows.
 - In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL.
 - Strict forms cannot be dismissed until every required question is answered.
 
@@ -52,7 +53,7 @@ Question structure (add/remove/reorder/prompt) is locked once the first **submit
 
 | Event                  | Persistence                                                                                              | Effect                                                                         |
 | ---------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Typing                 | `localStorage` key `hmt_pf_draft_<userId>_<formId>` (`v: 2`, 400 ms debounce, 30-day expiry)             | Restored after reload if the question ids still match                          |
+| Typing                 | `localStorage` key `hmt_pf_draft_<userId>_<formId>` (`v: 3`, 400 ms debounce, 30-day expiry)             | Restored after reload if the question/option signature still matches           |
 | Submit                 | `PlatformFeedbackResponse.submittedAt` + `PlatformFeedbackAnswer[]`                                      | Draft cleared; form never shown again                                          |
 | Dismiss (non-strict)   | `PlatformFeedbackResponse.dismissedAt` (analytics) + httpOnly session cookie `hmt_pf_dismissed_<formId>` | Hidden for the current browser session, including new tabs; draft is preserved |
 | Strict dismiss attempt | None                                                                                                     | Radix close, Escape, and outside click are prevented; server also rejects      |
@@ -86,15 +87,17 @@ Answers to “how many were eligible when published / received it / never opened
 Defined in `packages/database/prisma/schema.prisma`:
 
 - `PlatformFeedbackForm` — title, description, `isStrict`, `status`, author, timestamps.
-- `PlatformFeedbackQuestion` — `prompt`, `sortOrder`, `isRequired`.
+- `PlatformFeedbackQuestion` — `prompt`, `type` (`TEXT`/`CHOICE`, default `TEXT`), `sortOrder`, `isRequired`.
+- `PlatformFeedbackOption` — ordered option labels, unique per question.
 - `PlatformFeedbackResponse` — unique `(formId, userId)`, `dismissedAt`, `submittedAt`.
-- `PlatformFeedbackAnswer` — unique `(responseId, questionId)`, free-text `value`.
+- `PlatformFeedbackAnswer` — unique `(responseId, questionId)`, nullable `value`, nullable `optionId`; a database `CHECK` enforces exactly one.
 
 Migrations:
 
 - `packages/database/prisma/migrations/20261203000000_add_platform_feedback/migration.sql`
 - `packages/database/prisma/migrations/20261203010000_platform_feedback_submission_invariant/migration.sql` (the `CHECK` invariant; hand-written because Prisma cannot express `CHECK`)
 - `packages/database/prisma/migrations/20261203020000_fix_platform_feedback_fk_actions/migration.sql` (reconciles the six foreign keys with the datamodel: `CASCADE` for form/question/response/user children, `SET NULL` for authors)
+- `packages/database/prisma/migrations/20261203030000_add_poll_questions/migration.sql` (question type, ordered options, nullable answer value/optionId, `CHECK (optionId IS NULL) <> (value IS NULL)`)
 
 Apply in push-managed environments:
 
@@ -131,7 +134,15 @@ const result = await createPlatformFeedbackAction({
    title: "Study routine",
    description: "Help us improve the cockpit.",
    isStrict: false,
-   questions: [{ prompt: "How do you study?", isRequired: true }],
+   questions: [
+      { prompt: "How do you study?", isRequired: true, type: "TEXT" },
+      {
+         prompt: "When do you study most?",
+         isRequired: true,
+         type: "CHOICE",
+         options: [{ label: "Morning" }, { label: "Evening" }],
+      },
+   ],
 });
 
 if (!result.ok) toast.error(result.message);
@@ -143,7 +154,7 @@ if (!result.ok) toast.error(result.message);
 | `updatePlatformFeedbackAction`         | flag + `requireAdminUser`   | `STRUCTURE_LOCKED` when questions are sent after responses exist                                                        |
 | `deletePlatformFeedbackAction`         | flag + `requireAdminUser`   | Cascades                                                                                                                |
 | `setPlatformFeedbackStatusAction`      | flag + `requireAdminUser`   | Uses `isValidStatusTransition`                                                                                          |
-| `getPlatformFeedbackResponsesAction`   | flag + `requireAdminUser`   | Returns responses + answers                                                                                             |
+| `getPlatformFeedbackResponsesAction`   | flag + `requireAdminUser`   | Returns `{ submittedCount, textResponses, pollResults }`; poll results are aggregate-only                               |
 | `submitPlatformFeedbackResponseAction` | flag + `requireSessionUser` | Validates required answers server-side                                                                                  |
 | `dismissPlatformFeedbackAction`        | flag + `requireSessionUser` | Rejected for strict forms and submitted rows; writes a session cookie and prunes the oldest dismissal cookie at the cap |
 
@@ -152,7 +163,8 @@ if (!result.ok) toast.error(result.message);
 `PlatformFeedbackGate` (Server Component) is mounted once in `app/layout.tsx` inside `<Suspense fallback={null}>`. `PlatformFeedbackPopup` (Client Component):
 
 - hides the X and blocks Escape/outside click when `isStrict`;
-- restores the user- and form-scoped draft on mount, discarding it if the question structure changed or it is older than 30 days;
+- restores the user- and form-scoped draft on mount, discarding it if the question/option signature changed or it is older than 30 days;
+- renders `CHOICE` questions as a real `RadioGroup` with full-row labels, `aria-required`, described errors, and first-invalid focus;
 - skips rendering on `/admin/*` and `/devboard/*` so hosts can manage forms;
 - closes other open tabs through `BroadcastChannel` after submit/dismiss;
 - calls `router.refresh()` after submit/dismiss so the next queued form can render.
@@ -161,7 +173,7 @@ if (!result.ok) toast.error(result.message);
 
 - **Admin:** a command bar (title, form count, New feedback) above one bordered record list. On `lg`, rows align form, status, questions, responses, updated, and actions; below `lg`, they stack with a compact meta line. No per-form cards.
 - **Editor:** `max-w-panel-xl`, fixed header and footer, form fields in the left column, live participant preview in the right column on `lg`. Questions are one bordered list with dividers, not a stack of cards.
-- **Responses:** `max-w-panel-lg`, fixed header and search toolbar, scrolling divided list, and a two-column answer grid on `sm` so question labels and answers form scanning lanes.
+- **Responses:** `max-w-panel-lg`, fixed header, a poll-results section with labelled percentage bars, then a search toolbar and scrolling divided list for written answers. No chart library, no colour-coded winner, no respondent names in poll results.
 - **Participant popup:** `max-w-panel-md` with a fixed title/strict header, a scrolling question body, and a fixed action footer. The decorative eyebrow is gone; the form title is the heading.
 
 ### Pure domain
@@ -169,7 +181,8 @@ if (!result.ok) toast.error(result.message);
 `features/platform-feedback/domain/platform-feedback.rules.ts` contains zero framework imports:
 
 - `normalizeQuestions`
-- `validateSubmission`
+- `validateSubmission` (text and choice)
+- `calculatePollPercentage` / `formatPollPercentage`
 - `canEditStructure`
 - `isValidStatusTransition`
 - `extractDismissedFeedbackFormIds` / `selectDismissedCookiesToEvict`
@@ -180,7 +193,9 @@ if (!result.ok) toast.error(result.message);
 - Responses are keyed by the authenticated `session.user.id`; clients never supply a user id.
 - Only question ids belonging to the form are persisted; unknown ids are dropped.
 - Required answers are re-validated on the server, not just the client.
+- Poll answers must reference an option belonging to that question.
 - Read access to responses is admin-only.
+- The results query separates written answers from poll aggregates; poll results never include a user id, response id, or per-respondent choice.
 - Free-text values are length-capped (4,000 chars) and trimmed.
 - Dismissal is impossible for strict forms at both the Radix and server layers.
 - Cookies are presentation hints only: a forged dismissal cookie cannot suppress a strict form, and it cannot suppress a submitted form (the query filters submitted responses independently).
@@ -190,7 +205,7 @@ if (!result.ok) toast.error(result.message);
 
 - Every control has an accessible name. Icon-only buttons use `aria-label`; decorative Lucide icons use `aria-hidden="true"`.
 - Editor question textareas are named by their “Question N” heading via `aria-labelledby`; the placeholder is an example, never the label.
-- Popup questions expose `aria-required`; validation errors have ids and are tied to the field with `aria-describedby`; a failed submit focuses the first invalid field.
+- Popup questions expose `aria-required`; poll questions use a `RadioGroup` named by the question prompt; validation errors have ids and are tied to the field with `aria-describedby`; a failed submit focuses the first invalid field (first radio for polls).
 - The Required checkbox and Strict switch are named by visible labels, so their text is part of the hit area.
 - Focus indicators use `ring-border-focus` (2px, 16.67:1 on `surface-primary`); inputs add a focus-visible ring instead of relying on a 1px border change.
 - Form controls are 16px below 640px to prevent iOS viewport zoom.
@@ -211,7 +226,7 @@ if (!result.ok) toast.error(result.message);
 
 ```bash
 npm run db:generate
-npm run db:migrate            # applies the submission-invariant CHECK
+npm run db:migrate            # applies submission-invariant and poll migrations
 npm run db:seed:platform-form     # run twice; rollout mode must not change
 npm run typecheck:web
 npm run test:web
@@ -227,3 +242,5 @@ Unit coverage lives beside the code:
 - `api/platform-feedback-response.actions.test.ts`
 - `presentation/platform-feedback-channel.test.ts`
 - `presentation/platform-feedback-popup.test.tsx`
+- `presentation/feedback-form-editor-dialog.test.tsx`
+- `presentation/admin-feedback-view.test.tsx`

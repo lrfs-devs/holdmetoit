@@ -171,7 +171,7 @@ export function AdminFeedbackView({ initialForms }: AdminFeedbackViewProps) {
          {initialForms.length === 0 ? (
             <EmptyState
                title="No feedback forms yet"
-               description="Create your first platform feedback form with free-text questions, then publish it to start collecting responses."
+               description="Create your first platform feedback form with written or poll questions, then publish it to start collecting responses."
                action={
                   <Button
                      type="button"

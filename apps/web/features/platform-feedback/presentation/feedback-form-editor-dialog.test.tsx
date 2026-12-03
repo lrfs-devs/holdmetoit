@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+import { updatePlatformFeedbackAction } from "@/features/platform-feedback/api/admin-platform-feedback.actions";
 
 import { FeedbackFormEditorDialog } from "./feedback-form-editor-dialog";
 
@@ -30,6 +32,8 @@ const form = {
          prompt: "How do you study?",
          isRequired: true,
          sortOrder: 0,
+         type: "TEXT" as const,
+         options: [],
       },
    ],
    hasResponses: false,
@@ -88,5 +92,97 @@ describe("FeedbackFormEditorDialog accessibility", () => {
       expect(document.getElementById(describedBy!)?.textContent).toContain(
          "Users cannot close the popup"
       );
+   });
+});
+
+const pollForm = {
+   ...form,
+   questions: [
+      {
+         id: "question-1",
+         prompt: "How do you study?",
+         isRequired: true,
+         sortOrder: 0,
+         type: "CHOICE" as const,
+         options: [
+            { id: "option-1", label: "Morning", sortOrder: 0 },
+            { id: "option-2", label: "Evening", sortOrder: 1 },
+         ],
+      },
+   ],
+};
+
+function renderPollEditor() {
+   return render(
+      <FeedbackFormEditorDialog
+         isOpen
+         form={pollForm}
+         onClose={vi.fn()}
+         onSaved={vi.fn()}
+      />
+   );
+}
+
+describe("FeedbackFormEditorDialog poll questions", () => {
+   it("saves edited poll options in display order", async () => {
+      const user = userEvent.setup();
+      vi.mocked(updatePlatformFeedbackAction).mockResolvedValue({
+         ok: true,
+         data: { id: form.id },
+      });
+
+      renderPollEditor();
+
+      const firstOption = screen.getByRole("textbox", {
+         name: "Question 1 option 1",
+      });
+      const secondOption = screen.getByRole("textbox", {
+         name: "Question 1 option 2",
+      });
+
+      expect(
+         screen.getByRole("combobox", { name: "Answer type" })
+      ).toBeTruthy();
+
+      await user.clear(firstOption);
+      await user.type(firstOption, "Mornings");
+      await user.clear(secondOption);
+      await user.type(secondOption, "Evenings");
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+      await waitFor(() => {
+         expect(updatePlatformFeedbackAction).toHaveBeenCalledWith({
+            id: form.id,
+            title: "Study routine",
+            description: "",
+            isStrict: false,
+            questions: [
+               {
+                  prompt: "How do you study?",
+                  isRequired: true,
+                  type: "CHOICE",
+                  options: [{ label: "Mornings" }, { label: "Evenings" }],
+               },
+            ],
+         });
+      });
+   });
+
+   it("blocks a poll with duplicate option labels", async () => {
+      const user = userEvent.setup();
+      renderPollEditor();
+
+      const secondOption = screen.getByRole("textbox", {
+         name: "Question 1 option 2",
+      });
+
+      await user.clear(secondOption);
+      await user.type(secondOption, "morning");
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+      expect(
+         screen.getByText("Poll option labels must be unique.")
+      ).toBeTruthy();
+      expect(updatePlatformFeedbackAction).not.toHaveBeenCalled();
    });
 });
