@@ -12,7 +12,7 @@ import {
 } from "./platform-feedback-draft";
 
 const FORM_ID = "clx1234567890abcdefghij";
-const QUESTION_IDS = ["q1", "q2"];
+const SIGNATURE = "q1:TEXT:|q2:CHOICE:o1,o2";
 
 describe("platform feedback draft storage", () => {
    beforeEach(() => {
@@ -28,34 +28,39 @@ describe("platform feedback draft storage", () => {
       );
    });
 
-   it("round-trips answers for the same user and question set", () => {
-      writePlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, {
+   it("round-trips answers for the same user and structure", () => {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
          q1: "hello",
-         q2: "world",
+         q2: "o2",
       });
 
-      expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS)
-      ).toEqual({ q1: "hello", q2: "world" });
+      expect(readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)).toEqual({
+         q1: "hello",
+         q2: "o2",
+      });
    });
 
    it("never restores another user's draft", () => {
-      writePlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
          q1: "private answer",
       });
 
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-2", QUESTION_IDS)
+         readPlatformFeedbackDraft(FORM_ID, "user-2", SIGNATURE)
       ).toBeNull();
    });
 
-   it("discards drafts written for a different question structure", () => {
-      writePlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, {
+   it("discards drafts written for a different question or option structure", () => {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
          q1: "hello",
       });
 
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", ["q1", "q3"])
+         readPlatformFeedbackDraft(
+            FORM_ID,
+            "user-1",
+            "q1:TEXT:|q2:CHOICE:o1,o3"
+         )
       ).toBeNull();
       expect(
          window.localStorage.getItem(
@@ -64,14 +69,25 @@ describe("platform feedback draft storage", () => {
       ).toBeNull();
    });
 
+   it("drops answers that are not part of the current signature", () => {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
+         q1: "hello",
+         q9: "not part of this form",
+      });
+
+      expect(readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)).toEqual({
+         q1: "hello",
+      });
+   });
+
    it("discards drafts older than 30 days", () => {
-      writePlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
          q1: "stale",
       });
 
       const future = Date.now() + MAX_DRAFT_AGE_MS + 1;
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, future)
+         readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, future)
       ).toBeNull();
    });
 
@@ -79,16 +95,16 @@ describe("platform feedback draft storage", () => {
       window.localStorage.setItem(
          platformFeedbackDraftKey("user-1", FORM_ID),
          JSON.stringify({
-            v: 1,
+            v: 2,
             userId: "user-1",
             formId: FORM_ID,
-            questionIds: QUESTION_IDS,
+            questionIds: ["q1"],
             answers: { q1: "old" },
             savedAt: Date.now(),
          })
       );
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS)
+         readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)
       ).toBeNull();
 
       window.localStorage.setItem(
@@ -96,7 +112,7 @@ describe("platform feedback draft storage", () => {
          "{not-json"
       );
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS)
+         readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)
       ).toBeNull();
    });
 
@@ -107,32 +123,32 @@ describe("platform feedback draft storage", () => {
             v: PLATFORM_FEEDBACK_DRAFT_VERSION,
             userId: "user-1",
             formId: FORM_ID,
-            questionIds: QUESTION_IDS,
+            signature: SIGNATURE,
             answers: { q1: "ok", q2: 42 },
             savedAt: Date.now(),
          })
       );
 
-      expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS)
-      ).toEqual({ q1: "ok" });
+      expect(readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)).toEqual({
+         q1: "ok",
+      });
    });
 
    it("clears only the matching user + form entry", () => {
-      writePlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS, {
+      writePlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE, {
          q1: "one",
       });
-      writePlatformFeedbackDraft(FORM_ID, "user-2", QUESTION_IDS, {
+      writePlatformFeedbackDraft(FORM_ID, "user-2", SIGNATURE, {
          q1: "two",
       });
 
       clearPlatformFeedbackDraft(FORM_ID, "user-1");
 
       expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-1", QUESTION_IDS)
+         readPlatformFeedbackDraft(FORM_ID, "user-1", SIGNATURE)
       ).toBeNull();
-      expect(
-         readPlatformFeedbackDraft(FORM_ID, "user-2", QUESTION_IDS)
-      ).toEqual({ q1: "two" });
+      expect(readPlatformFeedbackDraft(FORM_ID, "user-2", SIGNATURE)).toEqual({
+         q1: "two",
+      });
    });
 });

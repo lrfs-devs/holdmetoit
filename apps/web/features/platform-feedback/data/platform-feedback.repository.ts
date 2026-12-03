@@ -8,11 +8,14 @@ import type {
    AdminPlatformFeedbackQuestion,
    AdminPlatformFeedbackSummary,
    PendingPlatformFeedback,
+   PlatformFeedbackPollResult,
    PlatformFeedbackQuestionDraft,
    PlatformFeedbackResponseRow,
+   PlatformFeedbackResults,
    PlatformFeedbackStatusValue,
 } from "../domain/platform-feedback.types";
 import {
+   calculatePollPercentage,
    normalizeQuestions,
    validateSubmission,
 } from "../domain/platform-feedback.rules";
@@ -55,7 +58,11 @@ export interface UpdatePlatformFeedbackParams {
 export interface SubmitPlatformFeedbackParams {
    formId: string;
    userId: string;
-   answers: { questionId: string; value: string }[];
+   answers: {
+      questionId: string;
+      value?: string;
+      optionId?: string;
+   }[];
 }
 
 function iso(value: Date | null): string | null {
@@ -100,8 +107,15 @@ export async function createPlatformFeedback(
          questions: {
             create: questions.map((question) => ({
                prompt: question.prompt,
+               type: question.type,
                isRequired: question.isRequired,
                sortOrder: question.sortOrder,
+               options: {
+                  create: question.options.map((option) => ({
+                     label: option.label,
+                     sortOrder: option.sortOrder,
+                  })),
+               },
             })),
          },
       },
@@ -129,14 +143,23 @@ export async function updatePlatformFeedback(
          await tx.platformFeedbackQuestion.deleteMany({
             where: { formId: params.id },
          });
-         await tx.platformFeedbackQuestion.createMany({
-            data: questions.map((question) => ({
-               formId: params.id,
-               prompt: question.prompt,
-               isRequired: question.isRequired,
-               sortOrder: question.sortOrder,
-            })),
-         });
+         for (const question of questions) {
+            await tx.platformFeedbackQuestion.create({
+               data: {
+                  formId: params.id,
+                  prompt: question.prompt,
+                  type: question.type,
+                  isRequired: question.isRequired,
+                  sortOrder: question.sortOrder,
+                  options: {
+                     create: question.options.map((option) => ({
+                        label: option.label,
+                        sortOrder: option.sortOrder,
+                     })),
+                  },
+               },
+            });
+         }
       }
 
       return tx.platformFeedbackForm.findUniqueOrThrow({
@@ -191,7 +214,10 @@ export async function listPlatformFeedbackForAdmin(): Promise<
    const forms = await prisma.platformFeedbackForm.findMany({
       orderBy: { createdAt: "desc" },
       include: {
-         questions: { orderBy: { sortOrder: "asc" } },
+         questions: {
+            orderBy: { sortOrder: "asc" },
+            include: { options: { orderBy: { sortOrder: "asc" } } },
+         },
          _count: {
             select: {
                responses: { where: { submittedAt: { not: null } } },
@@ -212,6 +238,12 @@ export async function listPlatformFeedbackForAdmin(): Promise<
             prompt: question.prompt,
             isRequired: question.isRequired,
             sortOrder: question.sortOrder,
+            type: question.type as AdminPlatformFeedbackQuestion["type"],
+            options: question.options.map((option) => ({
+               id: option.id,
+               label: option.label,
+               sortOrder: option.sortOrder,
+            })),
          })
       ),
       hasResponses: form._count.responses > 0,
@@ -221,7 +253,7 @@ export async function listPlatformFeedbackForAdmin(): Promise<
    }));
 }
 
-export async function listPlatformFeedbackResponses(
+export async function listPlatformFeedbackTextResponses(
    formId: string
 ): Promise<PlatformFeedbackResponseRow[]> {
    const responses = await prisma.platformFeedbackResponse.findMany({
@@ -237,6 +269,7 @@ export async function listPlatformFeedbackResponses(
             },
          },
          answers: {
+            where: { question: { type: "TEXT" } },
             include: {
                question: { select: { prompt: true, sortOrder: true } },
             },
@@ -244,22 +277,99 @@ export async function listPlatformFeedbackResponses(
       },
    });
 
-   return responses.map((response) => ({
-      id: response.id,
-      userId: response.userId,
-      username: response.user.username,
-      displayName: response.user.displayName,
-      image: response.user.image,
-      submittedAt:
-         iso(response.submittedAt) ?? response.createdAt.toISOString(),
-      answers: response.answers
-         .sort((a, b) => a.question.sortOrder - b.question.sortOrder)
-         .map((answer) => ({
-            questionId: answer.questionId,
-            prompt: answer.question.prompt,
-            value: answer.value,
+   return responses
+      .filter((response) =>
+         response.answers.some(
+            (answer) => (answer.value ?? "").trim().length > 0
+         )
+      )
+      .map((response) => ({
+         id: response.id,
+         userId: response.userId,
+         username: response.user.username,
+         displayName: response.user.displayName,
+         image: response.user.image,
+         submittedAt:
+            iso(response.submittedAt) ?? response.createdAt.toISOString(),
+         answers: response.answers
+            .sort((a, b) => a.question.sortOrder - b.question.sortOrder)
+            .map((answer) => ({
+               questionId: answer.questionId,
+               prompt: answer.question.prompt,
+               value: answer.value ?? "",
+            })),
+      }));
+}
+
+export async function getPlatformFeedbackPollResults(
+   formId: string,
+   submittedCount?: number
+): Promise<PlatformFeedbackPollResult[]> {
+   const [questions, counts, totalSubmitted] = await Promise.all([
+      prisma.platformFeedbackQuestion.findMany({
+         where: { formId, type: "CHOICE" },
+         orderBy: { sortOrder: "asc" },
+         include: { options: { orderBy: { sortOrder: "asc" } } },
+      }),
+      prisma.platformFeedbackAnswer.groupBy({
+         by: ["questionId", "optionId"],
+         where: {
+            optionId: { not: null },
+            question: { formId, type: "CHOICE" },
+            response: { submittedAt: { not: null } },
+         },
+         _count: { _all: true },
+      }),
+      submittedCount === undefined
+         ? prisma.platformFeedbackResponse.count({
+              where: { formId, submittedAt: { not: null } },
+           })
+         : Promise.resolve(submittedCount),
+   ]);
+
+   const countsByKey = new Map<string, number>();
+   for (const row of counts) {
+      if (!row.optionId) continue;
+      countsByKey.set(`${row.questionId}:${row.optionId}`, row._count._all);
+   }
+
+   return questions.map((question) => {
+      const optionCounts = question.options.map((option) => ({
+         option,
+         count: countsByKey.get(`${question.id}:${option.id}`) ?? 0,
+      }));
+      const answeredCount = optionCounts.reduce(
+         (total, item) => total + item.count,
+         0
+      );
+
+      return {
+         questionId: question.id,
+         prompt: question.prompt,
+         answeredCount,
+         submittedCount: totalSubmitted,
+         options: optionCounts.map(({ option, count }) => ({
+            optionId: option.id,
+            label: option.label,
+            percentage: calculatePollPercentage(count, answeredCount),
          })),
-   }));
+      };
+   });
+}
+
+export async function getPlatformFeedbackResults(
+   formId: string
+): Promise<PlatformFeedbackResults> {
+   const submittedCount = await prisma.platformFeedbackResponse.count({
+      where: { formId, submittedAt: { not: null } },
+   });
+
+   const [textResponses, pollResults] = await Promise.all([
+      listPlatformFeedbackTextResponses(formId),
+      getPlatformFeedbackPollResults(formId, submittedCount),
+   ]);
+
+   return { submittedCount, textResponses, pollResults };
 }
 
 /**
@@ -291,7 +401,10 @@ export async function getPendingPlatformFeedbackForUser(
       },
       orderBy: { createdAt: "asc" },
       include: {
-         questions: { orderBy: { sortOrder: "asc" } },
+         questions: {
+            orderBy: { sortOrder: "asc" },
+            include: { options: { orderBy: { sortOrder: "asc" } } },
+         },
       },
    });
 
@@ -309,6 +422,12 @@ export async function getPendingPlatformFeedbackForUser(
          prompt: question.prompt,
          isRequired: question.isRequired,
          sortOrder: question.sortOrder,
+         type: question.type as PendingPlatformFeedback["questions"][number]["type"],
+         options: question.options.map((option) => ({
+            id: option.id,
+            label: option.label,
+            sortOrder: option.sortOrder,
+         })),
       })),
    };
 }
@@ -320,7 +439,9 @@ export async function submitPlatformFeedbackResponse(
       return await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
          const form = await tx.platformFeedbackForm.findUnique({
             where: { id: params.formId },
-            include: { questions: true },
+            include: {
+               questions: { include: { options: true } },
+            },
          });
 
          if (!form) {
@@ -337,21 +458,21 @@ export async function submitPlatformFeedbackResponse(
             );
          }
 
-         const answerMap = new Map(
-            params.answers.map((answer) => [answer.questionId, answer.value])
+         const answerByQuestion = new Map(
+            params.answers.map((answer) => [answer.questionId, answer])
          );
-         const knownQuestionIds = new Set(
-            form.questions.map((question) => question.id)
-         );
-         const filtered: Record<string, string> = {};
+         const answerValues: Record<string, string> = {};
 
-         for (const [questionId, value] of answerMap.entries()) {
-            if (knownQuestionIds.has(questionId)) {
-               filtered[questionId] = value.trim();
-            }
+         for (const question of form.questions) {
+            const answer = answerByQuestion.get(question.id);
+            const value =
+               question.type === "CHOICE"
+                  ? (answer?.optionId ?? answer?.value ?? "")
+                  : (answer?.value ?? "");
+            answerValues[question.id] = value.trim();
          }
 
-         const validation = validateSubmission(form.questions, filtered);
+         const validation = validateSubmission(form.questions, answerValues);
 
          if (!validation.valid) {
             throw new PlatformFeedbackError(
@@ -441,11 +562,37 @@ export async function submitPlatformFeedbackResponse(
          });
 
          await tx.platformFeedbackAnswer.createMany({
-            data: form.questions.map((question) => ({
-               responseId: response.id,
-               questionId: question.id,
-               value: filtered[question.id] ?? "",
-            })),
+            data: form.questions.flatMap<{
+               responseId: string;
+               questionId: string;
+               value: string | null;
+               optionId: string | null;
+            }>((question) => {
+               const answer = answerByQuestion.get(question.id);
+
+               if (question.type === "CHOICE") {
+                  const optionId = answer?.optionId ?? answer?.value;
+                  return optionId
+                     ? [
+                          {
+                             responseId: response.id,
+                             questionId: question.id,
+                             value: null,
+                             optionId,
+                          },
+                       ]
+                     : [];
+               }
+
+               return [
+                  {
+                     responseId: response.id,
+                     questionId: question.id,
+                     value: (answer?.value ?? "").trim(),
+                     optionId: null,
+                  },
+               ];
+            }),
          });
 
          return response;

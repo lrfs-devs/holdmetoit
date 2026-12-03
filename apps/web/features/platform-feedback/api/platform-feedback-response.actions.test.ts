@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dismissPlatformFeedbackAction } from "./platform-feedback-response.actions";
+import {
+   dismissPlatformFeedbackAction,
+   submitPlatformFeedbackResponseAction,
+} from "./platform-feedback-response.actions";
 import {
    MAX_SESSION_DISMISSALS,
    platformFeedbackDismissCookieName,
@@ -60,6 +63,52 @@ beforeEach(() => {
    cookieStore.getAll.mockReturnValue([]);
    repoMocks.dismiss.mockResolvedValue({ id: "response-1" });
    featureMocks.isFeatureEnabled.mockResolvedValue(true);
+});
+
+describe("submitPlatformFeedbackResponseAction", () => {
+   it("passes text and poll answers through with the session user", async () => {
+      repoMocks.submit.mockResolvedValue({ id: "response-1" });
+
+      const result = await submitPlatformFeedbackResponseAction({
+         formId: FORM_ID,
+         answers: [
+            { questionId: "q-text", value: "Deep work" },
+            { questionId: "q-choice", optionId: "option-1" },
+         ],
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(repoMocks.submit).toHaveBeenCalledWith({
+         formId: FORM_ID,
+         userId: "user-1",
+         answers: [
+            { questionId: "q-text", value: "Deep work" },
+            { questionId: "q-choice", optionId: "option-1" },
+         ],
+      });
+   });
+
+   it("rejects an answer with neither value nor optionId", async () => {
+      const result = await submitPlatformFeedbackResponseAction({
+         formId: FORM_ID,
+         answers: [{ questionId: "q-empty" }],
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "VALIDATION_ERROR" });
+      expect(repoMocks.submit).not.toHaveBeenCalled();
+   });
+
+   it("short-circuits when the feature flag is disabled", async () => {
+      featureMocks.isFeatureEnabled.mockResolvedValue(false);
+
+      const result = await submitPlatformFeedbackResponseAction({
+         formId: FORM_ID,
+         answers: [{ questionId: "q-text", value: "answer" }],
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "FEATURE_DISABLED" });
+      expect(repoMocks.submit).not.toHaveBeenCalled();
+   });
 });
 
 describe("dismissPlatformFeedbackAction", () => {

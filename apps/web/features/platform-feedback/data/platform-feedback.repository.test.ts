@@ -5,7 +5,9 @@ import { prisma } from "@/core/db";
 import {
    dismissPlatformFeedback,
    getPendingPlatformFeedbackForUser,
+   getPlatformFeedbackPollResults,
    listPlatformFeedbackForAdmin,
+   listPlatformFeedbackTextResponses,
    PlatformFeedbackError,
    submitPlatformFeedbackResponse,
 } from "./platform-feedback.repository";
@@ -20,13 +22,18 @@ vi.mock("@/core/db", () => {
       platformFeedbackResponse: {
          count: vi.fn(),
          create: vi.fn(),
+         findMany: vi.fn(),
          findUnique: vi.fn(),
          findUniqueOrThrow: vi.fn(),
          updateMany: vi.fn(),
       },
+      platformFeedbackQuestion: {
+         findMany: vi.fn(),
+      },
       platformFeedbackAnswer: {
          deleteMany: vi.fn(),
          createMany: vi.fn(),
+         groupBy: vi.fn(),
       },
       $transaction: vi.fn(),
    };
@@ -46,7 +53,13 @@ const activeForm = {
    id: FORM_ID,
    status: "ACTIVE",
    questions: [
-      { id: "question-1", prompt: "How do you study?", isRequired: true },
+      {
+         id: "question-1",
+         prompt: "How do you study?",
+         isRequired: true,
+         type: "TEXT",
+         options: [],
+      },
    ],
 };
 
@@ -120,6 +133,8 @@ describe("listPlatformFeedbackForAdmin", () => {
                   prompt: "How?",
                   isRequired: true,
                   sortOrder: 0,
+                  type: "TEXT",
+                  options: [],
                },
             ],
             _count: { responses: 4 },
@@ -179,9 +194,105 @@ describe("submitPlatformFeedbackResponse", () => {
                responseId: "response-1",
                questionId: "question-1",
                value: "Deep work",
+               optionId: null,
             },
          ],
       });
+   });
+
+   it("stores poll selections as option ids and skips blank optional polls", async () => {
+      vi.mocked(prisma.platformFeedbackForm.findUnique).mockResolvedValue({
+         ...activeForm,
+         questions: [
+            {
+               id: "q-text",
+               prompt: "Why?",
+               isRequired: true,
+               type: "TEXT",
+               options: [],
+            },
+            {
+               id: "q-choice",
+               prompt: "Pick one",
+               isRequired: true,
+               type: "CHOICE",
+               options: [
+                  { id: "option-1", label: "One", sortOrder: 0 },
+                  { id: "option-2", label: "Two", sortOrder: 1 },
+               ],
+            },
+            {
+               id: "q-optional",
+               prompt: "Optional poll",
+               isRequired: false,
+               type: "CHOICE",
+               options: [{ id: "option-3", label: "Three", sortOrder: 0 }],
+            },
+         ],
+      } as never);
+      vi.mocked(prisma.platformFeedbackResponse.updateMany).mockResolvedValue({
+         count: 1,
+      } as never);
+      vi.mocked(
+         prisma.platformFeedbackResponse.findUniqueOrThrow
+      ).mockResolvedValue({ id: "response-1" } as never);
+      vi.mocked(prisma.platformFeedbackAnswer.deleteMany).mockResolvedValue({
+         count: 0,
+      } as never);
+      vi.mocked(prisma.platformFeedbackAnswer.createMany).mockResolvedValue({
+         count: 2,
+      } as never);
+
+      await submitPlatformFeedbackResponse({
+         formId: FORM_ID,
+         userId: USER_ID,
+         answers: [
+            { questionId: "q-text", value: "  Because  " },
+            { questionId: "q-choice", optionId: "option-2" },
+         ],
+      });
+
+      expect(prisma.platformFeedbackAnswer.createMany).toHaveBeenCalledWith({
+         data: [
+            {
+               responseId: "response-1",
+               questionId: "q-text",
+               value: "Because",
+               optionId: null,
+            },
+            {
+               responseId: "response-1",
+               questionId: "q-choice",
+               value: null,
+               optionId: "option-2",
+            },
+         ],
+      });
+   });
+
+   it("rejects an option id that does not belong to the question", async () => {
+      vi.mocked(prisma.platformFeedbackForm.findUnique).mockResolvedValue({
+         ...activeForm,
+         questions: [
+            {
+               id: "q-choice",
+               prompt: "Pick one",
+               isRequired: true,
+               type: "CHOICE",
+               options: [{ id: "option-1", label: "One", sortOrder: 0 }],
+            },
+         ],
+      } as never);
+
+      await expect(
+         submitPlatformFeedbackResponse({
+            formId: FORM_ID,
+            userId: USER_ID,
+            answers: [{ questionId: "q-choice", optionId: "option-9" }],
+         })
+      ).rejects.toMatchObject({ code: "INVALID_ANSWERS" });
+
+      expect(prisma.platformFeedbackAnswer.createMany).not.toHaveBeenCalled();
    });
 
    it("rejects a second submission without touching the first answers", async () => {
@@ -329,5 +440,99 @@ describe("submission invariant recovery", () => {
             answers: [{ questionId: "question-1", value: "answer" }],
          })
       ).rejects.toMatchObject({ code: "ALREADY_SUBMITTED" });
+   });
+});
+
+describe("getPlatformFeedbackPollResults", () => {
+   it("aggregates submitted poll answers into percentages only", async () => {
+      vi.mocked(prisma.platformFeedbackQuestion.findMany).mockResolvedValue([
+         {
+            id: "q-choice",
+            prompt: "Pick one",
+            options: [
+               { id: "option-1", label: "One", sortOrder: 0 },
+               { id: "option-2", label: "Two", sortOrder: 1 },
+            ],
+         },
+      ] as never);
+      vi.mocked(prisma.platformFeedbackAnswer.groupBy).mockResolvedValue([
+         { questionId: "q-choice", optionId: "option-1", _count: { _all: 2 } },
+         { questionId: "q-choice", optionId: "option-2", _count: { _all: 1 } },
+      ] as never);
+      vi.mocked(prisma.platformFeedbackResponse.count).mockResolvedValue(4);
+
+      const [result] = await getPlatformFeedbackPollResults(FORM_ID);
+
+      expect(result).toEqual({
+         questionId: "q-choice",
+         prompt: "Pick one",
+         answeredCount: 3,
+         submittedCount: 4,
+         options: [
+            { optionId: "option-1", label: "One", percentage: 66.7 },
+            { optionId: "option-2", label: "Two", percentage: 33.3 },
+         ],
+      });
+      expect(result).not.toHaveProperty("userId");
+      expect(prisma.platformFeedbackAnswer.groupBy).toHaveBeenCalledWith(
+         expect.objectContaining({
+            by: ["questionId", "optionId"],
+            where: expect.objectContaining({
+               optionId: { not: null },
+               response: { submittedAt: { not: null } },
+            }),
+         })
+      );
+   });
+});
+
+describe("listPlatformFeedbackTextResponses", () => {
+   it("returns text answers only and drops responses with no written value", async () => {
+      vi.mocked(prisma.platformFeedbackResponse.findMany).mockResolvedValue([
+         {
+            id: "response-1",
+            userId: USER_ID,
+            submittedAt: new Date("2026-12-03T10:00:00Z"),
+            createdAt: new Date("2026-12-03T10:00:00Z"),
+            user: {
+               id: USER_ID,
+               username: "afnan",
+               displayName: "Afnan",
+               image: null,
+            },
+            answers: [
+               {
+                  questionId: "q-text",
+                  value: "Deep work",
+                  question: { prompt: "How?", sortOrder: 0 },
+               },
+            ],
+         },
+         {
+            id: "response-2",
+            userId: "user-2",
+            submittedAt: new Date("2026-12-03T11:00:00Z"),
+            createdAt: new Date("2026-12-03T11:00:00Z"),
+            user: {
+               id: "user-2",
+               username: "poll-only",
+               displayName: null,
+               image: null,
+            },
+            answers: [],
+         },
+      ] as never);
+
+      const responses = await listPlatformFeedbackTextResponses(FORM_ID);
+
+      expect(responses).toHaveLength(1);
+      expect(responses[0].answers).toEqual([
+         { questionId: "q-text", prompt: "How?", value: "Deep work" },
+      ]);
+      expect(prisma.platformFeedbackResponse.findMany).toHaveBeenCalledWith(
+         expect.objectContaining({
+            where: { formId: FORM_ID, submittedAt: { not: null } },
+         })
+      );
    });
 });

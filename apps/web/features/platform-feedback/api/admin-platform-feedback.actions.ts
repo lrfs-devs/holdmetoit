@@ -14,8 +14,8 @@ import {
    countPlatformFeedbackResponses,
    createPlatformFeedback,
    deletePlatformFeedback,
+   getPlatformFeedbackResults,
    getPlatformFeedbackStatus,
-   listPlatformFeedbackResponses,
    setPlatformFeedbackStatus,
    updatePlatformFeedback,
 } from "../data/platform-feedback.repository";
@@ -27,7 +27,7 @@ import {
 } from "../domain/platform-feedback.schema";
 import { isValidStatusTransition } from "../domain/platform-feedback.rules";
 import type {
-   PlatformFeedbackResponseRow,
+   PlatformFeedbackResults,
    PlatformFeedbackStatusValue,
 } from "../domain/platform-feedback.types";
 
@@ -251,7 +251,7 @@ export async function setPlatformFeedbackStatusAction(
 
 export async function getPlatformFeedbackResponsesAction(
    input: unknown
-): Promise<PlatformFeedbackActionResult<PlatformFeedbackResponseRow[]>> {
+): Promise<PlatformFeedbackActionResult<PlatformFeedbackResults>> {
    try {
       if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm))) {
          return FEATURE_DISABLED;
@@ -268,9 +268,9 @@ export async function getPlatformFeedbackResponsesAction(
          };
       }
 
-      const responses = await listPlatformFeedbackResponses(parsed.data.id);
+      const results = await getPlatformFeedbackResults(parsed.data.id);
 
-      return { ok: true, data: responses };
+      return { ok: true, data: results };
    } catch (error) {
       return toActionError(
          error,
