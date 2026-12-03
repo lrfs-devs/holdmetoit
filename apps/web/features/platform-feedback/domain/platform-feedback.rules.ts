@@ -6,7 +6,6 @@ import type {
 
 export interface SubmissionQuestion {
    id: string;
-   prompt: string;
    isRequired: boolean;
    type: PlatformFeedbackQuestionType;
    options: { id: string }[];
@@ -96,11 +95,6 @@ export function calculatePollPercentage(count: number, total: number): number {
 export function formatPollPercentage(percentage: number): string {
    const rounded = Math.round(percentage * 10) / 10;
    return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
-}
-
-/** Question structure can only be edited before the first response arrives. */
-export function canEditStructure(hasResponses: boolean): boolean {
-   return !hasResponses;
 }
 
 const ALLOWED_TRANSITIONS: Record<

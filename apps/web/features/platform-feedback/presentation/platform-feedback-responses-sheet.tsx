@@ -339,12 +339,6 @@ export function PlatformFeedbackResponsesSheet({
                            )}
                         </section>
                      ) : null}
-
-                     {pollResults.length === 0 && !hasTextQuestions ? (
-                        <p className="text-sm leading-relaxed text-text-tertiary">
-                           No answers were provided.
-                        </p>
-                     ) : null}
                   </div>
                )}
             </div>

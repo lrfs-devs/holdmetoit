@@ -41,7 +41,6 @@ export interface CreatePlatformFeedbackParams {
    title: string;
    description?: string | null;
    isStrict: boolean;
-   status?: PlatformFeedbackStatusValue;
    createdById: string | null;
    questions: PlatformFeedbackQuestionDraft[];
 }
@@ -63,10 +62,6 @@ export interface SubmitPlatformFeedbackParams {
       value?: string;
       optionId?: string;
    }[];
-}
-
-function iso(value: Date | null): string | null {
-   return value ? value.toISOString() : null;
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -97,12 +92,7 @@ export async function createPlatformFeedback(
          title: params.title,
          description: params.description?.trim() || null,
          isStrict: params.isStrict,
-         status:
-            params.status === "ACTIVE"
-               ? PrismaPlatformFeedbackStatus.ACTIVE
-               : params.status === "CLOSED"
-                 ? PrismaPlatformFeedbackStatus.CLOSED
-                 : PrismaPlatformFeedbackStatus.DRAFT,
+         status: PrismaPlatformFeedbackStatus.DRAFT,
          createdById: params.createdById,
          questions: {
             create: questions.map((question) => ({
@@ -237,18 +227,15 @@ export async function listPlatformFeedbackForAdmin(): Promise<
             id: question.id,
             prompt: question.prompt,
             isRequired: question.isRequired,
-            sortOrder: question.sortOrder,
             type: question.type as AdminPlatformFeedbackQuestion["type"],
             options: question.options.map((option) => ({
                id: option.id,
                label: option.label,
-               sortOrder: option.sortOrder,
             })),
          })
       ),
       hasResponses: form._count.responses > 0,
       responseCount: form._count.responses,
-      createdAt: form.createdAt.toISOString(),
       updatedAt: form.updatedAt.toISOString(),
    }));
 }
@@ -290,7 +277,8 @@ export async function listPlatformFeedbackTextResponses(
          displayName: response.user.displayName,
          image: response.user.image,
          submittedAt:
-            iso(response.submittedAt) ?? response.createdAt.toISOString(),
+            response.submittedAt?.toISOString() ??
+            response.createdAt.toISOString(),
          answers: response.answers
             .sort((a, b) => a.question.sortOrder - b.question.sortOrder)
             .map((answer) => ({
@@ -421,12 +409,10 @@ export async function getPendingPlatformFeedbackForUser(
          id: question.id,
          prompt: question.prompt,
          isRequired: question.isRequired,
-         sortOrder: question.sortOrder,
          type: question.type as PendingPlatformFeedback["questions"][number]["type"],
          options: question.options.map((option) => ({
             id: option.id,
             label: option.label,
-            sortOrder: option.sortOrder,
          })),
       })),
    };

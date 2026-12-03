@@ -183,7 +183,6 @@ if (!result.ok) toast.error(result.message);
 - `normalizeQuestions`
 - `validateSubmission` (text and choice)
 - `calculatePollPercentage` / `formatPollPercentage`
-- `canEditStructure`
 - `isValidStatusTransition`
 - `extractDismissedFeedbackFormIds` / `selectDismissedCookiesToEvict`
 

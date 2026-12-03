@@ -1,4 +1,3 @@
-export const E2E_ADMIN_ID = "e2e-admin";
 export const E2E_PARTICIPANT_1_ID = "e2e-participant-1";
 export const E2E_PARTICIPANT_2_ID = "e2e-participant-2";
 

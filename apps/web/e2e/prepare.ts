@@ -175,7 +175,6 @@ const seedUsers: SeedUser[] = [
 ];
 
 interface SessionSeed {
-   userId: string;
    token: string;
    expires: Date;
 }
@@ -273,7 +272,6 @@ async function seed(): Promise<void> {
             },
          });
          sessions.push({
-            userId: user.id,
             token: session.sessionToken,
             expires: session.expires,
          });

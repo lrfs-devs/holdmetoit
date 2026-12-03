@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
    calculatePollPercentage,
-   canEditStructure,
    formatPollPercentage,
    formatResponseCount,
    isValidStatusTransition,
@@ -144,13 +143,6 @@ describe("poll percentages", () => {
    it("formats whole and fractional percentages", () => {
       expect(formatPollPercentage(50)).toBe("50%");
       expect(formatPollPercentage(33.3)).toBe("33.3%");
-   });
-});
-
-describe("canEditStructure", () => {
-   it("locks question edits after the first response", () => {
-      expect(canEditStructure(false)).toBe(true);
-      expect(canEditStructure(true)).toBe(false);
    });
 });
 

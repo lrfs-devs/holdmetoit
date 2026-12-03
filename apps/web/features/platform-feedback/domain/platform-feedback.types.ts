@@ -16,14 +16,12 @@ export interface PlatformFeedbackQuestionDraft {
 export interface PlatformFeedbackQuestionOption {
    id: string;
    label: string;
-   sortOrder: number;
 }
 
 export interface PendingPlatformFeedbackQuestion {
    id: string;
    prompt: string;
    isRequired: boolean;
-   sortOrder: number;
    type: PlatformFeedbackQuestionType;
    options: PlatformFeedbackQuestionOption[];
 }
@@ -40,7 +38,6 @@ export interface AdminPlatformFeedbackQuestion {
    id: string;
    prompt: string;
    isRequired: boolean;
-   sortOrder: number;
    type: PlatformFeedbackQuestionType;
    options: PlatformFeedbackQuestionOption[];
 }
@@ -55,7 +52,6 @@ export interface AdminPlatformFeedbackSummary {
    hasResponses: boolean;
    /** Number of submitted responses (dismissals excluded). */
    responseCount: number;
-   createdAt: string;
    updatedAt: string;
 }
 
