@@ -60,3 +60,4 @@ The Study Limits card separates the three daily/session caps with visual divider
 
 - All server actions in `features/ypt-settings/api/ypt-settings.actions.ts` enforce `requireDevUser()` (`FORBIDDEN_NOT_DEV` for non-DEV callers).
 - YPT credentials (`YPT_EMAIL`, `YPT_PASSWORD`) remain server env-only and are never returned to the client or persisted in `YptCronSettings`.
+- Settings writes are allowlisted: `updateYptCronSettings` builds an explicit Prisma payload for the known override columns, field resets use a closed switch, and reset-all uses a literal payload. No request-controlled property name reaches a database write (resolves CodeQL remote-property-injection alerts #7/#8).

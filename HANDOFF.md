@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-03 (Session 216 — Platform Feedback Playwright E2E suite on `feat/platform-feedback`)
+> **Last Updated:** 2026-12-04 (Session 217 — CodeQL property-injection fix + E2E test isolation on `feat/platform-feedback`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -185,6 +185,16 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 217 — 2026-12-04 (CodeQL property-injection fix + E2E test isolation on `feat/platform-feedback`)
+
+- **Security alerts:** Resolved GitHub CodeQL alerts #7 and #8 (`js/prototype-pollution` / remote property injection) in `apps/web/features/ypt-settings/data/ypt-settings.repository.ts`.
+- **Allowlisted writes:** `updateYptCronSettings` no longer iterates `Object.entries(input)` into `data[key]`. It now builds an explicit Prisma payload for the known override columns. `resetYptSettingsField` uses a closed switch over `YptSettingField`, and `resetAllYptSettings` uses a literal payload. No request-controlled property name reaches a Prisma write.
+- **Behavior preserved:** `yptGroupIds: null` still maps to `Prisma.DbNull`; undefined fields remain unset; audit logging, dirty-save semantics, cache invalidation, and validation are unchanged.
+- **Test isolation:** `apps/web/vitest.config.ts` now excludes `e2e/**` and `.next-e2e/**`; without this, a full Vitest run attempted to execute the Playwright specs and reported five import failures.
+- **Verification:** `npm run typecheck` ✅; `eslint features/ypt-settings` ✅; YPT settings tests 21/21; full web unit suite 272 files / 2,867 tests ✅; Platform Feedback E2E 15/15 ✅.
+- **Docs:** Added the allowlisted-write contract to `docs/ypt-settings/README.md`.
+- **NEXT:** Re-run the PR security scan after pushing, then refresh the PR description/screenshots.
 
 ### Session 216 — 2026-12-03 (Platform Feedback Playwright E2E suite on `feat/platform-feedback`)
 

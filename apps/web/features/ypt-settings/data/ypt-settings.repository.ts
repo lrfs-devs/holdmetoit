@@ -10,7 +10,6 @@ import {
 } from "../domain/ypt-settings.domain";
 import type { UpdateYptSettingsInput } from "../domain/ypt-settings.schema";
 import {
-   YPT_SETTING_FIELDS,
    type EffectiveYptSettings,
    type YptSettingField,
    type YptSettingsAuditLogEntry,
@@ -214,24 +213,36 @@ export async function updateYptCronSettings(
          );
       }
 
-      const data: Record<string, unknown> = {
-         updatedById: actor.id,
+      const data = {
+         ingestEnabled: input.ingestEnabled,
+         yptGroupIds:
+            input.yptGroupIds === null ? Prisma.DbNull : input.yptGroupIds,
+         pollIntervalSeconds: input.pollIntervalSeconds,
+         maxCountedDailyStudySeconds: input.maxCountedDailyStudySeconds,
+         maxDailyStudySeconds: input.maxDailyStudySeconds,
+         maxContinuousSessionSeconds: input.maxContinuousSessionSeconds,
+         cronLogRetentionDays: input.cronLogRetentionDays,
+         backupEnabled: input.backupEnabled,
+         backupCatchUpEnabled: input.backupCatchUpEnabled,
+         backupCatchUpDelaySeconds: input.backupCatchUpDelaySeconds,
+         backupRetentionDays: input.backupRetentionDays,
+         backupPrefix: input.backupPrefix,
+         coinSecondsPerCoin: input.coinSecondsPerCoin,
+         minWeeklyTargetSeconds: input.minWeeklyTargetSeconds,
+         maxWeeklyTargetSeconds: input.maxWeeklyTargetSeconds,
       };
-
-      for (const [key, value] of Object.entries(input)) {
-         if (value !== undefined) {
-            data[key] =
-               key === "yptGroupIds" && value === null ? Prisma.DbNull : value;
-         }
-      }
 
       const saved = await tx.yptCronSettings.upsert({
          where: { id: YPT_CRON_SETTINGS_ID },
          create: {
             id: YPT_CRON_SETTINGS_ID,
+            updatedById: actor.id,
             ...data,
          },
-         update: data,
+         update: {
+            updatedById: actor.id,
+            ...data,
+         },
       });
 
       await recordAuditEvent(
@@ -259,12 +270,51 @@ export async function updateYptCronSettings(
 /**
  * Resets a single DB override column back to NULL (inheriting env / default).
  */
+function buildResetYptSettingsPatch(
+   field: YptSettingField
+): UpdateYptSettingsInput {
+   switch (field) {
+      case "ingestEnabled":
+         return { ingestEnabled: null };
+      case "yptGroupIds":
+         return { yptGroupIds: null };
+      case "pollIntervalSeconds":
+         return { pollIntervalSeconds: null };
+      case "maxCountedDailyStudySeconds":
+         return { maxCountedDailyStudySeconds: null };
+      case "maxDailyStudySeconds":
+         return { maxDailyStudySeconds: null };
+      case "maxContinuousSessionSeconds":
+         return { maxContinuousSessionSeconds: null };
+      case "cronLogRetentionDays":
+         return { cronLogRetentionDays: null };
+      case "backupEnabled":
+         return { backupEnabled: null };
+      case "backupCatchUpEnabled":
+         return { backupCatchUpEnabled: null };
+      case "backupCatchUpDelaySeconds":
+         return { backupCatchUpDelaySeconds: null };
+      case "backupRetentionDays":
+         return { backupRetentionDays: null };
+      case "backupPrefix":
+         return { backupPrefix: null };
+      case "coinSecondsPerCoin":
+         return { coinSecondsPerCoin: null };
+      case "minWeeklyTargetSeconds":
+         return { minWeeklyTargetSeconds: null };
+      case "maxWeeklyTargetSeconds":
+         return { maxWeeklyTargetSeconds: null };
+      default:
+         throw new Error(`Unsupported YPT setting field: ${String(field)}`);
+   }
+}
+
 export async function resetYptSettingsField(
    field: YptSettingField,
    actor: SettingsActor
 ): Promise<YptSettingsViewModel> {
    return updateYptCronSettings(
-      { [field]: null } as UpdateYptSettingsInput,
+      buildResetYptSettingsPatch(field),
       actor,
       `Reset ${field} override to env/default`
    );
@@ -276,9 +326,23 @@ export async function resetYptSettingsField(
 export async function resetAllYptSettings(
    actor: SettingsActor
 ): Promise<YptSettingsViewModel> {
-   const resetPayload = Object.fromEntries(
-      YPT_SETTING_FIELDS.map((field) => [field, null])
-   ) as UpdateYptSettingsInput;
+   const resetPayload: UpdateYptSettingsInput = {
+      ingestEnabled: null,
+      yptGroupIds: null,
+      pollIntervalSeconds: null,
+      maxCountedDailyStudySeconds: null,
+      maxDailyStudySeconds: null,
+      maxContinuousSessionSeconds: null,
+      cronLogRetentionDays: null,
+      backupEnabled: null,
+      backupCatchUpEnabled: null,
+      backupCatchUpDelaySeconds: null,
+      backupRetentionDays: null,
+      backupPrefix: null,
+      coinSecondsPerCoin: null,
+      minWeeklyTargetSeconds: null,
+      maxWeeklyTargetSeconds: null,
+   };
 
    return updateYptCronSettings(
       resetPayload,
