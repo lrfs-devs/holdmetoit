@@ -72,6 +72,8 @@ model User {
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
   yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
+  platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
+  platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -386,6 +388,83 @@ model FeedbackAttachment {
 
   @@unique([feedbackId, path])
   @@index([feedbackId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// Platform Feedback Forms (Admin-authored, feature-flagged by platform_form)
+// ---------------------------------------------------------------------------
+
+enum PlatformFeedbackStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+model PlatformFeedbackForm {
+  id          String                 @id @default(cuid())
+  title       String                 @db.VarChar(120)
+  description String?                @db.Text
+  /// Strict forms cannot be dismissed (no X / Esc / outside click).
+  isStrict    Boolean                @default(false)
+  status      PlatformFeedbackStatus @default(DRAFT)
+
+  createdById String?
+  createdBy   User?   @relation("PlatformFeedbackAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions PlatformFeedbackQuestion[]
+  responses PlatformFeedbackResponse[]
+
+  @@index([status, createdAt])
+}
+
+model PlatformFeedbackQuestion {
+  id         String @id @default(cuid())
+  formId     String
+  form       PlatformFeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  prompt     String @db.Text
+  sortOrder  Int    @default(0)
+  isRequired Boolean @default(true)
+
+  answers PlatformFeedbackAnswer[]
+
+  @@index([formId, sortOrder])
+}
+
+model PlatformFeedbackResponse {
+  id          String   @id @default(cuid())
+  formId      String
+  form        PlatformFeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("PlatformFeedbackRespondent", fields: [userId], references: [id], onDelete: Cascade)
+  /// Set when the user closed a non-strict form; permanently opts them out.
+  dismissedAt DateTime?
+  /// Set when the user submitted; permanently completes the form.
+  submittedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  answers PlatformFeedbackAnswer[]
+
+  @@unique([formId, userId])
+  @@index([formId, submittedAt])
+  @@index([userId])
+}
+
+model PlatformFeedbackAnswer {
+  id         String @id @default(cuid())
+  responseId String
+  response   PlatformFeedbackResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  questionId String
+  question   PlatformFeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Free-text answer. Empty string allowed only for optional questions.
+  value      String @db.Text
+  createdAt  DateTime @default(now())
+
+  @@unique([responseId, questionId])
+  @@index([questionId])
 }
 
 // ---------------------------------------------------------------------------
