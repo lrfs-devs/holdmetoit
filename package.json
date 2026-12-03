@@ -34,6 +34,7 @@
       "db:migrate:status": "npm run db:migrate:status -w @holdmetoit/database",
       "db:seed": "npm run db:seed -w @holdmetoit/database",
       "db:seed:flags": "npm run db:seed:flags -w @holdmetoit/database",
+      "db:seed:platform-form": "npm run db:seed:platform-form -w @holdmetoit/database",
       "postinstall": "npm run db:generate",
       "format": "prettier --write .",
       "format:check": "prettier --check .",
