@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { FeedbackFormEditorDialog } from "./feedback-form-editor-dialog";
+
+vi.mock(
+   "@/features/platform-feedback/api/admin-platform-feedback.actions",
+   () => ({
+      createPlatformFeedbackAction: vi.fn(),
+      updatePlatformFeedbackAction: vi.fn(),
+   })
+);
+
+vi.mock("sonner", () => ({
+   toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+const form = {
+   id: "cmx1234567890abcdefghij",
+   title: "Study routine",
+   description: null,
+   status: "ACTIVE" as const,
+   isStrict: false,
+   questions: [
+      {
+         id: "question-1",
+         prompt: "How do you study?",
+         isRequired: true,
+         sortOrder: 0,
+      },
+   ],
+   hasResponses: false,
+   responseCount: 0,
+   createdAt: "2026-12-01T00:00:00.000Z",
+   updatedAt: "2026-12-02T00:00:00.000Z",
+};
+
+afterEach(cleanup);
+
+function renderEditor() {
+   return render(
+      <FeedbackFormEditorDialog
+         isOpen
+         form={form}
+         onClose={vi.fn()}
+         onSaved={vi.fn()}
+      />
+   );
+}
+
+describe("FeedbackFormEditorDialog accessibility", () => {
+   it("names each question textarea with its question heading", () => {
+      renderEditor();
+
+      const question = screen.getByRole("textbox", { name: "Question 1" });
+      const labelledBy = question.getAttribute("aria-labelledby");
+
+      expect(labelledBy).toBeTruthy();
+      expect(document.getElementById(labelledBy!)?.textContent).toContain(
+         "Question 1"
+      );
+   });
+
+   it("wires the Required label to the checkbox control", async () => {
+      const user = userEvent.setup();
+      renderEditor();
+
+      const checkbox = screen.getByRole("checkbox", { name: "Required" });
+      expect(checkbox.getAttribute("aria-checked")).toBe("true");
+
+      await user.click(screen.getByText("Required"));
+
+      expect(checkbox.getAttribute("aria-checked")).toBe("false");
+   });
+
+   it("names and describes the strict switch from visible text", () => {
+      renderEditor();
+
+      const strictSwitch = screen.getByRole("switch", {
+         name: "Strict feedback",
+      });
+      const describedBy = strictSwitch.getAttribute("aria-describedby");
+
+      expect(describedBy).toBe("platform-feedback-strict-help");
+      expect(document.getElementById(describedBy!)?.textContent).toContain(
+         "Users cannot close the popup"
+      );
+   });
+});

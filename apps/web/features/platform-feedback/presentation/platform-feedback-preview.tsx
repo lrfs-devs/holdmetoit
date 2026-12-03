@@ -1,0 +1,88 @@
+"use client";
+
+interface PlatformFeedbackPreviewProps {
+   title: string;
+   description: string;
+   isStrict: boolean;
+   questions: {
+      key: string;
+      prompt: string;
+      isRequired: boolean;
+   }[];
+}
+
+/**
+ * Static preview of the participant popup. It mirrors the form being edited
+ * so the host can see the shape of the request without leaving the editor.
+ * The fake fields are decorative; only the preview copy is exposed to AT.
+ */
+export function PlatformFeedbackPreview({
+   title,
+   description,
+   isStrict,
+   questions,
+}: PlatformFeedbackPreviewProps) {
+   const visibleQuestions = questions.filter(
+      (question) => question.prompt.trim().length > 0
+   );
+
+   return (
+      <aside aria-label="Participant preview" className="space-y-4">
+         <div className="flex items-center justify-between gap-2">
+            <span className="text-meta uppercase tracking-wider text-text-tertiary">
+               Participant preview
+            </span>
+            {isStrict ? (
+               <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-elevated px-2 py-0.5 text-meta font-semibold text-text-secondary">
+                  Required
+               </span>
+            ) : null}
+         </div>
+
+         <div className="space-y-1.5">
+            <h3 className="font-display text-lg font-semibold leading-snug text-white">
+               {title.trim() || "Untitled feedback"}
+            </h3>
+            {description.trim() ? (
+               <p className="text-sm leading-relaxed text-text-tertiary">
+                  {description}
+               </p>
+            ) : null}
+         </div>
+
+         {visibleQuestions.length === 0 ? (
+            <p className="text-sm leading-relaxed text-text-tertiary">
+               Add a question to preview the participant view.
+            </p>
+         ) : (
+            <ul className="space-y-3">
+               {visibleQuestions.map((question, index) => (
+                  <li key={question.key} className="space-y-1.5">
+                     <p className="text-sm leading-relaxed text-text-secondary">
+                        <span className="pr-1 text-text-tertiary">
+                           {index + 1}.
+                        </span>
+                        {question.prompt}
+                        {question.isRequired ? (
+                           <span className="pl-1 text-feedback-error-text">
+                              *
+                           </span>
+                        ) : null}
+                     </p>
+                     <div
+                        aria-hidden="true"
+                        className="h-10 rounded-control border border-input-field-border bg-input-field-bg"
+                     />
+                  </li>
+               ))}
+            </ul>
+         )}
+
+         <div className="flex justify-end border-t border-border-subtle pt-3">
+            <span className="rounded-lg bg-action-primary px-3 py-1.5 text-xs font-semibold text-action-primary-text">
+               Submit feedback
+            </span>
+         </div>
+      </aside>
+   );
+}

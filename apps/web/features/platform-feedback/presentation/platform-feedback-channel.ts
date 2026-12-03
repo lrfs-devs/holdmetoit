@@ -1,0 +1,61 @@
+export const PLATFORM_FEEDBACK_CHANNEL = "hmt:platform-feedback";
+
+interface HandledMessage {
+   type: "handled";
+   formId: string;
+}
+
+function isBroadcastChannelAvailable(): boolean {
+   return (
+      typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+   );
+}
+
+/**
+ * Notifies other open tabs that a form was handled (submitted or dismissed)
+ * so an already-rendered modal can close without another server call.
+ */
+export function broadcastPlatformFeedbackHandled(formId: string): void {
+   if (!isBroadcastChannelAvailable()) {
+      return;
+   }
+
+   const channel = new BroadcastChannel(PLATFORM_FEEDBACK_CHANNEL);
+
+   try {
+      channel.postMessage({
+         type: "handled",
+         formId,
+      } satisfies HandledMessage);
+   } catch {
+      // Cross-tab sync is best-effort; the server cookie/database remains authoritative.
+   } finally {
+      channel.close();
+   }
+}
+
+export function subscribeToPlatformFeedbackHandled(
+   callback: (formId: string) => void
+): () => void {
+   if (!isBroadcastChannelAvailable()) {
+      return () => {};
+   }
+
+   const channel = new BroadcastChannel(PLATFORM_FEEDBACK_CHANNEL);
+
+   const handleMessage = (event: MessageEvent<HandledMessage>) => {
+      if (
+         event.data?.type === "handled" &&
+         typeof event.data.formId === "string"
+      ) {
+         callback(event.data.formId);
+      }
+   };
+
+   channel.addEventListener("message", handleMessage);
+
+   return () => {
+      channel.removeEventListener("message", handleMessage);
+      channel.close();
+   };
+}
