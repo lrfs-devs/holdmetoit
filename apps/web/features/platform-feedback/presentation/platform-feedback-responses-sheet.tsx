@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
 import { EmptyState } from "@/components/state/empty-state";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -45,6 +46,7 @@ export function PlatformFeedbackResponsesSheet({
    const [results, setResults] = useState<PlatformFeedbackResults | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [query, setQuery] = useState("");
+   const [reloadKey, setReloadKey] = useState(0);
 
    useEffect(() => {
       if (!isOpen || !form) {
@@ -57,35 +59,49 @@ export function PlatformFeedbackResponsesSheet({
       setQuery("");
 
       void (async () => {
-         const result = await getPlatformFeedbackResponsesAction({
-            id: form.id,
-         });
+         try {
+            const result = await getPlatformFeedbackResponsesAction({
+               id: form.id,
+            });
 
-         if (cancelled) return;
+            if (cancelled) return;
 
-         if (!result.ok) {
-            setError(result.message);
+            if (!result.ok) {
+               setError(result.message);
+               setResults({
+                  submittedCount: 0,
+                  textResponses: [],
+                  pollResults: [],
+               });
+               return;
+            }
+
+            setResults(
+               result.data ?? {
+                  submittedCount: 0,
+                  textResponses: [],
+                  pollResults: [],
+               }
+            );
+         } catch (requestError) {
+            if (cancelled) return;
+            setError(
+               requestError instanceof Error
+                  ? requestError.message
+                  : "Failed to load feedback responses."
+            );
             setResults({
                submittedCount: 0,
                textResponses: [],
                pollResults: [],
             });
-            return;
          }
-
-         setResults(
-            result.data ?? {
-               submittedCount: 0,
-               textResponses: [],
-               pollResults: [],
-            }
-         );
       })();
 
       return () => {
          cancelled = true;
       };
-   }, [isOpen, form]);
+   }, [isOpen, form, reloadKey]);
 
    const textResponses = useMemo(() => results?.textResponses ?? [], [results]);
    const pollResults = results?.pollResults ?? [];
@@ -147,9 +163,18 @@ export function PlatformFeedbackResponsesSheet({
                ) : error ? (
                   <div
                      role="alert"
-                     className="rounded-xl border border-feedback-error/40 bg-feedback-error-bg/30 p-4 text-sm leading-relaxed text-feedback-error-text"
+                     className="space-y-3 rounded-xl border border-feedback-error/40 bg-feedback-error-bg/30 p-4 text-sm leading-relaxed text-feedback-error-text"
                   >
-                     {error}
+                     <p>{error}</p>
+                     <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-control-sm"
+                        onClick={() => setReloadKey((value) => value + 1)}
+                     >
+                        Try again
+                     </Button>
                   </div>
                ) : submittedCount === 0 ? (
                   <EmptyState
