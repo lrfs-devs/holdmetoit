@@ -99,12 +99,13 @@ Migrations:
 - `packages/database/prisma/migrations/20261203020000_fix_platform_feedback_fk_actions/migration.sql` (reconciles the six foreign keys with the datamodel: `CASCADE` for form/question/response/user children, `SET NULL` for authors)
 - `packages/database/prisma/migrations/20261203030000_add_poll_questions/migration.sql` (question type, ordered options, nullable answer value/optionId, `CHECK (optionId IS NULL) <> (value IS NULL)`)
 
-Apply in push-managed environments:
+Apply the migrations:
 
 ```bash
 npm run db:migrate -w @holdmetoit/database
-# or: npx prisma db push
 ```
+
+Do **not** use `prisma db push` as an equivalent path for this feature: it does not execute the migration SQL, so the two manual `CHECK` constraints will be missing. If a push-managed database is unavoidable, run the `ALTER TABLE ... ADD CONSTRAINT` statements from `20261203010000_platform_feedback_submission_invariant` and `20261203030000_add_poll_questions` manually before enabling the flag.
 
 Then seed the flag:
 
@@ -265,7 +266,7 @@ npm run test:e2e -w @holdmetoit/web -- e2e/platform-feedback/visual.spec.ts
 ### Harness
 
 - `apps/web/playwright.config.ts` — one Chromium project, one worker, serial shared state, 30s expect timeout.
-- `apps/web/e2e/prepare.ts` — creates the disposable `holdmetoit_e2e` database, applies the Prisma schema with `db push --force-reset`, re-adds the two manual `CHECK` constraints, seeds three users, database-backed Auth.js sessions, and the `platform_form` flag as `GLOBAL`.
+- `apps/web/e2e/prepare.ts` — creates the disposable `holdmetoit_e2e` database, applies the Prisma schema with `db push --force-reset`, re-adds the two manual `CHECK` constraints, seeds four users (one admin and three participants), database-backed Auth.js sessions, and the `platform_form` flag as `GLOBAL`.
 - `apps/web/e2e/global-teardown.ts` — restores `apps/web/next-env.d.ts` from the committed HEAD version.
 - `apps/web/e2e/support/` — destructive-DB guard, seed/reset helpers, admin UI helpers, and storage-state paths.
 
