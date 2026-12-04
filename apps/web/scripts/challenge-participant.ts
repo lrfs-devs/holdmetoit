@@ -54,6 +54,52 @@ type ParticipantStatusValue = (typeof VALID_PARTICIPANT_STATUSES)[number];
 type WriteMode = "add" | "set";
 type OccurrenceMode = "last" | "first" | "all";
 
+/** Flags that consume a following (or inline `=`) value. Everything else is a switch. */
+const FLAGS_WITH_VALUES = new Set([
+   "--user",
+   "--user-id",
+   "--userId",
+   "--discord-id",
+   "--discordId",
+   "--username",
+   "--challenge",
+   "--challenge-id",
+   "--challengeId",
+   "--db-url",
+   "--database-url",
+   "--team",
+   "--team-id",
+   "--teamId",
+   "--target",
+   "--target-clock",
+   "--target-hours",
+   "--targetHours",
+   "--target-seconds",
+   "--targetSeconds",
+   "--leave-days",
+   "--leaveDays",
+   "--used-leave-days",
+   "--participant-status",
+   "--wrapped-seen",
+   "--feedback-filled",
+   "--duration",
+   "--hours",
+   "--minutes",
+   "--seconds",
+   "--total-seconds",
+   "--date",
+   "--day",
+   "--weekday",
+   "--occurrence",
+   "--mode",
+   "--source",
+   "--ypt-subject",
+   "--external-id",
+   "--log-status",
+   "--override-by",
+   "--override-reason",
+]);
+
 interface CliOptions {
    // Target & DB
    userId: string;
@@ -188,6 +234,20 @@ function toUtcDateOnly(dateKey: string): Date {
    return new Date(Date.UTC(year, month - 1, day));
 }
 
+function assertValidUtcDateKey(dateKey: string): void {
+   const [year, month, day] = dateKey.split("-").map(Number);
+   const date = new Date(Date.UTC(year, month - 1, day));
+   if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+   ) {
+      throw new Error(
+         `--date "${dateKey}" is not a valid UTC calendar date (e.g. 2026-02-30).`
+      );
+   }
+}
+
 function getSafeDbTarget(overrideUrl?: string): string {
    const raw =
       overrideUrl?.trim() ||
@@ -260,6 +320,13 @@ function parseArgs(argv: string[]): CliOptions {
 
    for (let i = 0; i < argv.length; i++) {
       const { flag, inlineValue } = splitArgToken(argv[i]);
+
+      if (inlineValue !== undefined && !FLAGS_WITH_VALUES.has(flag)) {
+         throw new Error(
+            `${flag} does not take a value (got "${inlineValue}"). Use ${flag} without "=value".`
+         );
+      }
+
       const readVal = () => {
          const res = readFlagValue(argv, i, flag, inlineValue);
          i = res.nextIndex;
@@ -411,6 +478,7 @@ function parseArgs(argv: string[]): CliOptions {
                   `--date must be in YYYY-MM-DD format, got "${d}"`
                );
             }
+            assertValidUtcDateKey(d);
             options.dateKey = d;
             break;
          }
@@ -570,7 +638,7 @@ Study Log Options (triggered when duration, --mark-leave, or --clear-log is set)
   --override-by <userId>          Admin User.id for overrideById (implies --override)
   --override-reason <text>        Reason for overrideReason (implies --override)
   --allow-locked                  Allow edits even when challenge.resultsLockedAt is set
-  --allow-over-max                Allow > 20h (up to 24h = 86400s) for a single day
+  --allow-over-max                Allow the configured daily max (up to 24h = 86400s) for a single day
 
 Examples:
   # 1. Inspect current participant, teams, and daily logs
@@ -737,6 +805,22 @@ async function resolveChallenge(prisma: PrismaClient, options: CliOptions) {
    }
 
    return challenge;
+}
+
+async function resolveEffectiveMaxDailyStudySeconds(
+   prisma: PrismaClient
+): Promise<number> {
+   const row = await prisma.yptCronSettings.findUnique({
+      where: { id: "default" },
+      select: { maxDailyStudySeconds: true },
+   });
+
+   const configured = row?.maxDailyStudySeconds;
+   if (typeof configured === "number" && Number.isFinite(configured)) {
+      return Math.min(SECONDS_PER_DAY, Math.max(3_600, Math.floor(configured)));
+   }
+
+   return MAX_DAILY_LOG_SECONDS;
 }
 
 function resolveTargetDateKeys(
@@ -1056,28 +1140,6 @@ async function main() {
          return;
       }
 
-      // Validate team selection if provided
-      if (options.teamProvided && options.teamId) {
-         const targetTeam = challenge.teams.find(
-            (t) => t.id === options.teamId
-         );
-         if (!targetTeam) {
-            throw new Error(
-               `Team "${options.teamId}" does not exist or is deleted in challenge "${challenge.id}".`
-            );
-         }
-         if (
-            challenge.format !== "SOLOS" &&
-            targetTeam.maxMembers &&
-            targetTeam._count.participants >= targetTeam.maxMembers &&
-            existingParticipant?.teamId !== targetTeam.id
-         ) {
-            throw new Error(
-               `Team "${targetTeam.name}" is full (max ${targetTeam.maxMembers} members).`
-            );
-         }
-      }
-
       // Step 1: Resolve Participant enrollment / update
       let participantAction:
          "skip" | "unchanged" | "create" | "update" | "reenroll" | "withdraw" =
@@ -1125,6 +1187,45 @@ async function main() {
          );
       }
 
+      // Validate the effective destination team once the participant action is known.
+      // A withdrawn participant does not free a slot unless they are re-added as
+      // an active member; the same team ID alone must not bypass capacity.
+      const effectiveTeamId = options.teamProvided
+         ? options.teamId
+         : (existingParticipant?.teamId ?? null);
+
+      if (
+         effectiveTeamId &&
+         (participantAction === "create" ||
+            participantAction === "update" ||
+            participantAction === "reenroll")
+      ) {
+         const targetTeam = challenge.teams.find(
+            (t) => t.id === effectiveTeamId
+         );
+         if (!targetTeam) {
+            throw new Error(
+               `Team "${effectiveTeamId}" does not exist or is deleted in challenge "${challenge.id}".`
+            );
+         }
+
+         const alreadyCountsAsActiveMember =
+            Boolean(existingParticipant) &&
+            !existingParticipant!.isWithdrawn &&
+            existingParticipant!.teamId === targetTeam.id;
+
+         if (
+            !alreadyCountsAsActiveMember &&
+            challenge.format !== "SOLOS" &&
+            targetTeam.maxMembers &&
+            targetTeam._count.participants >= targetTeam.maxMembers
+         ) {
+            throw new Error(
+               `Team "${targetTeam.name}" is full (max ${targetTeam.maxMembers} members).`
+            );
+         }
+      }
+
       const participantPayload = {
          teamId: options.teamProvided
             ? options.teamId
@@ -1165,9 +1266,12 @@ async function main() {
 
       // Step 2: Plan Study Log updates (if requested)
       const deltaSeconds = resolveDeltaSeconds(options);
+      const effectiveMaxDailyStudySeconds = options.hasStudyOp
+         ? await resolveEffectiveMaxDailyStudySeconds(prisma)
+         : MAX_DAILY_LOG_SECONDS;
       const maxSingleDaySeconds = options.allowOverMax
          ? SECONDS_PER_DAY
-         : MAX_DAILY_LOG_SECONDS;
+         : effectiveMaxDailyStudySeconds;
 
       interface PlannedLogOp {
          dateKey: string;
@@ -1280,225 +1384,314 @@ async function main() {
          return;
       }
 
-      // Execute changes atomically inside a transaction
-      const result = await prisma.$transaction(async (tx) => {
-         let participant = existingParticipant;
+      // Execute changes atomically inside a transaction. Serializable isolation
+      // prevents concurrent `--mode add` runs from losing each other's deltas,
+      // and the row locks serialise the results-lock check and team admissions.
+      const result = await prisma.$transaction(
+         async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challenge.id} FOR UPDATE`;
 
-         if (participantAction === "create") {
-            participant = await tx.challengeParticipant.create({
-               data: {
-                  challengeId: challenge.id,
-                  userId: user.id,
-                  teamId: participantPayload.teamId,
-                  targetSeconds: participantPayload.targetSeconds,
-                  plannedLeaveDays: participantPayload.plannedLeaveDays,
-                  usedLeaveDays: participantPayload.usedLeaveDays,
-                  status: participantPayload.status,
-                  isWrappedSeen: participantPayload.isWrappedSeen,
-                  isFeedbackFilled: participantPayload.isFeedbackFilled,
-               },
-               include: {
-                  dailyStudyLogs: { orderBy: { logDate: "asc" } },
-               },
+            const lockedChallenge = await tx.challenge.findUniqueOrThrow({
+               where: { id: challenge.id },
+               select: { resultsLockedAt: true },
             });
-         } else if (participantAction === "reenroll" && participant) {
-            participant = await tx.challengeParticipant.update({
-               where: { id: participant.id },
-               data: {
-                  teamId: participantPayload.teamId,
-                  targetSeconds:
-                     options.targetSeconds ?? participant.targetSeconds,
-                  plannedLeaveDays:
-                     options.plannedLeaveDays ?? participant.plannedLeaveDays,
-                  usedLeaveDays: options.usedLeaveDays ?? 0,
-                  status: options.participantStatus ?? "NORMAL",
-                  isWithdrawn: false,
-                  withdrawalAt: null,
-                  enrolledAt: new Date(),
-               },
-               include: {
-                  dailyStudyLogs: { orderBy: { logDate: "asc" } },
-               },
-            });
-         } else if (participantAction === "update" && participant) {
-            participant = await tx.challengeParticipant.update({
-               where: { id: participant.id },
-               data: {
-                  ...(options.teamProvided ? { teamId: options.teamId } : {}),
-                  ...(options.targetSeconds !== null
-                     ? { targetSeconds: options.targetSeconds }
-                     : {}),
-                  ...(options.plannedLeaveDays !== null
-                     ? { plannedLeaveDays: options.plannedLeaveDays }
-                     : {}),
-                  ...(options.usedLeaveDays !== null
-                     ? { usedLeaveDays: options.usedLeaveDays }
-                     : {}),
-                  ...(options.participantStatus !== null
-                     ? { status: options.participantStatus }
-                     : {}),
-                  ...(options.isWrappedSeen !== null
-                     ? { isWrappedSeen: options.isWrappedSeen }
-                     : {}),
-                  ...(options.isFeedbackFilled !== null
-                     ? { isFeedbackFilled: options.isFeedbackFilled }
-                     : {}),
-               },
-               include: {
-                  dailyStudyLogs: { orderBy: { logDate: "asc" } },
-               },
-            });
-         } else if (participantAction === "withdraw" && participant) {
-            participant = await tx.challengeParticipant.update({
-               where: { id: participant.id },
-               data: {
-                  isWithdrawn: true,
-                  withdrawalAt: new Date(),
-               },
-               include: {
-                  dailyStudyLogs: { orderBy: { logDate: "asc" } },
-               },
-            });
-         }
-
-         if (!participant) {
-            throw new Error("Participant state unexpectedly missing.");
-         }
-
-         const savedLogs = [];
-         for (const op of plannedLogOps) {
-            const logDate = toUtcDateOnly(op.dateKey);
-            const freshExisting = await tx.dailyStudyLog.findUnique({
-               where: {
-                  participantId_logDate: {
-                     participantId: participant.id,
-                     logDate,
-                  },
-               },
-            });
-
-            if (op.kind === "clear") {
-               if (freshExisting) {
-                  if (freshExisting.isLeave) {
-                     const decremented = assertLeaveAllowance({
-                        plannedLeaveDays: participant.plannedLeaveDays,
-                        usedLeaveDays: participant.usedLeaveDays,
-                        isExistingLogLeave: true,
-                        isLeave: false,
-                     });
-                     if (decremented !== participant.usedLeaveDays) {
-                        participant = await tx.challengeParticipant.update({
-                           where: { id: participant.id },
-                           data: { usedLeaveDays: decremented },
-                           include: {
-                              dailyStudyLogs: { orderBy: { logDate: "asc" } },
-                           },
-                        });
-                     }
-                  }
-                  await tx.dailyStudyLog.delete({
-                     where: { id: freshExisting.id },
-                  });
-               }
-               savedLogs.push({
-                  dateKey: op.dateKey,
-                  action: freshExisting ? "deleted" : "not_found",
-               });
-               continue;
+            if (
+               lockedChallenge.resultsLockedAt != null &&
+               !options.allowLocked
+            ) {
+               throw new Error(
+                  `Challenge ${challenge.id} results were locked before this write. Pass --allow-locked to force.`
+               );
             }
 
-            const isLeave = op.kind === "leave";
-            const nextUsedLeaveDays = assertLeaveAllowance({
-               plannedLeaveDays: participant.plannedLeaveDays,
-               usedLeaveDays: participant.usedLeaveDays,
-               isExistingLogLeave: Boolean(freshExisting?.isLeave),
-               isLeave,
-            });
-            if (nextUsedLeaveDays !== participant.usedLeaveDays) {
-               participant = await tx.challengeParticipant.update({
+            let participant = existingParticipant;
+
+            if (participant) {
+               await tx.$queryRaw`SELECT "id" FROM "ChallengeParticipant" WHERE "id" = ${participant.id} FOR UPDATE`;
+               participant = await tx.challengeParticipant.findUniqueOrThrow({
                   where: { id: participant.id },
-                  data: { usedLeaveDays: nextUsedLeaveDays },
                   include: {
                      dailyStudyLogs: { orderBy: { logDate: "asc" } },
                   },
                });
             }
 
-            const finalSeconds = isLeave
-               ? 0
-               : options.mode === "add"
-                 ? (freshExisting?.durationSeconds ?? 0) + (deltaSeconds ?? 0)
-                 : (deltaSeconds ?? 0);
+            // Re-check capacity inside the transaction under a team row lock so two
+            // concurrent runs cannot both consume the last free slot.
+            const destinationTeamId =
+               participantAction === "create" ||
+               participantAction === "update" ||
+               participantAction === "reenroll"
+                  ? options.teamProvided
+                     ? options.teamId
+                     : (participant?.teamId ?? null)
+                  : null;
 
-            if (finalSeconds > maxSingleDaySeconds) {
-               throw new Error(
-                  `Resulting duration ${formatSecondsToClock(finalSeconds)} on ${op.dateKey} exceeds cap.`
-               );
+            if (destinationTeamId && challenge.format !== "SOLOS") {
+               await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${destinationTeamId} FOR UPDATE`;
+
+               const team = await tx.team.findUnique({
+                  where: { id: destinationTeamId },
+                  select: {
+                     name: true,
+                     maxMembers: true,
+                     isDeleted: true,
+                     _count: {
+                        select: {
+                           participants: {
+                              where: { isWithdrawn: false },
+                           },
+                        },
+                     },
+                  },
+               });
+
+               if (!team || team.isDeleted) {
+                  throw new Error(
+                     `Team "${destinationTeamId}" does not exist or is deleted in challenge "${challenge.id}".`
+                  );
+               }
+
+               const alreadyCountsAsActiveMember =
+                  Boolean(participant) &&
+                  !participant!.isWithdrawn &&
+                  participant!.teamId === destinationTeamId;
+
+               if (
+                  !alreadyCountsAsActiveMember &&
+                  team.maxMembers &&
+                  team._count.participants >= team.maxMembers
+               ) {
+                  throw new Error(
+                     `Team "${team.name}" is full (max ${team.maxMembers} members).`
+                  );
+               }
             }
 
-            const saved = await tx.dailyStudyLog.upsert({
-               where: {
-                  participantId_logDate: {
+            if (participantAction === "create") {
+               participant = await tx.challengeParticipant.create({
+                  data: {
+                     challengeId: challenge.id,
+                     userId: user.id,
+                     teamId: participantPayload.teamId,
+                     targetSeconds: participantPayload.targetSeconds,
+                     plannedLeaveDays: participantPayload.plannedLeaveDays,
+                     usedLeaveDays: participantPayload.usedLeaveDays,
+                     status: participantPayload.status,
+                     isWrappedSeen: participantPayload.isWrappedSeen,
+                     isFeedbackFilled: participantPayload.isFeedbackFilled,
+                  },
+                  include: {
+                     dailyStudyLogs: { orderBy: { logDate: "asc" } },
+                  },
+               });
+            } else if (participantAction === "reenroll" && participant) {
+               participant = await tx.challengeParticipant.update({
+                  where: { id: participant.id },
+                  data: {
+                     teamId: participantPayload.teamId,
+                     targetSeconds:
+                        options.targetSeconds ?? participant.targetSeconds,
+                     plannedLeaveDays:
+                        options.plannedLeaveDays ??
+                        participant.plannedLeaveDays,
+                     usedLeaveDays:
+                        options.usedLeaveDays ?? participant.usedLeaveDays,
+                     status: options.participantStatus ?? "NORMAL",
+                     isWithdrawn: false,
+                     withdrawalAt: null,
+                     enrolledAt: new Date(),
+                  },
+                  include: {
+                     dailyStudyLogs: { orderBy: { logDate: "asc" } },
+                  },
+               });
+            } else if (participantAction === "update" && participant) {
+               participant = await tx.challengeParticipant.update({
+                  where: { id: participant.id },
+                  data: {
+                     ...(options.teamProvided
+                        ? { teamId: options.teamId }
+                        : {}),
+                     ...(options.targetSeconds !== null
+                        ? { targetSeconds: options.targetSeconds }
+                        : {}),
+                     ...(options.plannedLeaveDays !== null
+                        ? { plannedLeaveDays: options.plannedLeaveDays }
+                        : {}),
+                     ...(options.usedLeaveDays !== null
+                        ? { usedLeaveDays: options.usedLeaveDays }
+                        : {}),
+                     ...(options.participantStatus !== null
+                        ? { status: options.participantStatus }
+                        : {}),
+                     ...(options.isWrappedSeen !== null
+                        ? { isWrappedSeen: options.isWrappedSeen }
+                        : {}),
+                     ...(options.isFeedbackFilled !== null
+                        ? { isFeedbackFilled: options.isFeedbackFilled }
+                        : {}),
+                  },
+                  include: {
+                     dailyStudyLogs: { orderBy: { logDate: "asc" } },
+                  },
+               });
+            } else if (participantAction === "withdraw" && participant) {
+               participant = await tx.challengeParticipant.update({
+                  where: { id: participant.id },
+                  data: {
+                     isWithdrawn: true,
+                     withdrawalAt: new Date(),
+                  },
+                  include: {
+                     dailyStudyLogs: { orderBy: { logDate: "asc" } },
+                  },
+               });
+            }
+
+            if (!participant) {
+               throw new Error("Participant state unexpectedly missing.");
+            }
+
+            const savedLogs = [];
+            for (const op of plannedLogOps) {
+               const logDate = toUtcDateOnly(op.dateKey);
+               const freshExisting = await tx.dailyStudyLog.findUnique({
+                  where: {
+                     participantId_logDate: {
+                        participantId: participant.id,
+                        logDate,
+                     },
+                  },
+               });
+
+               if (op.kind === "clear") {
+                  if (freshExisting) {
+                     if (freshExisting.isLeave) {
+                        const decremented = assertLeaveAllowance({
+                           plannedLeaveDays: participant.plannedLeaveDays,
+                           usedLeaveDays: participant.usedLeaveDays,
+                           isExistingLogLeave: true,
+                           isLeave: false,
+                        });
+                        if (decremented !== participant.usedLeaveDays) {
+                           participant = await tx.challengeParticipant.update({
+                              where: { id: participant.id },
+                              data: { usedLeaveDays: decremented },
+                              include: {
+                                 dailyStudyLogs: {
+                                    orderBy: { logDate: "asc" },
+                                 },
+                              },
+                           });
+                        }
+                     }
+                     await tx.dailyStudyLog.delete({
+                        where: { id: freshExisting.id },
+                     });
+                  }
+                  savedLogs.push({
+                     dateKey: op.dateKey,
+                     action: freshExisting ? "deleted" : "not_found",
+                  });
+                  continue;
+               }
+
+               const isLeave = op.kind === "leave";
+               const nextUsedLeaveDays = assertLeaveAllowance({
+                  plannedLeaveDays: participant.plannedLeaveDays,
+                  usedLeaveDays: participant.usedLeaveDays,
+                  isExistingLogLeave: Boolean(freshExisting?.isLeave),
+                  isLeave,
+               });
+               if (nextUsedLeaveDays !== participant.usedLeaveDays) {
+                  participant = await tx.challengeParticipant.update({
+                     where: { id: participant.id },
+                     data: { usedLeaveDays: nextUsedLeaveDays },
+                     include: {
+                        dailyStudyLogs: { orderBy: { logDate: "asc" } },
+                     },
+                  });
+               }
+
+               const finalSeconds = isLeave
+                  ? 0
+                  : options.mode === "add"
+                    ? (freshExisting?.durationSeconds ?? 0) +
+                      (deltaSeconds ?? 0)
+                    : (deltaSeconds ?? 0);
+
+               if (finalSeconds > maxSingleDaySeconds) {
+                  throw new Error(
+                     `Resulting duration ${formatSecondsToClock(finalSeconds)} on ${op.dateKey} exceeds cap.`
+                  );
+               }
+
+               const saved = await tx.dailyStudyLog.upsert({
+                  where: {
+                     participantId_logDate: {
+                        participantId: participant.id,
+                        logDate,
+                     },
+                  },
+                  create: {
                      participantId: participant.id,
                      logDate,
+                     durationSeconds: finalSeconds,
+                     isLeave,
+                     status: options.logStatus,
+                     source: options.source,
+                     isOverride: options.isOverride,
+                     overrideById: options.isOverride
+                        ? (options.overrideById ?? null)
+                        : null,
+                     overrideReason: options.isOverride
+                        ? (options.overrideReason ?? null)
+                        : null,
+                     ...(options.yptSubject
+                        ? { yptSubject: options.yptSubject }
+                        : {}),
+                     ...(options.externalActivityId
+                        ? { externalActivityId: options.externalActivityId }
+                        : {}),
                   },
-               },
-               create: {
-                  participantId: participant.id,
-                  logDate,
-                  durationSeconds: finalSeconds,
-                  isLeave,
-                  status: options.logStatus,
-                  source: options.source,
-                  isOverride: options.isOverride,
-                  overrideById: options.isOverride
-                     ? (options.overrideById ?? null)
-                     : null,
-                  overrideReason: options.isOverride
-                     ? (options.overrideReason ?? null)
-                     : null,
-                  ...(options.yptSubject
-                     ? { yptSubject: options.yptSubject }
-                     : {}),
-                  ...(options.externalActivityId
-                     ? { externalActivityId: options.externalActivityId }
-                     : {}),
-               },
-               update: {
-                  durationSeconds: finalSeconds,
-                  isLeave,
-                  status: options.logStatus,
-                  source: options.source,
-                  isOverride: options.isOverride,
-                  overrideById: options.isOverride
-                     ? (options.overrideById ?? null)
-                     : null,
-                  overrideReason: options.isOverride
-                     ? (options.overrideReason ?? null)
-                     : null,
-                  ...(options.yptSubject !== null
-                     ? { yptSubject: options.yptSubject }
-                     : {}),
-                  ...(options.externalActivityId !== null
-                     ? { externalActivityId: options.externalActivityId }
-                     : {}),
-               },
-            });
+                  update: {
+                     durationSeconds: finalSeconds,
+                     isLeave,
+                     status: options.logStatus,
+                     source: options.source,
+                     isOverride: options.isOverride,
+                     overrideById: options.isOverride
+                        ? (options.overrideById ?? null)
+                        : null,
+                     overrideReason: options.isOverride
+                        ? (options.overrideReason ?? null)
+                        : null,
+                     ...(options.yptSubject !== null
+                        ? { yptSubject: options.yptSubject }
+                        : {}),
+                     ...(options.externalActivityId !== null
+                        ? { externalActivityId: options.externalActivityId }
+                        : {}),
+                  },
+               });
 
-            savedLogs.push({
-               id: saved.id,
-               dateKey: saved.logDate.toISOString().slice(0, 10),
-               durationSeconds: saved.durationSeconds,
-               durationClock: formatSecondsToClock(saved.durationSeconds),
-               durationHuman: formatSecondsToHuman(saved.durationSeconds),
-               isLeave: saved.isLeave,
-               isOverride: saved.isOverride,
-               source: saved.source,
-            });
-         }
+               savedLogs.push({
+                  id: saved.id,
+                  dateKey: saved.logDate.toISOString().slice(0, 10),
+                  durationSeconds: saved.durationSeconds,
+                  durationClock: formatSecondsToClock(saved.durationSeconds),
+                  durationHuman: formatSecondsToHuman(saved.durationSeconds),
+                  isLeave: saved.isLeave,
+                  isOverride: saved.isOverride,
+                  source: saved.source,
+               });
+            }
 
-         return { participant, savedLogs };
-      });
+            return { participant, savedLogs };
+         },
+         { isolationLevel: "Serializable" }
+      );
 
       const summary = {
          participant: {

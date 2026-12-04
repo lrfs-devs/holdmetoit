@@ -12,6 +12,7 @@ import {
    trackLogRocketEvent,
 } from "@/core/observability/logrocket";
 import { enrollInChallengeAction } from "@/features/challenges/api/enroll-participant.actions";
+import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 import {
    MAX_WEEKLY_TARGET_SECONDS,
    MIN_WEEKLY_TARGET_SECONDS,
@@ -60,10 +61,14 @@ export function EnrollmentModal({
    const [errorMsg, setErrorMsg] = useState<string | null>(null);
    const [isPending, startTransition] = useTransition();
 
-   const minHoursInput = Math.max(0, Math.ceil(minTargetSeconds / 3_600));
+   const bounds = ensureWholeHourTargetRange(
+      minTargetSeconds,
+      maxTargetSeconds
+   );
+   const minHoursInput = Math.max(1, Math.ceil(bounds.minSeconds / 3_600));
    const maxHoursInput = Math.max(
       minHoursInput,
-      Math.floor(maxTargetSeconds / 3_600)
+      Math.floor(bounds.maxSeconds / 3_600)
    );
 
    const handleEnroll = (e: React.FormEvent) => {
@@ -72,8 +77,8 @@ export function EnrollmentModal({
       const enteredSeconds = h * 3_600;
       if (
          isNaN(h) ||
-         enteredSeconds < minTargetSeconds ||
-         enteredSeconds > maxTargetSeconds
+         enteredSeconds < bounds.minSeconds ||
+         enteredSeconds > bounds.maxSeconds
       ) {
          setErrorMsg(
             `Please enter a target between ${minHoursInput} and ${maxHoursInput} hours.`

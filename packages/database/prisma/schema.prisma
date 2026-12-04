@@ -130,6 +130,10 @@ model Challenge {
   punishmentPfpUrl String?
   resultsLockedAt  DateTime?
 
+  /// Snapshot of maxCountedDailyStudySeconds used when results were locked, so
+  /// settled standings stay stable across later platform-settings changes.
+  lockedMaxCountedDailyStudySeconds Int?
+
   hostId String?
   host   User?   @relation("ChallengeHost", fields: [hostId], references: [id], onDelete: SetNull)
 

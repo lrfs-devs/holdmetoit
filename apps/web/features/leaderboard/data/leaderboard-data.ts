@@ -52,6 +52,7 @@ export interface RawChallengePayload {
    isDeleted?: boolean;
    deletionTime?: Date | null;
    resultsLockedAt?: Date | null;
+   lockedMaxCountedDailyStudySeconds?: number | null;
    startAt: Date;
    endAt: Date;
    eventBannerUrl: string | null;
@@ -698,8 +699,16 @@ export async function getChallengeScoreboard(
       return null;
    }
 
+   // Locked challenges keep the cap that was used to settle rewards, wagers,
+   // and punishments. Later settings changes must not rewrite the standings.
+   const maxCountedDailyStudySeconds =
+      challenge.resultsLockedAt != null &&
+      typeof challenge.lockedMaxCountedDailyStudySeconds === "number"
+         ? challenge.lockedMaxCountedDailyStudySeconds
+         : settings.maxCountedDailyStudySeconds;
+
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
-      maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
+      maxCountedDailyStudySeconds,
       maxDailyStudySeconds: settings.maxDailyStudySeconds,
       minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
       maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,

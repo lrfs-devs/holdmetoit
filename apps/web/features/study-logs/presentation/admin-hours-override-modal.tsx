@@ -684,12 +684,12 @@ export function AdminHoursOverrideModal({
                   >
                      <div>
                         <span className="block text-meta text-text-tertiary mb-1">
-                           Hours (0–20)
+                           Hours (0–{Math.floor(maxDailyLogSeconds / 3_600)})
                         </span>
                         <Input
                            type="number"
                            min="0"
-                           max="20"
+                           max={Math.floor(maxDailyLogSeconds / 3_600)}
                            placeholder="0"
                            value={hours}
                            disabled={

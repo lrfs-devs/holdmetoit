@@ -190,7 +190,7 @@ export function WalletSummaryCard({
             </div>
             <p className="text-meta text-text-tertiary mt-2">
                Fractional study time is strictly preserved across short
-               sessions. When you reach 36 cumulative seconds, 1 coin is
+               sessions. When you reach {safeRate} cumulative seconds, 1 coin is
                automatically credited.
             </p>
          </div>

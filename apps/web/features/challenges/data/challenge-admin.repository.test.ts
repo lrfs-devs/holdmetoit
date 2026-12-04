@@ -65,6 +65,9 @@ vi.mock("@/core/db", () => {
       ledgerTransaction: {
          create: vi.fn(),
       },
+      yptCronSettings: {
+         findUnique: vi.fn().mockResolvedValue(null),
+      },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "c_1" }]),
       $transaction: vi.fn((cb) => cb(mockPrisma)),
    };
@@ -787,12 +790,37 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: {
                endAt: pastEnd,
                resultsLockedAt: expect.any(Date),
+               lockedMaxCountedDailyStudySeconds: 50_400,
             },
          });
          expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
             where: { id: { in: ["p_expired_1"] } },
             data: { status: "NORMAL" },
          });
+      });
+
+      it("propagates a failed settings read instead of settling under the fallback cap", async () => {
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+            id: "c_settings_fail",
+            title: "Settings failure",
+            startAt: new Date(Date.now() - 7 * 86400000),
+            endAt: new Date(Date.now() - 3600000),
+            resultsLockedAt: null,
+            teams: [{ id: "t_1" }],
+            participants: [],
+         } as never);
+         vi.mocked(prisma.yptCronSettings.findUnique).mockRejectedValueOnce(
+            new Error("settings read failed")
+         );
+
+         await expect(
+            lockChallengeResults("c_settings_fail", {
+               id: "admin_host",
+               username: "HostAdmin",
+            })
+         ).rejects.toThrow("settings read failed");
+
+         expect(prisma.challenge.updateMany).not.toHaveBeenCalled();
       });
 
       it("rejects locking a challenge whose results are already locked", async () => {
@@ -924,6 +952,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             },
             data: {
                resultsLockedAt: null,
+               lockedMaxCountedDailyStudySeconds: null,
                endAt: new Date("2026-10-12T00:00:00.000Z"),
             },
          });
@@ -992,7 +1021,11 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                isDeleted: false,
                resultsLockedAt: { not: null },
             },
-            data: { resultsLockedAt: null, endAt: explicitEndAt },
+            data: {
+               resultsLockedAt: null,
+               lockedMaxCountedDailyStudySeconds: null,
+               endAt: explicitEndAt,
+            },
          });
       });
 

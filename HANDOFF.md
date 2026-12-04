@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-02 (Session 211 — DB-based YPT cron & study limit settings + DevBoard UI on `feat/ui-for-ypt-settings`)
+> **Last Updated:** 2026-12-04 (Session 212 — PR #299 review-comment fixes on `feat/ui-for-ypt-settings`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,6 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
+> **PR #299 review fixes (Session 212, `feat/ui-for-ypt-settings`):** all 19 review findings are fixed (2 CodeQL + 17 CodeRabbit: 13 inline + 4 outside-diff) and documented in `docs/pr-299-review-fixes.md`. `npm run typecheck:web`, `npm run test:web` (263 files / 2,801 tests), and `npm run build:web` are green. No commits were created. Apply migration `20261202020000_add_locked_max_counted_to_challenge`, commit using the per-comment commands in the report, push, reply to/resolve the review threads, and keep the PR in `In Review` until CI + human review pass.
+>
 > 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Create the `challenge_wrapped_v1` feature flag in the target DB via `/devboard` (key `challenge_wrapped_v1`, `isEnabled = true`, `rolloutMode = TARGETED` for testers → `GLOBAL` for everyone). Wrapped is fail-closed and stays dark until this row exists.
 > 2. Restore the remaining deleted P0 UIs:
@@ -185,6 +187,19 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 212 — 2026-12-04 (PR #299 review-comment fixes on `feat/ui-for-ypt-settings`)
+
+- **Scope:** Addressed all 19 review findings on PR #299 (2 CodeQL remote-property-injection findings, 13 inline CodeRabbit findings, and 4 outside-diff CodeRabbit findings). Full per-comment report + commit commands: `docs/pr-299-review-fixes.md`.
+- **CodeQL:** Replaced dynamic column writes in `ypt-settings.repository.ts` with an explicit 15-field allowlist, and replaced the dynamic field-reset patch with an exhaustive `switch` (`buildFieldResetPatch`).
+- **Settlement correctness:** Added `getEffectiveYptSettingsStrict(tx)`; `lockChallengeResults` now reads settings strictly through the transaction so a failed read rolls back instead of settling under the fallback cap. Added nullable `Challenge.lockedMaxCountedDailyStudySeconds` + migration `20261202020000_add_locked_max_counted_to_challenge`; lock persists the cap, unlock clears it, and `getChallengeScoreboard` uses the snapshot for locked challenges.
+- **Enrollment targets:** Added pure `ensureWholeHourTargetRange`; the resolver, save path, and enrollment modal normalize narrow bounds (e.g. `1.5h..1.75h` → upper bound `2h`) so a whole-hour target always exists.
+- **YPT group scope:** `appendPolledYptGroupId` preserves the empty “all joined groups” scope instead of narrowing it to the newly added group.
+- **CLI hardening (`challenge-participant.ts`):** reject `=value` on value-less switches; validate real UTC calendar dates; validate effective reenroll destination capacity; use the DB-effective daily limit; recheck `resultsLockedAt` inside the transaction under a `FOR UPDATE` lock; lock/re-read the participant for leave allowances; re-count team capacity under a `FOR UPDATE` lock; preserve `usedLeaveDays` on reenroll; run writes at `Serializable` isolation to prevent lost `--mode add` updates.
+- **Outside-diff UI fixes:** `daily-hours-modal.tsx` and `admin-hours-override-modal.tsx` derive the hours input max/label from the configured `maxDailyLogSeconds`; `wallet-summary-card.tsx` uses `safeRate` instead of a hardcoded 36s; Session 210's obsolete NEXT instruction was pruned.
+- **Tests:** Added whole-hour bound tests and a fail-closed settlement regression test; updated Prisma mocks/fixtures for the new `Challenge` column.
+- **Validation:** `npm run db:generate` ✅ · `npm run typecheck:web` ✅ · `npm run test:web` ✅ (263 files / 2,801 tests) · `npm run build:web` ✅.
+- **NEXT STEP:** Apply the new migration, stage/commit per `docs/pr-299-review-fixes.md` (no commits were made), push, resolve the GitHub review threads, and keep PR #299 `In Review` until CI + human review pass.
+
 ### Session 211 — 2026-12-02 (DB-based YPT cron & study limit settings on `feat/ui-for-ypt-settings`)
 
 - **Prisma Schema & Migrations:** Added singleton `YptCronSettings` (`id = "default"`) in `packages/database/prisma/schema.prisma` with nullable override columns (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, `maxCountedDailyStudySeconds`, `maxDailyStudySeconds`, `maxContinuousSessionSeconds`, `cronLogRetentionDays`, `backupEnabled`, `backupCatchUpEnabled`, `backupCatchUpDelaySeconds`, `backupRetentionDays`, `backupPrefix`, `coinSecondsPerCoin`, `minWeeklyTargetSeconds`, `maxWeeklyTargetSeconds`) + migrations `20261202000000_add_ypt_cron_settings` and `20261202010000_add_ypt_economy_and_target_settings`.
@@ -200,7 +215,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Propagated paths:** `capDailyStudySeconds` and `MAX_COUNTED_DAILY_STUDY_SECONDS` automatically raise the cap across challenge leaderboard standings (`todayLoggedSeconds`, `totalLoggedSeconds`, `getParticipantDayLoggedSeconds`), catch-up deficit calculations, `evaluateLockOutcome`, coin rewards (now max `1,400 coins/day`), participant cumulative timeline (`participant-daily-history.tsx` derives `14h counted`), manual/admin modal cap notices (`14-Hour Scoring Cap Active` / `Enforced`, `14:00:00`), and Pokémon authoritative cumulative hours (`MAX_SECONDS_PER_DAY` in `study-hours.repository.ts`).
 - **Docs & tests:** Updated `docs/economy/README.md` (`14 hours (50,400s)` / `1,400 coins/day`) and updated all 12 affected Vitest suites across domain, repository, economy, leaderboard, participant-stats, YPT, and modal presentation tests.
 - **Verification:** `npm run typecheck -w @holdmetoit/web` ✅ (0 errors); `npm run lint -w @holdmetoit/web` ✅ (0 errors, 11 pre-existing warnings); `npm run test -w @holdmetoit/web` ✅ (260/260 files, 2,773/2,773 tests passing). No Prisma migration required (raw logs remain stored and are capped at read/scoring time).
-- **NEXT:** Review `git diff` and commit/push changes on `dev` (or feature branch PR per team workflow).
+- **NEXT:** Superseded by Session 212 — the 14h cap changes are already in PR #299; follow the current PR #299 next step in §6.
 
 ### Session 208 — 2026-11-09 (Discord role revalidation, shorter sessions, revoke-only role editor, SEC-05 / SEC-20 / GH #227 on `fix/auth-role-revalidation-227`)
 

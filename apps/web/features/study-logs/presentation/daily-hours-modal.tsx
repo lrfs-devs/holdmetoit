@@ -857,7 +857,7 @@ export function DailyHoursModal({
                         id="daily-hours-hours"
                         type="number"
                         min="0"
-                        max="20"
+                        max={Math.floor(maxDailyLogSeconds / 3_600)}
                         placeholder="0"
                         value={hours}
                         onChange={(e) => handleHoursChange(e.target.value)}

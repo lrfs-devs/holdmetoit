@@ -9,6 +9,7 @@ import {
    type RawYptSettingsRow,
 } from "../domain/ypt-settings.domain";
 import type { UpdateYptSettingsInput } from "../domain/ypt-settings.schema";
+import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 import {
    YPT_SETTING_FIELDS,
    type EffectiveYptSettings,
@@ -121,6 +122,22 @@ export async function getEffectiveYptSettings(options?: {
 }
 
 /**
+ * Strict settings read for settlement paths. A missing row still inherits
+ * env/defaults, but a failed query propagates so the caller's transaction
+ * rolls back instead of settling under a silently-wrong cap.
+ */
+export async function getEffectiveYptSettingsStrict(
+   client: Prisma.TransactionClient
+): Promise<EffectiveYptSettings> {
+   const row = await client.yptCronSettings.findUnique({
+      where: { id: YPT_CRON_SETTINGS_ID },
+   });
+   const env = getServerEnv();
+   return resolveYptSettings(row, { YPT_GROUP_IDS: env.YPT_GROUP_IDS })
+      .effective;
+}
+
+/**
  * Returns the full DevBoard view model including overrides, fallbacks, and sources.
  */
 export async function getYptSettingsViewModel(): Promise<YptSettingsViewModel> {
@@ -214,15 +231,66 @@ export async function updateYptCronSettings(
          );
       }
 
+      const normalizedTargetBounds = ensureWholeHourTargetRange(
+         effectiveMinTarget,
+         effectiveMaxTarget
+      );
+
       const data: Record<string, unknown> = {
          updatedById: actor.id,
       };
 
-      for (const [key, value] of Object.entries(input)) {
-         if (value !== undefined) {
-            data[key] =
-               key === "yptGroupIds" && value === null ? Prisma.DbNull : value;
-         }
+      if (input.ingestEnabled !== undefined) {
+         data.ingestEnabled = input.ingestEnabled;
+      }
+      if (input.yptGroupIds !== undefined) {
+         data.yptGroupIds =
+            input.yptGroupIds === null ? Prisma.DbNull : input.yptGroupIds;
+      }
+      if (input.pollIntervalSeconds !== undefined) {
+         data.pollIntervalSeconds = input.pollIntervalSeconds;
+      }
+      if (input.maxCountedDailyStudySeconds !== undefined) {
+         data.maxCountedDailyStudySeconds = input.maxCountedDailyStudySeconds;
+      }
+      if (input.maxDailyStudySeconds !== undefined) {
+         data.maxDailyStudySeconds = input.maxDailyStudySeconds;
+      }
+      if (input.maxContinuousSessionSeconds !== undefined) {
+         data.maxContinuousSessionSeconds = input.maxContinuousSessionSeconds;
+      }
+      if (input.cronLogRetentionDays !== undefined) {
+         data.cronLogRetentionDays = input.cronLogRetentionDays;
+      }
+      if (input.backupEnabled !== undefined) {
+         data.backupEnabled = input.backupEnabled;
+      }
+      if (input.backupCatchUpEnabled !== undefined) {
+         data.backupCatchUpEnabled = input.backupCatchUpEnabled;
+      }
+      if (input.backupCatchUpDelaySeconds !== undefined) {
+         data.backupCatchUpDelaySeconds = input.backupCatchUpDelaySeconds;
+      }
+      if (input.backupRetentionDays !== undefined) {
+         data.backupRetentionDays = input.backupRetentionDays;
+      }
+      if (input.backupPrefix !== undefined) {
+         data.backupPrefix = input.backupPrefix;
+      }
+      if (input.coinSecondsPerCoin !== undefined) {
+         data.coinSecondsPerCoin = input.coinSecondsPerCoin;
+      }
+      if (input.minWeeklyTargetSeconds !== undefined) {
+         data.minWeeklyTargetSeconds = input.minWeeklyTargetSeconds;
+      }
+      if (input.maxWeeklyTargetSeconds !== undefined) {
+         data.maxWeeklyTargetSeconds = input.maxWeeklyTargetSeconds;
+      }
+
+      // Persist a widened upper bound when the effective range leaves no
+      // whole-hour target for the enrollment modal to submit.
+      if (normalizedTargetBounds.maxSeconds !== effectiveMaxTarget) {
+         data.maxWeeklyTargetSeconds = normalizedTargetBounds.maxSeconds;
       }
 
       const saved = await tx.yptCronSettings.upsert({
@@ -257,6 +325,47 @@ export async function updateYptCronSettings(
 }
 
 /**
+ * Builds a single-field reset patch using an explicit allowlist so user-supplied
+ * field names can never become arbitrary database column writes.
+ */
+function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
+   switch (field) {
+      case "ingestEnabled":
+         return { ingestEnabled: null };
+      case "yptGroupIds":
+         return { yptGroupIds: null };
+      case "pollIntervalSeconds":
+         return { pollIntervalSeconds: null };
+      case "maxCountedDailyStudySeconds":
+         return { maxCountedDailyStudySeconds: null };
+      case "maxDailyStudySeconds":
+         return { maxDailyStudySeconds: null };
+      case "maxContinuousSessionSeconds":
+         return { maxContinuousSessionSeconds: null };
+      case "cronLogRetentionDays":
+         return { cronLogRetentionDays: null };
+      case "backupEnabled":
+         return { backupEnabled: null };
+      case "backupCatchUpEnabled":
+         return { backupCatchUpEnabled: null };
+      case "backupCatchUpDelaySeconds":
+         return { backupCatchUpDelaySeconds: null };
+      case "backupRetentionDays":
+         return { backupRetentionDays: null };
+      case "backupPrefix":
+         return { backupPrefix: null };
+      case "coinSecondsPerCoin":
+         return { coinSecondsPerCoin: null };
+      case "minWeeklyTargetSeconds":
+         return { minWeeklyTargetSeconds: null };
+      case "maxWeeklyTargetSeconds":
+         return { maxWeeklyTargetSeconds: null };
+      default:
+         throw new Error(`Unknown YPT setting field: ${String(field)}`);
+   }
+}
+
+/**
  * Resets a single DB override column back to NULL (inheriting env / default).
  */
 export async function resetYptSettingsField(
@@ -264,7 +373,7 @@ export async function resetYptSettingsField(
    actor: SettingsActor
 ): Promise<YptSettingsViewModel> {
    return updateYptCronSettings(
-      { [field]: null } as UpdateYptSettingsInput,
+      buildFieldResetPatch(field),
       actor,
       `Reset ${field} override to env/default`
    );
@@ -296,6 +405,13 @@ export async function appendPolledYptGroupId(
    actor: SettingsActor
 ): Promise<YptSettingsViewModel> {
    const current = await getEffectiveYptSettings({ forceRefresh: true });
+
+   // An empty polled scope means "every joined group". Turning it into an
+   // explicit [newGroup] override would silently drop previously joined groups.
+   if (current.yptGroupIds.length === 0) {
+      return getYptSettingsViewModel();
+   }
+
    const next = Array.from(new Set([...current.yptGroupIds, groupId.trim()]));
 
    return updateYptCronSettings(
