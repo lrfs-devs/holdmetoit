@@ -1,6 +1,7 @@
 import { runIngest } from "./ingest/run-ingest.js";
 import { createHealthServer } from "./http/health-server.js";
 import { env } from "./config/env.js";
+import { getEffectiveSettings } from "./config/settings.js";
 import { logger } from "./lib/logger.js";
 import { startDailyBackupScheduler } from "./backup/scheduler.js";
 import {
@@ -14,32 +15,75 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Fail fast when the runtime is missing configuration the ingest loop needs.
+ * Fail fast when the runtime is missing YPT account credentials in env.
  */
 function validateConfig() {
    const missing = [];
    if (!env.YPT_EMAIL) missing.push("YPT_EMAIL");
    if (!env.YPT_PASSWORD) missing.push("YPT_PASSWORD");
-   if (!env.YPT_GROUP_IDS.length) missing.push("YPT_GROUP_IDS");
 
    if (missing.length > 0) {
       throw new Error(
          `Missing required environment variables: ${missing.join(", ")}`
       );
    }
-
-   if (
-      !Number.isFinite(env.POLL_INTERVAL_IDLE_SEC) ||
-      env.POLL_INTERVAL_IDLE_SEC <= 0
-   ) {
-      throw new Error("POLL_INTERVAL_IDLE_SEC must be a positive integer");
-   }
 }
 
 let ingestInFlight = false;
 let firstIngest = true;
+let lastPausedState = null;
+let lastMissingGroupsState = null;
 
-async function ingestTick() {
+let activeBackupScheduler = null;
+let lastBackupSignature = null;
+
+function syncBackupScheduler(settings) {
+   const signature = JSON.stringify({
+      enabled: settings.backupEnabled,
+      catchUp: settings.backupCatchUpEnabled,
+      delay: settings.backupCatchUpDelaySeconds,
+   });
+
+   if (signature === lastBackupSignature) {
+      return;
+   }
+
+   lastBackupSignature = signature;
+   if (activeBackupScheduler) {
+      activeBackupScheduler.stop();
+      activeBackupScheduler = null;
+   }
+
+   activeBackupScheduler = startDailyBackupScheduler({
+      enabled: settings.backupEnabled,
+      catchUpEnabled: settings.backupCatchUpEnabled,
+      catchUpDelayMs: settings.backupCatchUpDelaySeconds * 1000,
+   });
+}
+
+async function ingestTick(settings) {
+   if (!settings.ingestEnabled) {
+      if (lastPausedState !== true) {
+         logger.info(
+            "Ingest loop paused via DB settings (ingestEnabled=false)"
+         );
+         lastPausedState = true;
+      }
+      return;
+   }
+   lastPausedState = false;
+
+   if (!settings.yptGroupIds.length) {
+      if (lastMissingGroupsState !== true) {
+         logger.warn(
+            "Ingest skipped: no YPT group IDs configured in DB settings or .env"
+         );
+         lastMissingGroupsState = true;
+      }
+      return;
+   }
+   lastMissingGroupsState = false;
+
    if (ingestInFlight) {
       await recordCronRun({
          jobName: CRON_JOBS.YPT_INGEST,
@@ -57,12 +101,27 @@ async function ingestTick() {
    try {
       await withCronLog(
          { jobName: CRON_JOBS.YPT_INGEST, trigger },
-         ({ runId }) => runIngest({ runId })
+         ({ runId }) => runIngest({ runId, settings })
       );
    } catch (error) {
       logger.error("Ingest error", error);
    } finally {
       ingestInFlight = false;
+   }
+}
+
+async function scheduleLoop() {
+   let pollIntervalSeconds = env.POLL_INTERVAL_IDLE_SEC;
+   try {
+      const settings = await getEffectiveSettings({ forceRefresh: true });
+      pollIntervalSeconds = settings.pollIntervalSeconds;
+      syncBackupScheduler(settings);
+      await ingestTick(settings);
+   } catch (error) {
+      logger.error("Scheduler tick error", error);
+   } finally {
+      const delayMs = Math.max(1, pollIntervalSeconds) * 1000;
+      setTimeout(scheduleLoop, delayMs);
    }
 }
 
@@ -73,6 +132,9 @@ async function startServer() {
    try {
       validateConfig();
 
+      const initialSettings = await getEffectiveSettings({
+         forceRefresh: true,
+      });
       const server = createHealthServer();
       const PORT = env.PORT;
 
@@ -80,18 +142,22 @@ async function startServer() {
          console.log(
             `\n🚀 YPT bot listening on http://localhost:${PORT} (GET|HEAD /health)\n`
          );
-         startDailyBackupScheduler();
+         syncBackupScheduler(initialSettings);
       });
 
       await recoverInterruptedRuns();
-      await pruneCronLogs();
+      await pruneCronLogs({ settings: initialSettings });
 
       logger.info("Ingest loop started.", {
-         intervalSeconds: env.POLL_INTERVAL_IDLE_SEC,
+         intervalSeconds: initialSettings.pollIntervalSeconds,
+         ingestEnabled: initialSettings.ingestEnabled,
+         configuredGroups: initialSettings.yptGroupIds.length,
       });
-      ingestTick();
-      setInterval(ingestTick, env.POLL_INTERVAL_IDLE_SEC * 1000);
-      setInterval(pruneCronLogs, DAY_MS).unref();
+
+      void scheduleLoop();
+      setInterval(() => {
+         void pruneCronLogs();
+      }, DAY_MS).unref();
    } catch (error) {
       logger.error("Initialization error", error);
       process.exit(1);

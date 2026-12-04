@@ -1,5 +1,6 @@
 import { prisma } from "@/core/db";
 import { Prisma } from "@prisma/client";
+import { SECONDS_PER_COIN } from "../domain/economy-constants";
 import { calculateStudyReward } from "../domain/reward-calculation";
 import { getOrCreateWallet } from "./wallet.repository";
 
@@ -16,9 +17,25 @@ export interface RecordStudyRewardParams {
    userId: string;
    studySessionId: string;
    eligibleSeconds: number;
+   secondsPerCoin?: number;
    sourceType?: string;
    idempotencyKey: string;
    metadata?: Record<string, any>;
+}
+
+function computeRewardForWallet(
+   eligibleSeconds: number,
+   rewardProgressSeconds: number,
+   secondsPerCoin?: number
+) {
+   const rate = secondsPerCoin ?? SECONDS_PER_COIN;
+   const overflowed = rewardProgressSeconds >= rate;
+   return calculateStudyReward({
+      eligibleSeconds:
+         eligibleSeconds + (overflowed ? rewardProgressSeconds : 0),
+      currentProgressSeconds: overflowed ? 0 : rewardProgressSeconds,
+      secondsPerCoin: rate,
+   });
 }
 
 export interface RecordStudyRewardResult {
@@ -75,10 +92,11 @@ export async function recordStudyRewardTransaction(
                         params.eligibleSeconds - existingRecord.eligibleSeconds;
                      const wallet = await getOrCreateWallet(params.userId, tx);
 
-                     const calcResult = calculateStudyReward({
-                        eligibleSeconds: deltaSeconds,
-                        currentProgressSeconds: wallet.rewardProgressSeconds,
-                     });
+                     const calcResult = computeRewardForWallet(
+                        deltaSeconds,
+                        wallet.rewardProgressSeconds,
+                        params.secondsPerCoin
+                     );
 
                      let ledgerTransactionId: string | null = null;
 
@@ -197,10 +215,11 @@ export async function recordStudyRewardTransaction(
                const wallet = await getOrCreateWallet(params.userId, tx);
 
                // 3. Calculate reward and fractional progress accumulation
-               const calcResult = calculateStudyReward({
-                  eligibleSeconds: params.eligibleSeconds,
-                  currentProgressSeconds: wallet.rewardProgressSeconds,
-               });
+               const calcResult = computeRewardForWallet(
+                  params.eligibleSeconds,
+                  wallet.rewardProgressSeconds,
+                  params.secondsPerCoin
+               );
 
                let ledgerTransactionId: string | null = null;
 

@@ -65,6 +65,8 @@ export function ParticipantStatsView({
                   targetSeconds: summary.targetSeconds,
                   targetClock: summary.targetClock,
                }}
+               minTargetSeconds={stats.minWeeklyTargetSeconds}
+               maxTargetSeconds={stats.maxWeeklyTargetSeconds}
             />
          )}
       </div>

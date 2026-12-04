@@ -20,6 +20,7 @@ import {
    ROLLOVER_SNOOZE_COOKIE,
 } from "@/features/study-logs/presentation/cockpit/cockpit-tasks-storage";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       eligibleWrapped,
       isWrappedEnabled,
       isMandatoryFeedbackEnabled,
+      platformSettings,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -95,6 +97,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       userId
          ? isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback)
          : Promise.resolve(false),
+      getEffectiveYptSettings(),
    ]);
 
    const userTasks = cockpit?.userTasks ?? fetchedUserTasks;
@@ -174,6 +177,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
                isMandatoryFeedback={isMandatoryFeedbackEnabled}
+               studyLimits={{
+                  maxCountedDailyStudySeconds:
+                     platformSettings.maxCountedDailyStudySeconds,
+                  maxDailyStudySeconds: platformSettings.maxDailyStudySeconds,
+                  coinSecondsPerCoin: platformSettings.coinSecondsPerCoin,
+                  minWeeklyTargetSeconds:
+                     platformSettings.minWeeklyTargetSeconds,
+                  maxWeeklyTargetSeconds:
+                     platformSettings.maxWeeklyTargetSeconds,
+               }}
             />
          </main>
       </div>

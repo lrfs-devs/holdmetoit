@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 
 export interface WalletSummaryCardProps {
    summary: WalletSummary;
+   secondsPerCoin?: number;
    isAdmin?: boolean;
    onOpenReconcile?: () => void;
    onOpenAdminAdjust?: () => void;
@@ -16,13 +17,16 @@ export interface WalletSummaryCardProps {
 
 export function WalletSummaryCard({
    summary,
+   secondsPerCoin = SECONDS_PER_COIN,
    isAdmin,
    onOpenReconcile,
    onOpenAdminAdjust,
 }: WalletSummaryCardProps) {
+   const safeRate = Math.max(1, secondsPerCoin);
+   const coinsPerHour = Math.round((3600 / safeRate) * 10) / 10;
    const progressPercent = Math.min(
       100,
-      Math.round((summary.rewardProgressSeconds / SECONDS_PER_COIN) * 100)
+      Math.round((summary.rewardProgressSeconds / safeRate) * 100)
    );
 
    return (
@@ -40,8 +44,8 @@ export function WalletSummaryCard({
                      Virtual Coin Wallet
                   </h2>
                   <p className="text-xs text-text-tertiary">
-                     Base reward: 100 coins per eligible study hour (1 coin /
-                     36s)
+                     Base reward: {coinsPerHour} coins per eligible study hour
+                     (1 coin / {safeRate}s)
                   </p>
                </div>
             </div>
@@ -174,7 +178,7 @@ export function WalletSummaryCard({
                   Progress Toward Next Whole Coin
                </span>
                <span className="text-brand-1 font-semibold tabular-nums">
-                  {summary.rewardProgressSeconds}s / {SECONDS_PER_COIN}s (
+                  {summary.rewardProgressSeconds}s / {safeRate}s (
                   {progressPercent}%)
                </span>
             </div>
@@ -186,7 +190,7 @@ export function WalletSummaryCard({
             </div>
             <p className="text-meta text-text-tertiary mt-2">
                Fractional study time is strictly preserved across short
-               sessions. When you reach 36 cumulative seconds, 1 coin is
+               sessions. When you reach {safeRate} cumulative seconds, 1 coin is
                automatically credited.
             </p>
          </div>

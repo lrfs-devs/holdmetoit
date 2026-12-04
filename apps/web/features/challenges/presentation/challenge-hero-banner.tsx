@@ -136,6 +136,12 @@ function ChallengeHeroActions({ challenge }: ChallengeHeroBannerProps) {
                   isOpen={isEnrollModalOpen}
                   onOpenChange={setIsEnrollModalOpen}
                   showTrigger={false}
+                  minTargetSeconds={
+                     challenge.studyLimits?.minWeeklyTargetSeconds
+                  }
+                  maxTargetSeconds={
+                     challenge.studyLimits?.maxWeeklyTargetSeconds
+                  }
                   onSuccess={() => router.refresh()}
                />
             )}

@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-02 (Session 210 — feat(study-logs): raise daily counted study cap from 12h to 14h)
+> **Last Updated:** 2026-12-04 (Session 218 — PR #302 review-comment fixes on `feat/platform-feedback`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,6 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
+> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck:web`/`test:web`/`build:web`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
+>
 > 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Create the `challenge_wrapped_v1` feature flag in the target DB via `/devboard` (key `challenge_wrapped_v1`, `isEnabled = true`, `rolloutMode = TARGETED` for testers → `GLOBAL` for everyone). Wrapped is fail-closed and stays dark until this row exists.
 > 2. Restore the remaining deleted P0 UIs:
@@ -185,13 +187,53 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 218 — 2026-12-04 (PR #302 review-comment fixes on `feat/platform-feedback`)
+
+- **Review scope:** Validated all 17 CodeRabbit findings on PR #302 at `c2d2616` (4 major, 12 minor, 1 outside-diff). All were still applicable to the current code.
+- **Submission/transaction safety:** `submitPlatformFeedbackResponse` now re-claims an unsubmitted response that appears after the initial `updateMany`, so answers cannot be written without a successful claim. P2002 recovery moved outside the failed transaction via a 3-attempt whole-transaction retry; dismissal uses the same retry. Normalized `answerValues` are persisted for poll answers instead of raw client strings.
+- **Admin edit race:** Structure edits and submissions both lock the form row with `SELECT ... FOR UPDATE`. The update transaction re-counts submitted responses under the lock and throws `STRUCTURE_LOCKED` if a submission won the race.
+- **Results consistency:** `getPlatformFeedbackResults` reads the submitted count, text responses, and poll aggregates inside one `RepeatableRead` transaction using the transaction client.
+- **Participant UI:** Restored drafts no longer autosave until the participant edits; rejected response loads show an error with a retry control; `FORM_NOT_ACTIVE`/`FORM_NOT_FOUND` submission failures refresh the pending form so strict popups cannot become stuck.
+- **E2E hardening:** `prepare.ts` targets the same checked database for `db push`, backs up the current `next-env.d.ts` (including absence), derives cookie origin from the shared base URL, and seeds a fourth participant. The close-form journey now proves the popup is visible before closing and gone after, and the draft wait requires both text and poll answers.
+- **Docs:** Corrected root validation commands, removed the unsafe `db push` deployment shortcut, and retired the stale PR #299 next-step instruction.
+- **Verification:** `npm run typecheck` ✅ · `eslint features/platform-feedback e2e` ✅ · Platform Feedback unit tests 70/70 · full web unit suite 273 files / 2,876 tests ✅ · Playwright E2E 15/15 ✅.
+- **Commit automation:** `scripts/commit-pr-302-review-fixes.sh` stages and commits the validated comment fixes. Comments sharing a file are grouped into one commit because Git stages whole files.
+- **NEXT:** Run the commit script, push, resolve the GitHub review threads, and re-run CodeRabbit/CI.
+
+### Session 213 — 2026-12-04 (PR #302 `feat/platform-feedback` brought forward onto `dev`)
+
+- **Context:** PR #299 merged into `dev` as merge commit `5456644` (not squashed), so `dev` now contains `f9d5153` — the commit that was PR #302's merge base. Because the base had not moved, GitHub still computed PR #302 against the older `25ef111`, reporting 151 files / +14,312 / −248 of which ~6,990 lines were PR #299's already-merged settings work.
+- **Fix:** Merged `origin/dev` into `feat/platform-feedback` (`bd4670d`). No rebase and no force-push (AGENTS.md §4.3); history and the PR itself are preserved.
+- **Conflicts (2):** `HANDOFF.md` and `apps/web/features/ypt-settings/data/ypt-settings.repository.ts` — both resolved to `dev`'s side. Dev's repository is a strict superset of the branch's old `1527ec6`: it adds `MAX_SERIALIZATION_RETRIES` with `Serializable` isolation + `P2034` retry, the `cacheGeneration` guard against stale in-flight loads, and `getEffectiveYptSettingsStrict(tx)` fail-closed settlement reads. `schema.prisma` auto-merged and holds both `Challenge.lockedMaxCountedDailyStudySeconds` (dev) and the `PlatformFeedback*` models (this branch).
+- **Scope cleanup (3):** `f8073a9` reverted a stray `docs/ypt-settings/README.md` note that came from the obsolete `1527ec6`, and `4558416` removed `adb4115`'s unused `@prisma/config` → `effect@^3.22.1` override, restoring the lockfile to `effect@3.20.0` plus only the `@playwright/test` additions.
+- **Result:** PR diff is now **74 files / +8,084 / −47** with zero `ypt-bot`, `ypt-settings`, `economy`, `leaderboard`, `participant-stats`, `study-logs`, or `challenges` files — only the Platform Feedback slice, its 4 migrations, E2E harness, docs, and the shared UI commit `541c6f5` (required for `max-w-panel-xl`).
+- **NEXT STEP:** See §6.
+
+### Session 212 — 2026-12-04 (PR #299 review-comment fixes on `feat/ui-for-ypt-settings`)
+
+- **Scope:** Addressed all 22 review findings on PR #299: 2 CodeQL remote-property-injection findings, 13 inline CodeRabbit findings, 4 outside-diff CodeRabbit findings, plus 3 follow-up findings from the second review round.
+- **First-round fixes (commit `704c05a`):** explicit settings-column allowlist + `buildFieldResetPatch`; `getEffectiveYptSettingsStrict(tx)` settlement reads; `Challenge.lockedMaxCountedDailyStudySeconds` snapshot (migration `20261202020000_add_locked_max_counted_to_challenge`); whole-hour enrollment bounds; preserved all-joined YPT group scope; and CLI hardening (flag operands, UTC dates, effective daily cap, results-lock recheck, leave/team concurrency, Serializable add-mode writes).
+- **Follow-up fixes (second review round):** floored the study-hours clamp in both `daily-hours-modal.tsx` and `admin-hours-override-modal.tsx`; added a cache generation guard to `resetYptSettingsCache`, `fetchSettingsRowSafe`, and `getYptSettingsViewModel` so stale in-flight loads cannot overwrite newer settings; ran `updateYptCronSettings` at `Serializable` isolation with a 3-attempt `P2034` retry loop.
+- **Tests:** Added whole-hour bound tests, modal fractional-clamp tests, a fail-closed settlement regression test, a stale-cache race test, and a serializable-retry test; updated Prisma mocks/fixtures for the new `Challenge` column.
+- **Validation:** `npm run db:generate` ✅ · `npm run typecheck:web` ✅ · `npm run test:web` ✅ (264 files / 2,806 tests) · `npm run build:web` ✅.
+- **NEXT STEP:** Completed — PR #299 merged into `dev` (`5456644`); retained for history only.
+
+### Session 211 — 2026-12-02 (DB-based YPT cron & study limit settings on `feat/ui-for-ypt-settings`)
+
+- **Prisma Schema & Migrations:** Added singleton `YptCronSettings` (`id = "default"`) in `packages/database/prisma/schema.prisma` with nullable override columns (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, `maxCountedDailyStudySeconds`, `maxDailyStudySeconds`, `maxContinuousSessionSeconds`, `cronLogRetentionDays`, `backupEnabled`, `backupCatchUpEnabled`, `backupCatchUpDelaySeconds`, `backupRetentionDays`, `backupPrefix`, `coinSecondsPerCoin`, `minWeeklyTargetSeconds`, `maxWeeklyTargetSeconds`) + migrations `20261202000000_add_ypt_cron_settings` and `20261202010000_add_ypt_economy_and_target_settings`.
+- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` (or `npx prisma db push` / `prisma db execute` on push-managed environments) against the target DB before deploying.
+- **`apps/ypt-bot` Dynamic Settings Runtime:** Added `src/config/settings.js` (`DB override > .env > code default`, 15s cache, safe fallback on DB failure). Converted `server.js` to a self-rescheduling `setTimeout` loop so `ingestEnabled`, `pollIntervalSeconds`, `yptGroupIds`, study limits (`limits.js` / `daily-study-log.js` / `reconcileChallengeAccountability`), `cronLogRetentionDays`, and backup settings (`backup/config.js` / `runner.js` / `scheduler.js`) apply dynamically without container restarts. `YPT_EMAIL`, `YPT_PASSWORD`, `ACTIVE_CHALLENGE_ID`, and `DATABASE_BACKUP_SCHEMAS` remain env-only.
+- **`apps/web` Feature Slice & DevBoard Tab:** Created `features/ypt-settings/` (`domain/`, `data/`, `api/`, `presentation/`) and mounted `/devboard?tab=platform-settings` (**Platform Settings**). Includes dirty-field-only saves (`buildDirtyYptSettingsPatch`), per-field reset, **Reset All** behind an `AlertDialog` (`YPT_SETTINGS_RESET_ALL`), immediate scoreboard cache invalidation (`cacheTags.challengeScoreboard`) when `maxCountedDailyStudySeconds` changes or resets, separated Study Limits (`maxCountedDailyStudySeconds` 14h LB cap vs `maxDailyStudySeconds` 20h raw max log limit vs `maxContinuousSessionSeconds` 4h session cap), Economy coin rate (`coinSecondsPerCoin`), Weekly Target min/max bounds (`minWeeklyTargetSeconds` / `maxWeeklyTargetSeconds`), and a clickable slide-over `AuditLog` trail drawer (`YptSettingsAuditDrawer`). (YPT Groups & Group Finder section removed from the Platform Settings UI because upstream YPT `/group/list/search-2` returns `200 "error"`.)
+- **Propagated Limits, Economy Rate, Target Bounds & Group Scope:** Updated `ypt-service-account.ts`, `log-study-time.actions.ts`, `admin-override.actions.ts`, `ypt-ingest.service.ts`, `ypt-sync.service.ts`, `study-reward.service.ts`, `study-reward.repository.ts`, `reward-calculation.ts`, `enroll-participant.actions.ts`, `challenge-admin.actions.ts`, `target-hours.validation.ts`, `study-hours.repository.ts`, `challenge-admin.repository.ts`, `cockpit-data.ts`, `leaderboard-data.ts`, `participant-stats.repository.ts`, `/wallet`, and enrollment/override/study modals to consume DB-resolved settings.
+- **Docs:** Added `docs/ypt-settings/README.md`; updated `docs/ypt-bot/README.md`, `docs/ypt-bot/doc.md`, `docs/ypt/README.md`.
+
 ### Session 210 — 2026-12-02 (14h counted daily study cap on `dev`)
 
 - **Cap raised (12h → 14h):** `MAX_COUNTED_DAILY_STUDY_SECONDS` updated from `12 * 3_600` (`43,200s`) to `14 * 3_600` (`50,400s`) in `apps/web/features/study-logs/domain/duration.ts`. `MAX_DAILY_LOG_SECONDS` remains `20 * 3_600` (`72,000s`) for raw logging and YPT ingest/sync.
 - **Propagated paths:** `capDailyStudySeconds` and `MAX_COUNTED_DAILY_STUDY_SECONDS` automatically raise the cap across challenge leaderboard standings (`todayLoggedSeconds`, `totalLoggedSeconds`, `getParticipantDayLoggedSeconds`), catch-up deficit calculations, `evaluateLockOutcome`, coin rewards (now max `1,400 coins/day`), participant cumulative timeline (`participant-daily-history.tsx` derives `14h counted`), manual/admin modal cap notices (`14-Hour Scoring Cap Active` / `Enforced`, `14:00:00`), and Pokémon authoritative cumulative hours (`MAX_SECONDS_PER_DAY` in `study-hours.repository.ts`).
 - **Docs & tests:** Updated `docs/economy/README.md` (`14 hours (50,400s)` / `1,400 coins/day`) and updated all 12 affected Vitest suites across domain, repository, economy, leaderboard, participant-stats, YPT, and modal presentation tests.
 - **Verification:** `npm run typecheck -w @holdmetoit/web` ✅ (0 errors); `npm run lint -w @holdmetoit/web` ✅ (0 errors, 11 pre-existing warnings); `npm run test -w @holdmetoit/web` ✅ (260/260 files, 2,773/2,773 tests passing). No Prisma migration required (raw logs remain stored and are capped at read/scoring time).
-- **NEXT:** Review `git diff` and commit/push changes on `dev` (or feature branch PR per team workflow).
+- **NEXT:** Superseded by Session 212 — the 14h cap changes are already in PR #299; follow the current PR #299 next step in §6.
 
 ### Session 208 — 2026-11-09 (Discord role revalidation, shorter sessions, revoke-only role editor, SEC-05 / SEC-20 / GH #227 on `fix/auth-role-revalidation-227`)
 

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+
 import AdminDashboardPage from "./page";
+
+vi.mock("@/features/feature-flags/api/server", () => ({
+   isFeatureEnabled: vi.fn().mockResolvedValue(true),
+}));
 
 vi.mock("@/features/admin/presentation/admin-console-view", () => ({
    AdminConsoleView: () => (
@@ -8,8 +13,8 @@ vi.mock("@/features/admin/presentation/admin-console-view", () => ({
 }));
 
 describe("AdminDashboardPage", () => {
-   it("renders the AdminConsoleView component", () => {
-      const page = AdminDashboardPage();
+   it("renders the AdminConsoleView component", async () => {
+      const page = await AdminDashboardPage();
       expect(page).toBeDefined();
    });
 });

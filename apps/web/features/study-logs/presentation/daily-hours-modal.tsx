@@ -24,6 +24,7 @@ import {
    getChallengeDayOptions,
    type ChallengeDayOption,
 } from "@/features/study-logs/domain/challenge-day";
+import { SECONDS_PER_COIN } from "@/features/economy/domain/economy-constants";
 import { CoinsIcon } from "@/features/economy/presentation/coins-icon";
 
 export interface DailyHoursModalProps {
@@ -51,6 +52,9 @@ export interface DailyHoursModalProps {
    isAdmin?: boolean;
    plannedLeaveDays?: number;
    usedLeaveDays?: number;
+   maxCountedDailyStudySeconds?: number;
+   maxDailyLogSeconds?: number;
+   coinSecondsPerCoin?: number;
 }
 
 /** Renders the daily study-hours and leave logging modal. */
@@ -79,6 +83,9 @@ export function DailyHoursModal({
    isAdmin = false,
    plannedLeaveDays,
    usedLeaveDays,
+   maxCountedDailyStudySeconds = MAX_COUNTED_DAILY_STUDY_SECONDS,
+   maxDailyLogSeconds = MAX_DAILY_LOG_SECONDS,
+   coinSecondsPerCoin = SECONDS_PER_COIN,
 }: DailyHoursModalProps) {
    const router = useRouter();
    const showYesterdayOption = Boolean(isYesterdayMissed && yesterdayDate);
@@ -207,7 +214,10 @@ export function DailyHoursModal({
       }
       const val = parseInt(clean, 10);
       if (isNaN(val)) return;
-      const clamped = Math.max(0, Math.min(MAX_DAILY_LOG_SECONDS / 3_600, val));
+      const clamped = Math.max(
+         0,
+         Math.min(Math.floor(maxDailyLogSeconds / 3_600), val)
+      );
       setHours(String(clamped));
       if (clamped > 0) {
          setIsLeaveMode(false);
@@ -521,9 +531,9 @@ export function DailyHoursModal({
       }
 
       const totalSeconds = h * 3600 + m * 60 + s;
-      if (totalSeconds > MAX_DAILY_LOG_SECONDS) {
+      if (totalSeconds > maxDailyLogSeconds) {
          setFeedback(
-            `A single day cannot exceed ${formatSecondsToClock(MAX_DAILY_LOG_SECONDS)} of study time.`
+            `A single day cannot exceed ${formatSecondsToClock(maxDailyLogSeconds)} of study time.`
          );
          return;
       }
@@ -850,7 +860,7 @@ export function DailyHoursModal({
                         id="daily-hours-hours"
                         type="number"
                         min="0"
-                        max="20"
+                        max={Math.floor(maxDailyLogSeconds / 3_600)}
                         placeholder="0"
                         value={hours}
                         onChange={(e) => handleHoursChange(e.target.value)}
@@ -903,13 +913,14 @@ export function DailyHoursModal({
                   if (enteredSeconds > 0 && !isSelectedDateLeave) {
                      const countedRewardSeconds = Math.min(
                         enteredSeconds,
-                        MAX_COUNTED_DAILY_STUDY_SECONDS
+                        maxCountedDailyStudySeconds
                      );
-                     const coins = Math.floor(countedRewardSeconds / 36);
+                     const coins = Math.floor(
+                        countedRewardSeconds / Math.max(1, coinSecondsPerCoin)
+                     );
                      return (
                         <div className="space-y-2">
-                           {enteredSeconds >
-                              MAX_COUNTED_DAILY_STUDY_SECONDS && (
+                           {enteredSeconds > maxCountedDailyStudySeconds && (
                               <div
                                  data-testid="daily-cap-notice"
                                  className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 animate-in fade-in"
@@ -917,12 +928,12 @@ export function DailyHoursModal({
                                  <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
                                  <div className="text-left">
                                     <p className="font-semibold text-amber-300">
-                                       {`${MAX_COUNTED_DAILY_STUDY_SECONDS / 3_600}-Hour Scoring Cap Active`}
+                                       {`${maxCountedDailyStudySeconds / 3_600}-Hour Scoring Cap Active`}
                                     </p>
                                     <p className="text-amber-200/80 mt-0.5 leading-relaxed">
                                        To support healthy habits, a maximum of{" "}
                                        {formatSecondsToClock(
-                                          MAX_COUNTED_DAILY_STUDY_SECONDS
+                                          maxCountedDailyStudySeconds
                                        )}{" "}
                                        counts toward challenge scoring and coin
                                        rewards. Your actual logged hours remain
@@ -942,8 +953,7 @@ export function DailyHoursModal({
                               <span className="font-semibold tabular-nums">
                                  +{coins} coin{coins === 1 ? "" : "s"}
                                  {enteredSeconds >
-                                    MAX_COUNTED_DAILY_STUDY_SECONDS &&
-                                    " (max/day)"}
+                                    maxCountedDailyStudySeconds && " (max/day)"}
                               </span>
                            </div>
                         </div>

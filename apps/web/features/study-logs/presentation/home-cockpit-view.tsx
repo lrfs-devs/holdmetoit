@@ -59,6 +59,7 @@ export interface HomeCockpitViewProps {
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
    isMandatoryFeedback?: boolean;
+   studyLimits?: CockpitViewModel["studyLimits"];
 }
 
 /** Renders the authenticated home cockpit and its participant workflows. */
@@ -76,6 +77,7 @@ export function HomeCockpitView({
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
    isMandatoryFeedback = false,
+   studyLimits,
 }: HomeCockpitViewProps) {
    const effectiveIsAdmin = isAdmin ?? hasAdminPrivileges(user?.role);
    const [isHoursModalOpen, setIsHoursModalOpen] = useState(false);
@@ -273,6 +275,18 @@ export function HomeCockpitView({
             isAdmin={effectiveIsAdmin}
             plannedLeaveDays={cockpit?.plannedLeaveDays}
             usedLeaveDays={cockpit?.usedLeaveDays}
+            maxCountedDailyStudySeconds={
+               cockpit?.studyLimits?.maxCountedDailyStudySeconds ??
+               studyLimits?.maxCountedDailyStudySeconds
+            }
+            maxDailyLogSeconds={
+               cockpit?.studyLimits?.maxDailyStudySeconds ??
+               studyLimits?.maxDailyStudySeconds
+            }
+            coinSecondsPerCoin={
+               cockpit?.studyLimits?.coinSecondsPerCoin ??
+               studyLimits?.coinSecondsPerCoin
+            }
          />
 
          {isLoggedIn && (upcomingChallenge || cockpit) && (
@@ -288,6 +302,14 @@ export function HomeCockpitView({
                isOpen={isEnrollModalOpen}
                onOpenChange={setIsEnrollModalOpen}
                showTrigger={false}
+               minTargetSeconds={
+                  cockpit?.studyLimits?.minWeeklyTargetSeconds ??
+                  studyLimits?.minWeeklyTargetSeconds
+               }
+               maxTargetSeconds={
+                  cockpit?.studyLimits?.maxWeeklyTargetSeconds ??
+                  studyLimits?.maxWeeklyTargetSeconds
+               }
             />
          )}
 

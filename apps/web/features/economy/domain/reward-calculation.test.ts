@@ -175,4 +175,15 @@ describe("reward-calculation domain math", () => {
          })
       ).toThrow(InvalidProgressError);
    });
+
+   it("supports configurable secondsPerCoin overrides", () => {
+      const result = calculateStudyReward({
+         eligibleSeconds: 65,
+         currentProgressSeconds: 10,
+         secondsPerCoin: 20,
+      });
+      expect(result.coinsCredited).toBe(3);
+      expect(result.fractionalSecondsConsumed).toBe(60);
+      expect(result.fractionalSecondsRemaining).toBe(15);
+   });
 });

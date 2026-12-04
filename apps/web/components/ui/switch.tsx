@@ -13,7 +13,7 @@ const Switch = React.forwardRef<
    <SwitchPrimitive.Root
       ref={ref}
       className={cn(
-         "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-pill border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-not-allowed disabled:opacity-50 bg-switch-track data-[state=checked]:bg-switch-track-active",
+         "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-pill border-2 border-text-tertiary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-not-allowed disabled:opacity-50 bg-switch-track data-[state=checked]:bg-switch-track-active",
          className
       )}
       {...props}
