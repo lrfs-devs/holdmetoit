@@ -194,7 +194,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Test isolation:** `apps/web/vitest.config.ts` now excludes `e2e/**` and `.next-e2e/**`; without this, a full Vitest run attempted to execute the Playwright specs and reported five import failures.
 - **Verification:** `npm run typecheck` ✅; `eslint features/ypt-settings` ✅; YPT settings tests 21/21; full web unit suite 272 files / 2,867 tests ✅; Platform Feedback E2E 15/15 ✅.
 - **Docs:** Added the allowlisted-write contract to `docs/ypt-settings/README.md`.
-- **NEXT:** Re-run the PR security scan after pushing, then refresh the PR description/screenshots.
+- **CI verification (post-push):** `quality-gates` ✅ and CodeQL ✅. The earlier `Web tests` failure was Vitest collecting `e2e/**/*.spec.ts`; the new `e2e/**` and `.next-e2e/**` excludes resolve it. The only remaining red check is `npm audit (production)`: `effect@3.20.0`, transitive through `@prisma/config@7.10.1`, has a high-severity ReDoS advisory. The suggested fix downgrades Prisma to `6.12.0` (breaking) and is a separate dependency decision, not a test failure.
+- **NEXT:** Decide whether to upgrade or temporarily accept the Prisma/effect audit advisory in a separate dependency PR; then refresh the PR description/screenshots.
 
 ### Session 216 — 2026-12-03 (Platform Feedback Playwright E2E suite on `feat/platform-feedback`)
 
