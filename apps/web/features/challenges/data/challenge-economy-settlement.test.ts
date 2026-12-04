@@ -94,6 +94,9 @@ describe("Challenge Economy & Wager Settlement upon Lock", () => {
 
       const mockTx = {
          $queryRaw: vi.fn().mockResolvedValue([{ id: "chal_bonus_1" }]),
+         yptCronSettings: {
+            findUnique: vi.fn().mockResolvedValue(null),
+         },
          challenge: {
             findUnique: vi.fn().mockResolvedValue(mockChallenge),
             findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -228,6 +231,9 @@ describe("Challenge Economy & Wager Settlement upon Lock", () => {
 
       const mockTx = {
          $queryRaw: vi.fn().mockResolvedValue([{ id: "chal_bonus_1" }]),
+         yptCronSettings: {
+            findUnique: vi.fn().mockResolvedValue(null),
+         },
          challenge: {
             findUnique: vi.fn().mockResolvedValue(mockChallenge),
             findUniqueOrThrow: vi.fn().mockResolvedValue({

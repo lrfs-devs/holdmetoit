@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "../lib/logger.js";
+import { getEffectiveSettings } from "../config/settings.js";
 import { assertConfig, resolveConfig } from "./config.js";
 import { buildObjectName, selectExpiredObjects } from "./retention.js";
 
@@ -272,7 +273,13 @@ export async function runDatabaseBackup(options = {}) {
    const now = options.now ? new Date(options.now) : new Date();
    const manual = Boolean(options.manual);
    const exec = options.exec || runCommand;
-   const config = assertConfig(resolveConfig(options.config || {}));
+   const needsSettings =
+      !options.settings &&
+      (options.config?.prefix == null || options.config?.retentionDays == null);
+   const settings =
+      options.settings ||
+      (needsSettings ? await getEffectiveSettings({ log }) : null);
+   const config = assertConfig(resolveConfig(options.config || {}, settings));
    const bucket = options.bucket || createBucketClient(config);
 
    const filename = buildObjectName(now, { manual });

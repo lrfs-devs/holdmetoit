@@ -1,6 +1,7 @@
 import { YptJs, type GroupMember, type UnifiedMember } from "ypt-js";
 import { getServerEnv } from "@/core/env/server";
 import { createLogger, logEvents } from "@/core/observability/logger";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    getYptAllJoinedMembers,
    getYptGroupMembers,
@@ -45,13 +46,11 @@ function getServiceCredentials(): { email: string; password: string } {
 }
 
 /**
- * Parses the comma-separated group scope, returning an empty list when no groups are configured.
+ * Resolves the configured group scope (DB override -> server env), returning an empty list when unset.
  */
-export function getConfiguredYptGroupIds(): string[] {
-   return (getServerEnv().YPT_GROUP_IDS || "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean);
+export async function getConfiguredYptGroupIds(): Promise<string[]> {
+   const settings = await getEffectiveYptSettings();
+   return settings.yptGroupIds;
 }
 
 /**
@@ -158,7 +157,7 @@ function mergeMembers(
  */
 async function loadRoster(): Promise<YptRosterMember[]> {
    const client = await getYptServiceClient();
-   const configuredGroupIds = getConfiguredYptGroupIds();
+   const configuredGroupIds = await getConfiguredYptGroupIds();
 
    if (configuredGroupIds.length > 0) {
       const results = await Promise.allSettled(

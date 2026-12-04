@@ -5,11 +5,13 @@ import type { ParticipantDailyHistoryEntry } from "../domain/participant-stats.t
 interface ParticipantDailyHistoryProps {
    dailyHistory: ParticipantDailyHistoryEntry[];
    isFallback?: boolean;
+   maxCountedDailyStudySeconds?: number;
 }
 
 export function ParticipantDailyHistory({
    dailyHistory,
    isFallback = false,
+   maxCountedDailyStudySeconds = MAX_COUNTED_DAILY_STUDY_SECONDS,
 }: ParticipantDailyHistoryProps) {
    return (
       <div className="rounded-3xl border border-border-default bg-surface-primary p-5 sm:p-7 shadow-xl space-y-4">
@@ -98,9 +100,9 @@ export function ParticipantDailyHistory({
                                  {day.durationClock}
                               </span>
                               {day.durationSeconds >
-                                 MAX_COUNTED_DAILY_STUDY_SECONDS && (
+                                 maxCountedDailyStudySeconds && (
                                  <span className="ml-1.5 px-1.5 py-0.5 rounded text-label font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-300">
-                                    {`${MAX_COUNTED_DAILY_STUDY_SECONDS / 3_600}h counted`}
+                                    {`${maxCountedDailyStudySeconds / 3_600}h counted`}
                                  </span>
                               )}
                               <span className="text-meta text-text-tertiary ml-1">
@@ -213,9 +215,9 @@ export function ParticipantDailyHistory({
                                        {day.durationClock}
                                     </span>
                                     {day.durationSeconds >
-                                       MAX_COUNTED_DAILY_STUDY_SECONDS && (
+                                       maxCountedDailyStudySeconds && (
                                        <span className="px-1.5 py-0.5 rounded text-label font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-300">
-                                          {`${MAX_COUNTED_DAILY_STUDY_SECONDS / 3_600}h counted`}
+                                          {`${maxCountedDailyStudySeconds / 3_600}h counted`}
                                        </span>
                                     )}
                                     <span className="text-meta text-text-tertiary">

@@ -1,3 +1,4 @@
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { prisma } from "@/core/db";
 import { getChallengeScoreboard } from "@/features/leaderboard/data/leaderboard-data";
 import {
@@ -230,7 +231,7 @@ export async function getChallengeParticipantStats(
    }
 
    // 4. Fetch authoritative scoreboard and challenge-linked weekly goals in parallel
-   const [scoreboard, weeklyTasks] = await Promise.all([
+   const [scoreboard, weeklyTasks, settings] = await Promise.all([
       getChallengeScoreboard(challengeId, currentUserId),
       prisma.task.findMany({
          where: {
@@ -248,6 +249,7 @@ export async function getChallengeParticipantStats(
             completedAt: true,
          },
       }),
+      getEffectiveYptSettings(),
    ]);
 
    if (!scoreboard) {
@@ -290,7 +292,8 @@ export async function getChallengeParticipantStats(
       participant.challenge.startAt,
       scoreboard.totalDays,
       logs,
-      new Date()
+      new Date(),
+      settings.maxCountedDailyStudySeconds
    );
 
    const leavesCount = dailyHistory.filter((d) => d.isLeave).length;
@@ -450,5 +453,8 @@ export async function getChallengeParticipantStats(
          isAdmin: isEffectiveAdmin,
          isOwner,
       },
+      maxCountedDailyStudySeconds: settings.maxCountedDailyStudySeconds,
+      minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,
    };
 }

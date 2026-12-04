@@ -223,6 +223,7 @@ export function ChallengeSnapshot({
          <ParticipantDailyHistory
             dailyHistory={dailyHistory}
             isFallback={isFallback}
+            maxCountedDailyStudySeconds={stats.maxCountedDailyStudySeconds}
          />
       </div>
    );

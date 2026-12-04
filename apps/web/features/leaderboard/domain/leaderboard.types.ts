@@ -88,6 +88,12 @@ export interface ChallengeScoreboardViewModel {
    teams: ScoreboardTeam[];
    matchHeader: ScoreboardMatchHeader;
    standings: ScoreboardStandingEntry[];
+   studyLimits?: {
+      maxCountedDailyStudySeconds: number;
+      maxDailyStudySeconds: number;
+      minWeeklyTargetSeconds?: number;
+      maxWeeklyTargetSeconds?: number;
+   };
    currentUser: {
       isLoggedIn: boolean;
       isEnrolled: boolean;

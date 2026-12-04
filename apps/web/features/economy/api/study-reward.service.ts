@@ -5,6 +5,7 @@ import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 import { recordStudyRewardTransaction } from "../data/study-reward.repository";
 import { capDailyStudySeconds } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 const logger = createLogger("economy.study-reward");
 
@@ -153,7 +154,11 @@ export async function processStudyReward(
          };
       }
 
-      const eligibleSeconds = capDailyStudySeconds(log.durationSeconds);
+      const settings = await getEffectiveYptSettings();
+      const eligibleSeconds = capDailyStudySeconds(
+         log.durationSeconds,
+         settings.maxCountedDailyStudySeconds
+      );
       const idempotencyKey = `study-log:${log.id}`;
 
       // 4. Atomically record study reward and credit wallet
@@ -161,6 +166,7 @@ export async function processStudyReward(
          userId: targetUserId,
          studySessionId: log.id,
          eligibleSeconds,
+         secondsPerCoin: settings.coinSecondsPerCoin,
          sourceType: "DAILY_STUDY_LOG",
          idempotencyKey,
          metadata: {

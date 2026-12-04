@@ -680,13 +680,16 @@ export function ChallengeLeaderboardTab({
       Partial<DayRankedEntry>)[] = isDailyView
       ? rankByDaySeconds(filteredStandings, selectedDay.dateKey, {
            todayDateKey,
+           maxCountedSeconds:
+              challenge.studyLimits?.maxCountedDailyStudySeconds,
         })
       : filteredStandings;
 
    const teamDayScores = calculateTeamDayScores(
       challenge.teams,
       displayStandings,
-      selectedDay.dateKey
+      selectedDay.dateKey,
+      challenge.studyLimits?.maxCountedDailyStudySeconds
    );
    const teamDayScoreMap = new Map(
       teamDayScores.map((s) => [s.teamId, s.dayLoggedClock])
@@ -2211,6 +2214,12 @@ export function ChallengeLeaderboardTab({
                         ? selectedDay.dayNumber
                         : challenge.currentDayNumber || 1
                   }
+                  maxCountedDailyStudySeconds={
+                     challenge.studyLimits?.maxCountedDailyStudySeconds
+                  }
+                  maxDailyLogSeconds={
+                     challenge.studyLimits?.maxDailyStudySeconds
+                  }
                   onOpenTargetOverride={() => {
                      if (overrideParticipant) {
                         const found = challenge.standings.find(
@@ -2233,6 +2242,12 @@ export function ChallengeLeaderboardTab({
                   }}
                   challengeId={challenge.id}
                   participant={targetOverrideParticipant}
+                  minTargetSeconds={
+                     challenge.studyLimits?.minWeeklyTargetSeconds
+                  }
+                  maxTargetSeconds={
+                     challenge.studyLimits?.maxWeeklyTargetSeconds
+                  }
                />
 
                {/* Admin Pardon Modal (FEAT-PUN-04) */}

@@ -14,6 +14,7 @@ import {
    composeDurationSeconds,
    validateDailyLogDurationSeconds,
 } from "@/features/study-logs/domain/daily-log.validation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { createLogger, logEvents } from "@/core/observability/logger";
 
 const logger = createLogger("study.log.admin");
@@ -65,7 +66,11 @@ export async function adminOverrideStudyHoursAction(
          parsed.data.seconds
       );
 
-      const validation = validateDailyLogDurationSeconds(durationSeconds);
+      const settings = await getEffectiveYptSettings();
+      const validation = validateDailyLogDurationSeconds(
+         durationSeconds,
+         settings.maxDailyStudySeconds
+      );
       if (!validation.ok) {
          return {
             ok: false,

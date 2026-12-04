@@ -142,6 +142,9 @@ export interface ParticipantStatsViewModel {
       isAdmin: boolean;
       isOwner: boolean;
    };
+   maxCountedDailyStudySeconds?: number;
+   minWeeklyTargetSeconds?: number;
+   maxWeeklyTargetSeconds?: number;
    isFallback?: boolean;
 }
 

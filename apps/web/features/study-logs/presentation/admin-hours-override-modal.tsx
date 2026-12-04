@@ -57,6 +57,8 @@ export interface AdminHoursOverrideModalProps {
    initialDayNumber?: number;
    onSuccess?: () => void;
    onOpenTargetOverride?: () => void;
+   maxCountedDailyStudySeconds?: number;
+   maxDailyLogSeconds?: number;
 }
 
 /**
@@ -72,6 +74,8 @@ export function AdminHoursOverrideModal({
    initialDayNumber = 1,
    onSuccess,
    onOpenTargetOverride,
+   maxCountedDailyStudySeconds = MAX_COUNTED_DAILY_STUDY_SECONDS,
+   maxDailyLogSeconds = MAX_DAILY_LOG_SECONDS,
 }: AdminHoursOverrideModalProps) {
    const router = useRouter();
    const [isPending, startTransition] = useTransition();
@@ -88,7 +92,10 @@ export function AdminHoursOverrideModal({
       }
       const val = parseInt(clean, 10);
       if (isNaN(val)) return;
-      const clamped = Math.max(0, Math.min(MAX_DAILY_LOG_SECONDS / 3_600, val));
+      const clamped = Math.max(
+         0,
+         Math.min(Math.floor(maxDailyLogSeconds / 3_600), val)
+      );
       setHours(String(clamped));
    };
 
@@ -339,10 +346,10 @@ export function AdminHoursOverrideModal({
       }
 
       const durationSeconds = h * 3600 + m * 60 + s;
-      if (durationSeconds > MAX_DAILY_LOG_SECONDS) {
+      if (durationSeconds > maxDailyLogSeconds) {
          setFeedback({
             type: "error",
-            message: `A single day cannot exceed ${formatSecondsToClock(MAX_DAILY_LOG_SECONDS)} of study time.`,
+            message: `A single day cannot exceed ${formatSecondsToClock(maxDailyLogSeconds)} of study time.`,
          });
          return;
       }
@@ -680,12 +687,12 @@ export function AdminHoursOverrideModal({
                   >
                      <div>
                         <span className="block text-meta text-text-tertiary mb-1">
-                           Hours (0–20)
+                           Hours (0–{Math.floor(maxDailyLogSeconds / 3_600)})
                         </span>
                         <Input
                            type="number"
                            min="0"
-                           max="20"
+                           max={Math.floor(maxDailyLogSeconds / 3_600)}
                            placeholder="0"
                            value={hours}
                            disabled={
@@ -760,7 +767,7 @@ export function AdminHoursOverrideModal({
                      parseInt(hours || "0", 10) * 3600 +
                      parseInt(minutes || "0", 10) * 60 +
                      parseInt(seconds || "0", 10);
-                  if (currentSec > MAX_COUNTED_DAILY_STUDY_SECONDS) {
+                  if (currentSec > maxCountedDailyStudySeconds) {
                      return (
                         <div
                            data-testid="admin-daily-cap-notice"
@@ -769,7 +776,7 @@ export function AdminHoursOverrideModal({
                            <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
                            <div className="text-left">
                               <p className="font-semibold text-amber-300">
-                                 {`${MAX_COUNTED_DAILY_STUDY_SECONDS / 3_600}-Hour Scoring Cap Enforced`}
+                                 {`${maxCountedDailyStudySeconds / 3_600}-Hour Scoring Cap Enforced`}
                               </p>
                               <p className="text-amber-200/80 mt-0.5 leading-relaxed">
                                  The participant will have{" "}
@@ -779,7 +786,7 @@ export function AdminHoursOverrideModal({
                                  challenge scoring and deficit calculations will
                                  strictly count a maximum of{" "}
                                  {`${formatSecondsToClock(
-                                    MAX_COUNTED_DAILY_STUDY_SECONDS
+                                    maxCountedDailyStudySeconds
                                  )}.`}
                               </p>
                            </div>

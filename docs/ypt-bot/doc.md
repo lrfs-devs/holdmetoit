@@ -47,7 +47,8 @@ It solves three primary challenges:
    │   ├── server.js             # Bootstrap: health, ingestion loop, backups
    │   ├── config/
    │   │   ├── env.js            # Single Point of Contact (SPOC) for env vars
-   │   │   └── limits.js         # Daily/session study caps
+   │   │   ├── limits.js         # Daily/session study caps (20h raw, 14h counted, 4h session)
+   │   │   └── settings.js       # DB-backed YptCronSettings resolver (DB > env > default)
    │   ├── http/
    │   │   └── health-server.js  # GET /health only
    │   ├── lib/
@@ -81,7 +82,7 @@ It solves three primary challenges:
 
 ## 3. Environment Configuration (SPOC)
 
-All environment variables are validated and exported through a single module: [`src/config/env.js`](file:///home/afnan/Projects/YPT/src/config/env.js). No other file should directly call `process.env`.
+All environment variables are validated and exported through a single module: [`src/config/env.js`](file:///home/afnan/Projects/YPT/src/config/env.js). Runtime overrides live in `YptCronSettings` (`src/config/settings.js`), where non-null DB values override `.env` and code defaults (`YPT_EMAIL`, `YPT_PASSWORD`, `ACTIVE_CHALLENGE_ID`, and `DATABASE_BACKUP_SCHEMAS` remain env-only). No other file should directly call `process.env`.
 
 | Variable                         | Description                                                                | Example / Default                                                      |
 | :------------------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------- |

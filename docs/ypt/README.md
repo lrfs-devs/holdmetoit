@@ -84,9 +84,7 @@ account with the most study time, unioning `groupIds`, and preserving `LINKED > 
 PENDING > AVAILABLE` precedence. `getYptServiceRoster` itself is **not** collapsed — it must keep
 every id so `findYptServiceMember` (study sync) can resolve each account by exact id.
 
-Operator configuration (server env): `YPT_EMAIL`, `YPT_PASSWORD`, `YPT_GROUP_IDS` (comma-separated),
-and `YPT_INGEST_API_KEY` (guards the bot ingest route). The service account must be a member of every
-group in `YPT_GROUP_IDS`.
+Operator configuration: `YPT_EMAIL` and `YPT_PASSWORD` remain server env-only; `yptGroupIds` and daily/session study limits can be overridden from `/devboard?tab=platform-settings` (`YptCronSettings` DB row takes precedence over `YPT_GROUP_IDS` and code defaults), and the DevBoard UI also supports searching and joining YPT groups via the shared service account. The service account must be a member of every polled group.
 
 ## 6. Security & Authorization Rules
 

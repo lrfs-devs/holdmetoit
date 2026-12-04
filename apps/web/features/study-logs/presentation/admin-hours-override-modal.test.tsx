@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactElement } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { AdminHoursOverrideModal } from "./admin-hours-override-modal";
 
 afterEach(cleanup);
@@ -33,6 +33,31 @@ describe("AdminHoursOverrideModal", () => {
          "2026-10-02": 14400, // Day 2: 4h
       },
    };
+
+   it("clamps the hours input to whole hours when the daily limit is fractional", () => {
+      render(
+         createElement(AdminHoursOverrideModal, {
+            isOpen: true,
+            onClose: vi.fn(),
+            challengeId: "chal-1",
+            challengeStartDate: "2026-10-01",
+            totalChallengeDays: 7,
+            participant: {
+               ...sampleParticipant,
+               dailyLogs: { "2026-10-01": 3_600 },
+            },
+            initialDayNumber: 1,
+            maxDailyLogSeconds: 5_400,
+         })
+      );
+
+      const hoursInput = document.querySelectorAll(
+         'input[type="number"]'
+      )[0] as HTMLInputElement;
+      fireEvent.change(hoursInput, { target: { value: "2" } });
+
+      expect(hoursInput.value).toBe("1");
+   });
 
    it("returns null when isOpen is false", () => {
       const html = renderToHtml(

@@ -23,6 +23,7 @@ export class InvalidProgressError extends Error {
 export interface CalculateRewardInput {
    eligibleSeconds: number;
    currentProgressSeconds?: number;
+   secondsPerCoin?: number;
 }
 
 export interface CalculateRewardResult {
@@ -30,7 +31,7 @@ export interface CalculateRewardResult {
    coinsCredited: number;
    /** Total seconds converted into whole coins */
    fractionalSecondsConsumed: number;
-   /** Unrewarded remainder seconds preserved for future sessions (0 to 35) */
+   /** Unrewarded remainder seconds preserved for future sessions */
    fractionalSecondsRemaining: number;
    /** Sum of input eligibleSeconds and previous progress */
    totalSecondsEvaluated: number;
@@ -40,9 +41,9 @@ export interface CalculateRewardResult {
  * Calculates exact whole coin rewards and updates fractional progress.
  *
  * Mathematical Invariant:
- * 1 coin = 36 eligible seconds.
- * coinsCredited = Math.floor((currentProgress + eligibleSeconds) / 36)
- * fractionalSecondsRemaining = (currentProgress + eligibleSeconds) % 36
+ * 1 coin = `secondsPerCoin` eligible seconds (default 36 = 100 coins / hour).
+ * coinsCredited = Math.floor((currentProgress + eligibleSeconds) / secondsPerCoin)
+ * fractionalSecondsRemaining = (currentProgress + eligibleSeconds) % secondsPerCoin
  *
  * Guarantees that multiple short sessions cumulatively yield the exact same whole coins
  * as a continuous session of the combined duration, without losing fractional progress.
@@ -50,7 +51,17 @@ export interface CalculateRewardResult {
 export function calculateStudyReward(
    input: CalculateRewardInput
 ): CalculateRewardResult {
-   const { eligibleSeconds, currentProgressSeconds = 0 } = input;
+   const {
+      eligibleSeconds,
+      currentProgressSeconds = 0,
+      secondsPerCoin = SECONDS_PER_COIN,
+   } = input;
+
+   if (!Number.isSafeInteger(secondsPerCoin) || secondsPerCoin < 1) {
+      throw new InvalidDurationError(
+         `Coin rate must be a positive safe integer of seconds per coin (received: ${secondsPerCoin}).`
+      );
+   }
 
    if (!Number.isSafeInteger(eligibleSeconds) || eligibleSeconds < 0) {
       throw new InvalidDurationError(
@@ -61,17 +72,17 @@ export function calculateStudyReward(
    if (
       !Number.isSafeInteger(currentProgressSeconds) ||
       currentProgressSeconds < 0 ||
-      currentProgressSeconds >= SECONDS_PER_COIN
+      currentProgressSeconds >= secondsPerCoin
    ) {
       throw new InvalidProgressError(
-         `Current progress must be an integer between 0 and ${SECONDS_PER_COIN - 1} (received: ${currentProgressSeconds}).`
+         `Current progress must be an integer between 0 and ${secondsPerCoin - 1} (received: ${currentProgressSeconds}).`
       );
    }
 
    const totalSecondsEvaluated = currentProgressSeconds + eligibleSeconds;
-   const coinsCredited = Math.floor(totalSecondsEvaluated / SECONDS_PER_COIN);
-   const fractionalSecondsRemaining = totalSecondsEvaluated % SECONDS_PER_COIN;
-   const fractionalSecondsConsumed = coinsCredited * SECONDS_PER_COIN;
+   const coinsCredited = Math.floor(totalSecondsEvaluated / secondsPerCoin);
+   const fractionalSecondsRemaining = totalSecondsEvaluated % secondsPerCoin;
+   const fractionalSecondsConsumed = coinsCredited * secondsPerCoin;
 
    return {
       coinsCredited,

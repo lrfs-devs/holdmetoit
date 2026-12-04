@@ -71,6 +71,7 @@ model User {
   trophyTransactions          TrophyTransaction[]
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
+  yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -128,6 +129,10 @@ model Challenge {
   eventBannerUrl   String?
   punishmentPfpUrl String?
   resultsLockedAt  DateTime?
+
+  /// Snapshot of maxCountedDailyStudySeconds used when results were locked, so
+  /// settled standings stay stable across later platform-settings changes.
+  lockedMaxCountedDailyStudySeconds Int?
 
   hostId String?
   host   User?   @relation("ChallengeHost", fields: [hostId], references: [id], onDelete: SetNull)
@@ -1055,6 +1060,30 @@ model CronLog {
   @@index([status, startedAt(sort: Desc)])
   @@index([challengeId, startedAt(sort: Desc)])
   @@index([startedAt])
+}
+
+model YptCronSettings {
+  id                          String   @id @default("default") @db.VarChar(32)
+  ingestEnabled               Boolean?
+  yptGroupIds                 Json?
+  pollIntervalSeconds         Int?
+  maxCountedDailyStudySeconds Int?
+  maxDailyStudySeconds        Int?
+  maxContinuousSessionSeconds Int?
+  cronLogRetentionDays        Int?
+  backupEnabled               Boolean?
+  backupCatchUpEnabled        Boolean?
+  backupCatchUpDelaySeconds   Int?
+  backupRetentionDays         Int?
+  backupPrefix                String?  @db.VarChar(128)
+  coinSecondsPerCoin          Int?
+  minWeeklyTargetSeconds      Int?
+  maxWeeklyTargetSeconds      Int?
+  updatedById                 String?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  updatedBy User? @relation("YptCronSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ---------------------------------------------------------------------------

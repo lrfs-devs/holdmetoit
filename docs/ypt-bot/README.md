@@ -28,7 +28,7 @@ YPT_PASSWORD=yourpassword
 YPT_GROUP_IDS=6814572,7393477
 ```
 
-Startup fails fast when any of these are missing.
+Startup fails fast when `YPT_EMAIL` or `YPT_PASSWORD` are missing. Other operational settings (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, study limits, retention, and backup toggles) can be overridden at runtime via the `YptCronSettings` table in `/devboard?tab=platform-settings` (`DB override > .env > code default`).
 
 ### 3. Run the Server
 

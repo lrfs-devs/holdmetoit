@@ -11,6 +11,7 @@
 import { prisma } from "@/core/db";
 import { Prisma } from "@prisma/client";
 import { MAX_COUNTED_DAILY_STUDY_SECONDS } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 export const MAX_SECONDS_PER_DAY = MAX_COUNTED_DAILY_STUDY_SECONDS; // 14 hours
 
@@ -63,6 +64,9 @@ export async function getUserAuthoritativeStudySeconds(
       return 0;
    }
 
+   const settings = await getEffectiveYptSettings();
+   const maxSecondsPerDay = settings.maxCountedDailyStudySeconds;
+
    // Deduplicate by calendar date (YYYY-MM-DD): take max verified seconds on any single day
    const secondsByDate: Record<string, number> = {};
 
@@ -73,7 +77,7 @@ export async function getUserAuthoritativeStudySeconds(
             : String(log.logDate).slice(0, 10);
 
       const validSeconds = Math.min(
-         MAX_SECONDS_PER_DAY,
+         maxSecondsPerDay,
          Math.max(0, log.durationSeconds)
       );
       secondsByDate[dateKey] = Math.max(

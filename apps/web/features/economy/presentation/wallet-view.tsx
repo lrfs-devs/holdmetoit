@@ -21,6 +21,7 @@ import { TrophyRoleBadge } from "@/features/trophies/presentation/trophy-role-ba
 
 export interface WalletViewProps {
    initialSummary?: WalletSummary | null;
+   secondsPerCoin?: number;
    initialTransactions?: TransactionItem[];
    initialPagination?: {
       page: number;
@@ -36,6 +37,7 @@ export interface WalletViewProps {
 
 export function WalletView({
    initialSummary,
+   secondsPerCoin,
    initialTransactions = [],
    initialPagination = { page: 1, limit: 20, totalCount: 0, totalPages: 1 },
    isAdmin = false,
@@ -165,6 +167,7 @@ export function WalletView({
          {summary && (
             <WalletSummaryCard
                summary={summary}
+               secondsPerCoin={secondsPerCoin}
                isAdmin={isAdmin}
                onOpenReconcile={() => setIsReconcileOpen(true)}
                onOpenAdminAdjust={() => setIsAdminAdjustOpen(true)}
