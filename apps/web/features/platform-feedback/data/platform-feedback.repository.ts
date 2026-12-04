@@ -1,6 +1,6 @@
 import {
    PlatformFeedbackStatus as PrismaPlatformFeedbackStatus,
-   type Prisma,
+   Prisma,
 } from "@prisma/client";
 
 import { prisma } from "@/core/db";
@@ -25,7 +25,8 @@ export type PlatformFeedbackErrorCode =
    | "FORM_NOT_ACTIVE"
    | "ALREADY_SUBMITTED"
    | "STRICT_FEEDBACK"
-   | "INVALID_ANSWERS";
+   | "INVALID_ANSWERS"
+   | "STRUCTURE_LOCKED";
 
 export class PlatformFeedbackError extends Error {
    readonly code: PlatformFeedbackErrorCode;
@@ -82,6 +83,33 @@ function isSubmissionInvariantViolation(error: unknown): boolean {
    );
 }
 
+/** Allows a whole transaction to be retried after a unique-constraint conflict. */
+async function withUniqueRetry<T>(
+   operation: () => Promise<T>,
+   attempts = 3
+): Promise<T> {
+   for (let attempt = 0; ; attempt += 1) {
+      try {
+         return await operation();
+      } catch (error) {
+         if (attempt + 1 >= attempts || !isUniqueConstraintError(error)) {
+            throw error;
+         }
+      }
+   }
+}
+
+/**
+ * Serializes structure edits and submissions on the same form row.
+ * This closes the check-then-delete race between an admin edit and a submission.
+ */
+async function lockPlatformFeedbackForm(
+   tx: Prisma.TransactionClient,
+   formId: string
+): Promise<void> {
+   await tx.$queryRaw`SELECT "id" FROM "PlatformFeedbackForm" WHERE "id" = ${formId} FOR UPDATE`;
+}
+
 export async function createPlatformFeedback(
    params: CreatePlatformFeedbackParams
 ) {
@@ -120,6 +148,20 @@ export async function updatePlatformFeedback(
       : undefined;
 
    return prisma.$transaction(async (tx) => {
+      await lockPlatformFeedbackForm(tx, params.id);
+
+      if (questions) {
+         const submittedCount = await tx.platformFeedbackResponse.count({
+            where: { formId: params.id, submittedAt: { not: null } },
+         });
+         if (submittedCount > 0) {
+            throw new PlatformFeedbackError(
+               "STRUCTURE_LOCKED",
+               "Questions cannot be changed after the first response."
+            );
+         }
+      }
+
       await tx.platformFeedbackForm.update({
          where: { id: params.id },
          data: {
@@ -240,10 +282,13 @@ export async function listPlatformFeedbackForAdmin(): Promise<
    }));
 }
 
+type PlatformFeedbackDbClient = Prisma.TransactionClient | typeof prisma;
+
 export async function listPlatformFeedbackTextResponses(
-   formId: string
+   formId: string,
+   client: PlatformFeedbackDbClient = prisma
 ): Promise<PlatformFeedbackResponseRow[]> {
-   const responses = await prisma.platformFeedbackResponse.findMany({
+   const responses = await client.platformFeedbackResponse.findMany({
       where: { formId, submittedAt: { not: null } },
       orderBy: { submittedAt: "desc" },
       include: {
@@ -291,15 +336,16 @@ export async function listPlatformFeedbackTextResponses(
 
 export async function getPlatformFeedbackPollResults(
    formId: string,
-   submittedCount?: number
+   submittedCount?: number,
+   client: PlatformFeedbackDbClient = prisma
 ): Promise<PlatformFeedbackPollResult[]> {
    const [questions, counts, totalSubmitted] = await Promise.all([
-      prisma.platformFeedbackQuestion.findMany({
+      client.platformFeedbackQuestion.findMany({
          where: { formId, type: "CHOICE" },
          orderBy: { sortOrder: "asc" },
          include: { options: { orderBy: { sortOrder: "asc" } } },
       }),
-      prisma.platformFeedbackAnswer.groupBy({
+      client.platformFeedbackAnswer.groupBy({
          by: ["questionId", "optionId"],
          where: {
             optionId: { not: null },
@@ -309,7 +355,7 @@ export async function getPlatformFeedbackPollResults(
          _count: { _all: true },
       }),
       submittedCount === undefined
-         ? prisma.platformFeedbackResponse.count({
+         ? client.platformFeedbackResponse.count({
               where: { formId, submittedAt: { not: null } },
            })
          : Promise.resolve(submittedCount),
@@ -348,16 +394,21 @@ export async function getPlatformFeedbackPollResults(
 export async function getPlatformFeedbackResults(
    formId: string
 ): Promise<PlatformFeedbackResults> {
-   const submittedCount = await prisma.platformFeedbackResponse.count({
-      where: { formId, submittedAt: { not: null } },
-   });
+   return prisma.$transaction(
+      async (tx) => {
+         const submittedCount = await tx.platformFeedbackResponse.count({
+            where: { formId, submittedAt: { not: null } },
+         });
 
-   const [textResponses, pollResults] = await Promise.all([
-      listPlatformFeedbackTextResponses(formId),
-      getPlatformFeedbackPollResults(formId, submittedCount),
-   ]);
+         const [textResponses, pollResults] = await Promise.all([
+            listPlatformFeedbackTextResponses(formId, tx),
+            getPlatformFeedbackPollResults(formId, submittedCount, tx),
+         ]);
 
-   return { submittedCount, textResponses, pollResults };
+         return { submittedCount, textResponses, pollResults };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
+   );
 }
 
 /**
@@ -422,81 +473,100 @@ export async function submitPlatformFeedbackResponse(
    params: SubmitPlatformFeedbackParams
 ) {
    try {
-      return await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-         const form = await tx.platformFeedbackForm.findUnique({
-            where: { id: params.formId },
-            include: {
-               questions: { include: { options: true } },
-            },
-         });
+      return await withUniqueRetry(() =>
+         prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            await lockPlatformFeedbackForm(tx, params.formId);
 
-         if (!form) {
-            throw new PlatformFeedbackError(
-               "FORM_NOT_FOUND",
-               "This feedback form no longer exists."
-            );
-         }
-
-         if (form.status !== PrismaPlatformFeedbackStatus.ACTIVE) {
-            throw new PlatformFeedbackError(
-               "FORM_NOT_ACTIVE",
-               "This feedback form is not accepting responses."
-            );
-         }
-
-         const answerByQuestion = new Map(
-            params.answers.map((answer) => [answer.questionId, answer])
-         );
-         const answerValues: Record<string, string> = {};
-
-         for (const question of form.questions) {
-            const answer = answerByQuestion.get(question.id);
-            const value =
-               question.type === "CHOICE"
-                  ? (answer?.optionId ?? answer?.value ?? "")
-                  : (answer?.value ?? "");
-            answerValues[question.id] = value.trim();
-         }
-
-         const validation = validateSubmission(form.questions, answerValues);
-
-         if (!validation.valid) {
-            throw new PlatformFeedbackError(
-               "INVALID_ANSWERS",
-               "Please answer all required questions."
-            );
-         }
-
-         const submittedAt = new Date();
-         const identity = {
-            formId: params.formId,
-            userId: params.userId,
-         };
-
-         // Atomic claim: only one transaction can flip submittedAt from NULL.
-         const claimed = await tx.platformFeedbackResponse.updateMany({
-            where: {
-               ...identity,
-               submittedAt: null,
-            },
-            data: { submittedAt, dismissedAt: null },
-         });
-
-         if (claimed.count === 0) {
-            const existing = await tx.platformFeedbackResponse.findUnique({
-               where: { formId_userId: identity },
-               select: { submittedAt: true },
+            const form = await tx.platformFeedbackForm.findUnique({
+               where: { id: params.formId },
+               include: {
+                  questions: { include: { options: true } },
+               },
             });
 
-            if (existing?.submittedAt) {
+            if (!form) {
                throw new PlatformFeedbackError(
-                  "ALREADY_SUBMITTED",
-                  "You have already submitted this feedback."
+                  "FORM_NOT_FOUND",
+                  "This feedback form no longer exists."
                );
             }
 
-            if (!existing) {
-               try {
+            if (form.status !== PrismaPlatformFeedbackStatus.ACTIVE) {
+               throw new PlatformFeedbackError(
+                  "FORM_NOT_ACTIVE",
+                  "This feedback form is not accepting responses."
+               );
+            }
+
+            const answerByQuestion = new Map(
+               params.answers.map((answer) => [answer.questionId, answer])
+            );
+            const answerValues: Record<string, string> = {};
+
+            for (const question of form.questions) {
+               const answer = answerByQuestion.get(question.id);
+               const value =
+                  question.type === "CHOICE"
+                     ? (answer?.optionId ?? answer?.value ?? "")
+                     : (answer?.value ?? "");
+               answerValues[question.id] = value.trim();
+            }
+
+            const validation = validateSubmission(form.questions, answerValues);
+
+            if (!validation.valid) {
+               throw new PlatformFeedbackError(
+                  "INVALID_ANSWERS",
+                  "Please answer all required questions."
+               );
+            }
+
+            const submittedAt = new Date();
+            const identity = {
+               formId: params.formId,
+               userId: params.userId,
+            };
+
+            // Atomic claim: only one transaction can flip submittedAt from NULL.
+            const claimed = await tx.platformFeedbackResponse.updateMany({
+               where: {
+                  ...identity,
+                  submittedAt: null,
+               },
+               data: { submittedAt, dismissedAt: null },
+            });
+
+            if (claimed.count === 0) {
+               const existing = await tx.platformFeedbackResponse.findUnique({
+                  where: { formId_userId: identity },
+                  select: { submittedAt: true },
+               });
+
+               if (existing?.submittedAt) {
+                  throw new PlatformFeedbackError(
+                     "ALREADY_SUBMITTED",
+                     "You have already submitted this feedback."
+                  );
+               }
+
+               if (existing) {
+                  // The row appeared between our claim and read. Claim it
+                  // explicitly before writing answers.
+                  const reclaimed =
+                     await tx.platformFeedbackResponse.updateMany({
+                        where: { ...identity, submittedAt: null },
+                        data: { submittedAt, dismissedAt: null },
+                     });
+
+                  if (reclaimed.count === 0) {
+                     throw new PlatformFeedbackError(
+                        "ALREADY_SUBMITTED",
+                        "You have already submitted this feedback."
+                     );
+                  }
+               } else {
+                  // A unique conflict here aborts the transaction. The retry
+                  // wrapper reruns the whole transaction outside this failure.
                   await tx.platformFeedbackResponse.create({
                      data: {
                         ...identity,
@@ -504,85 +574,56 @@ export async function submitPlatformFeedbackResponse(
                         dismissedAt: null,
                      },
                   });
-               } catch (error) {
-                  if (!isUniqueConstraintError(error)) {
-                     throw error;
-                  }
-
-                  const raced = await tx.platformFeedbackResponse.findUnique({
-                     where: { formId_userId: identity },
-                     select: { submittedAt: true },
-                  });
-
-                  if (raced?.submittedAt) {
-                     throw new PlatformFeedbackError(
-                        "ALREADY_SUBMITTED",
-                        "You have already submitted this feedback."
-                     );
-                  }
-
-                  const retry = await tx.platformFeedbackResponse.updateMany({
-                     where: { ...identity, submittedAt: null },
-                     data: { submittedAt, dismissedAt: null },
-                  });
-
-                  if (retry.count === 0) {
-                     throw new PlatformFeedbackError(
-                        "ALREADY_SUBMITTED",
-                        "You have already submitted this feedback."
-                     );
-                  }
                }
             }
-         }
 
-         const response = await tx.platformFeedbackResponse.findUniqueOrThrow({
-            where: { formId_userId: identity },
-            select: { id: true },
-         });
+            const response =
+               await tx.platformFeedbackResponse.findUniqueOrThrow({
+                  where: { formId_userId: identity },
+                  select: { id: true },
+               });
 
-         // Only the transaction that won the claim reaches this point, so
-         // answer replacement has a single writer.
-         await tx.platformFeedbackAnswer.deleteMany({
-            where: { responseId: response.id },
-         });
+            // Only the transaction that won the claim reaches this point, so
+            // answer replacement has a single writer.
+            await tx.platformFeedbackAnswer.deleteMany({
+               where: { responseId: response.id },
+            });
 
-         await tx.platformFeedbackAnswer.createMany({
-            data: form.questions.flatMap<{
-               responseId: string;
-               questionId: string;
-               value: string | null;
-               optionId: string | null;
-            }>((question) => {
-               const answer = answerByQuestion.get(question.id);
+            await tx.platformFeedbackAnswer.createMany({
+               data: form.questions.flatMap<{
+                  responseId: string;
+                  questionId: string;
+                  value: string | null;
+                  optionId: string | null;
+               }>((question) => {
+                  if (question.type === "CHOICE") {
+                     const optionId = answerValues[question.id];
+                     return optionId
+                        ? [
+                             {
+                                responseId: response.id,
+                                questionId: question.id,
+                                value: null,
+                                optionId,
+                             },
+                          ]
+                        : [];
+                  }
 
-               if (question.type === "CHOICE") {
-                  const optionId = answer?.optionId ?? answer?.value;
-                  return optionId
-                     ? [
-                          {
-                             responseId: response.id,
-                             questionId: question.id,
-                             value: null,
-                             optionId,
-                          },
-                       ]
-                     : [];
-               }
+                  return [
+                     {
+                        responseId: response.id,
+                        questionId: question.id,
+                        value: answerValues[question.id] ?? "",
+                        optionId: null,
+                     },
+                  ];
+               }),
+            });
 
-               return [
-                  {
-                     responseId: response.id,
-                     questionId: question.id,
-                     value: (answer?.value ?? "").trim(),
-                     optionId: null,
-                  },
-               ];
-            }),
-         });
-
-         return response;
-      });
+            return response;
+         })
+      );
    } catch (error) {
       if (isSubmissionInvariantViolation(error)) {
          throw new PlatformFeedbackError(
@@ -600,100 +641,75 @@ export async function dismissPlatformFeedback(params: {
    userId: string;
 }): Promise<{ id: string } | null> {
    try {
-      return await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-         const form = await tx.platformFeedbackForm.findUnique({
-            where: { id: params.formId },
-            select: { id: true, isStrict: true, status: true },
-         });
-
-         if (!form) {
-            throw new PlatformFeedbackError(
-               "FORM_NOT_FOUND",
-               "This feedback form no longer exists."
-            );
-         }
-
-         if (form.isStrict) {
-            throw new PlatformFeedbackError(
-               "STRICT_FEEDBACK",
-               "This feedback form must be completed before it can be closed."
-            );
-         }
-
-         if (form.status !== PrismaPlatformFeedbackStatus.ACTIVE) {
-            throw new PlatformFeedbackError(
-               "FORM_NOT_ACTIVE",
-               "This feedback form is not accepting responses."
-            );
-         }
-
-         const dismissedAt = new Date();
-         const identity = {
-            formId: params.formId,
-            userId: params.userId,
-         };
-
-         // A dismissal may only land while the response is not submitted.
-         const updated = await tx.platformFeedbackResponse.updateMany({
-            where: { ...identity, submittedAt: null },
-            data: { dismissedAt },
-         });
-
-         if (updated.count > 0) {
-            return tx.platformFeedbackResponse.findUnique({
-               where: { formId_userId: identity },
-               select: { id: true },
+      return await withUniqueRetry(() =>
+         prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            const form = await tx.platformFeedbackForm.findUnique({
+               where: { id: params.formId },
+               select: { id: true, isStrict: true, status: true },
             });
-         }
 
-         const existing = await tx.platformFeedbackResponse.findUnique({
-            where: { formId_userId: identity },
-            select: { id: true, submittedAt: true },
-         });
-
-         // Submission always wins; never write dismissedAt on a submitted row.
-         if (existing?.submittedAt) {
-            return null;
-         }
-
-         if (existing) {
-            return { id: existing.id };
-         }
-
-         try {
-            return await tx.platformFeedbackResponse.create({
-               data: { ...identity, dismissedAt },
-               select: { id: true },
-            });
-         } catch (error) {
-            if (!isUniqueConstraintError(error)) {
-               throw error;
+            if (!form) {
+               throw new PlatformFeedbackError(
+                  "FORM_NOT_FOUND",
+                  "This feedback form no longer exists."
+               );
             }
 
-            const raced = await tx.platformFeedbackResponse.findUnique({
-               where: { formId_userId: identity },
-               select: { submittedAt: true },
-            });
-
-            if (raced?.submittedAt) {
-               return null;
+            if (form.isStrict) {
+               throw new PlatformFeedbackError(
+                  "STRICT_FEEDBACK",
+                  "This feedback form must be completed before it can be closed."
+               );
             }
 
-            const retry = await tx.platformFeedbackResponse.updateMany({
+            if (form.status !== PrismaPlatformFeedbackStatus.ACTIVE) {
+               throw new PlatformFeedbackError(
+                  "FORM_NOT_ACTIVE",
+                  "This feedback form is not accepting responses."
+               );
+            }
+
+            const dismissedAt = new Date();
+            const identity = {
+               formId: params.formId,
+               userId: params.userId,
+            };
+
+            // A dismissal may only land while the response is not submitted.
+            const updated = await tx.platformFeedbackResponse.updateMany({
                where: { ...identity, submittedAt: null },
                data: { dismissedAt },
             });
 
-            if (retry.count === 0) {
+            if (updated.count > 0) {
+               return tx.platformFeedbackResponse.findUnique({
+                  where: { formId_userId: identity },
+                  select: { id: true },
+               });
+            }
+
+            const existing = await tx.platformFeedbackResponse.findUnique({
+               where: { formId_userId: identity },
+               select: { id: true, submittedAt: true },
+            });
+
+            // Submission always wins; never write dismissedAt on a submitted row.
+            if (existing?.submittedAt) {
                return null;
             }
 
-            return tx.platformFeedbackResponse.findUnique({
-               where: { formId_userId: identity },
+            if (existing) {
+               return { id: existing.id };
+            }
+
+            // A unique conflict here aborts the transaction. The retry wrapper
+            // reruns the whole transaction outside this failure.
+            return tx.platformFeedbackResponse.create({
+               data: { ...identity, dismissedAt },
                select: { id: true },
             });
-         }
-      });
+         })
+      );
    } catch (error) {
       if (isSubmissionInvariantViolation(error)) {
          return null;

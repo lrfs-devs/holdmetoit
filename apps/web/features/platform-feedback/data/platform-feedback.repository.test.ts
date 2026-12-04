@@ -36,6 +36,7 @@ vi.mock("@/core/db", () => {
          groupBy: vi.fn(),
       },
       $transaction: vi.fn(),
+      $queryRaw: vi.fn(),
    };
 
    prismaMock.$transaction.mockImplementation(

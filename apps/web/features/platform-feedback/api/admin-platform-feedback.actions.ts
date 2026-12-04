@@ -16,6 +16,7 @@ import {
    deletePlatformFeedback,
    getPlatformFeedbackResults,
    getPlatformFeedbackStatus,
+   PlatformFeedbackError,
    setPlatformFeedbackStatus,
    updatePlatformFeedback,
 } from "../data/platform-feedback.repository";
@@ -147,6 +148,17 @@ export async function updatePlatformFeedbackAction(
 
       return { ok: true, data: { id: parsed.data.id } };
    } catch (error) {
+      if (
+         error instanceof PlatformFeedbackError &&
+         error.code === "STRUCTURE_LOCKED"
+      ) {
+         return {
+            ok: false,
+            code: "STRUCTURE_LOCKED",
+            message: error.message,
+         };
+      }
+
       return toActionError(
          error,
          "admin.platform_feedback.update",
