@@ -420,6 +420,100 @@ describe("CockpitTaskMenu (KAN-18 / Issue #100)", () => {
       expect(html).toContain("Delete Category (Locked)");
    });
 
+   it("locks daily category deletion when it shares a record with a results-locked weekly goal", () => {
+      const sharedCatId = "cat_shared_locked";
+      const dailyCat: CategoryGroup = {
+         id: sharedCatId,
+         name: "Locked Sprint",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_daily_today",
+               text: "Today Daily Task",
+               completed: false,
+               dueDate: "2026-10-02",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+      const weeklyCat: CategoryGroup = {
+         id: sharedCatId,
+         name: "Locked Sprint",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_weekly_locked",
+               text: "Results Locked Goal",
+               completed: false,
+               challengeId: "chal-locked",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+
+      const html = renderToStaticMarkup(
+         createElement(CategoryMenuItems, {
+            cat: dailyCat,
+            catType: "daily",
+            dailyCategories: [dailyCat],
+            weeklyCategories: [weeklyCat],
+            selectedDateKey: "2026-10-02",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: mockDayOptions,
+            // Mirrors the caller: the daily menu receives the shared
+            // category's results-lock state.
+            hasResultsLockedTasks: true,
+            onMoveCategoryToDay: vi.fn(),
+            onRenameCategory: vi.fn(),
+            onDeleteCategory: vi.fn(),
+            Item: MockItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      expect(html).toContain("Delete Category (Locked)");
+   });
+
+   it("keeps daily category deletion available when no locked goal is present", () => {
+      const cat: CategoryGroup = {
+         id: "cat_daily_plain",
+         name: "Plain Daily",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_daily_plain",
+               text: "Plain Task",
+               completed: false,
+               dueDate: "2026-10-02",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+
+      const html = renderToStaticMarkup(
+         createElement(CategoryMenuItems, {
+            cat,
+            catType: "daily",
+            dailyCategories: [cat],
+            weeklyCategories: [cat],
+            selectedDateKey: "2026-10-02",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: mockDayOptions,
+            hasResultsLockedTasks: false,
+            onMoveCategoryToDay: vi.fn(),
+            onRenameCategory: vi.fn(),
+            onDeleteCategory: vi.fn(),
+            Item: MockItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      expect(html).not.toContain("Delete Category (Locked)");
+      expect(html).toContain("Delete Category");
+   });
+
    it("invokes callbacks via onSelect and onClick in TaskMenuItems", () => {
       const capturedProps: any[] = [];
       const RecordingItem = ({

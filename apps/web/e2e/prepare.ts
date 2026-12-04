@@ -97,6 +97,15 @@ function applySchema(): void {
    const databaseDir = path.join(repoRoot, "packages/database");
    const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
+   // The database is force-reset below, so any Next data-cache entry from a
+   // previous run references rows that no longer exist. `getUserCategorizedTasks`
+   // is wrapped in `unstable_cache` (300s), so a stale entry would serve deleted
+   // rows and silently invalidate task seeding assertions.
+   fs.rmSync(path.join(webRoot, ".next-e2e", "cache"), {
+      recursive: true,
+      force: true,
+   });
+
    // The repository's migration history contains a legacy migration that
    // cannot run on a fresh database. The E2E database is disposable, so push
    // the current schema directly instead of replaying migrations.
@@ -143,7 +152,16 @@ interface NextEnvBackup {
 function backupNextEnv(): void {
    fs.mkdirSync(authDir, { recursive: true });
    const backup: NextEnvBackup = fs.existsSync(nextEnvPath)
-      ? { exists: true, content: fs.readFileSync(nextEnvPath, "utf8") }
+      ? {
+           exists: true,
+           // Next rewrites the generated imports to the active distDir. If a
+           // previous run left `.next-e2e` in place, backing that up verbatim
+           // would make every teardown restore the polluted file. Normalize
+           // back to the checked-in `.next` reference instead.
+           content: fs
+              .readFileSync(nextEnvPath, "utf8")
+              .replaceAll(".next-e2e/dev/types/", ".next/types/"),
+        }
       : { exists: false, content: null };
    fs.writeFileSync(nextEnvBackupPath, JSON.stringify(backup, null, 2));
 }
@@ -179,6 +197,15 @@ const seedUsers: SeedUser[] = [
       role: "PARTICIPANT",
       username: "e2e_three",
       displayName: "E2E Participant Three",
+   },
+   {
+      // Reserved for specs that seed tasks: `getUserCategorizedTasks` is
+      // `unstable_cache`d per user for 300s, so a participant loaded by another
+      // spec would serve that stale list instead of the freshly seeded rows.
+      id: "e2e-participant-4",
+      role: "PARTICIPANT",
+      username: "e2e_four",
+      displayName: "E2E Participant Four",
    },
 ];
 
@@ -291,6 +318,7 @@ async function seed(): Promise<void> {
          ["participant-1.json", 1],
          ["participant-2.json", 2],
          ["participant-3.json", 3],
+         ["participant-4.json", 4],
       ];
       for (const [fileName, index] of stateFiles) {
          fs.writeFileSync(

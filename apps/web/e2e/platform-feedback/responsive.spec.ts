@@ -6,6 +6,7 @@ import {
    seedPlatformForm,
    setPlatformFormRollout,
 } from "../support/database";
+import { expectNoHorizontalOverflow } from "../support/layout";
 import { STORAGE_STATE } from "../support/state";
 
 test.beforeEach(async () => {
@@ -15,15 +16,6 @@ test.beforeEach(async () => {
 
 async function gotoHome(page: Page): Promise<void> {
    await page.goto("/");
-}
-
-async function expectNoHorizontalOverflow(page: Page): Promise<void> {
-   const overflow = await page.evaluate(
-      () =>
-         document.documentElement.scrollWidth -
-         document.documentElement.clientWidth
-   );
-   expect(overflow).toBeLessThanOrEqual(1);
 }
 
 async function expectLocatorInsideViewport(

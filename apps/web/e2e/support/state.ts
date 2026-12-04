@@ -11,6 +11,9 @@ export const STORAGE_STATE = {
    participant1: path.join(authDir, "participant-1.json"),
    participant2: path.join(authDir, "participant-2.json"),
    participant3: path.join(authDir, "participant-3.json"),
+   // Dedicated to task-seeding specs; no other spec loads this user's home
+   // page, so the per-user `userTasks` cache cannot serve a stale list.
+   participant4: path.join(authDir, "participant-4.json"),
 } as const;
 
 export type E2eRole = keyof typeof STORAGE_STATE;

@@ -178,16 +178,38 @@ The upgrade only adds the new index/store; existing rows are preserved.
 
 The daily board shows every daily task, including `COMPLETED` and `CROSSED_OUT` rows.
 
-The weekly board hides a task only when it is linked to a challenge whose results are
-finalized (`Challenge.resultsLockedAt != null`). Everything else stays visible and
-editable, including completed/crossed-out weekly tasks that are unlinked or belong to an
-active/upcoming challenge. `completedChallengeIds` is computed server-side from the task's
-challenge relation and passed to the cockpit; the client never infers it from task status.
+The weekly board shows every weekly task in its calendar week, including tasks linked to a
+challenge whose results are finalized (`Challenge.resultsLockedAt != null`). Those rows
+render **read-only**: a `Locked` pill (`data-testid="weekly-task-lock-badge"`), no drag
+handle, `aria-disabled` checkbox, and no status/delete/scope menu affordances. Writes remain
+blocked server-side by `assertChallengeWritable` and `assertWeeklyTaskEditable`;
+`completedChallengeIds` (computed server-side from the task's challenge relation and passed
+to the cockpit) is only used to decide that read-only presentation state — the client never
+infers it from task status.
 
-Hiding is presentation-only. Hidden tasks remain in IndexedDB and PostgreSQL so progress
-counts, scoring, and finalized results are unchanged. The filter never queues a delete or
-rewrites a challenge result; weekly write protection remains the server-side
-`resultsLockedAt` guard.
+The `Completed X/Y` counter and the rendered list derive from the same `weeklyCategories`
+set filtered by `isTaskInWeeklyWeek`, so a week can never report counts for rows it does not
+show. The `X/Y Goals` badge deliberately stays challenge-scoped (it is the Law L6 lock metric),
+not week-scoped.
+
+### 2.9 Verifying the weekly board
+
+Layout coverage lives in `apps/web/e2e/tasks/weekly-lock-responsive.spec.ts` (360px: badge
+legibility and contrast, no clipping, inert rows, non-draggable locked category, screenshot
+artifact). It seeds a results-locked challenge via `seedLockedWeeklyTask` and runs as
+**participant 4**, a user no other spec loads: `getUserCategorizedTasks` is wrapped in
+`unstable_cache` (300s) keyed by user, so reusing a participant that another spec visits would
+serve that spec's cached list instead of the freshly seeded rows. `prepare.ts` also clears
+`.next-e2e/cache` for the same reason, since it force-resets the database. Any new spec that
+seeds tasks directly through Prisma must likewise use a participant nobody else visits.
+
+For the design check, scope it to application source. Running it against the repo root walks
+generated `playwright-report/` and `test-results/` HTML, whose third-party CSS reports contrast
+failures that are not ours:
+
+```bash
+node "<design-skill>/scripts/check.mjs" apps/web/app apps/web/components apps/web/features
+```
 
 ---
 
