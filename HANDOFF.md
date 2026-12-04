@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-04 (Session 212 — PR #299 review-comment fixes on `feat/ui-for-ypt-settings`)
+> **Last Updated:** 2026-12-04 (Session 213 — PR #302 `feat/platform-feedback` rebased onto `dev` after the PR #299 merge)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,7 +156,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **PR #299 review fixes (Session 212, `feat/ui-for-ypt-settings`):** all 22 review findings are fixed (2 CodeQL + 20 CodeRabbit: 13 inline + 4 outside-diff + 3 follow-up). Commit `704c05a` contains the first 19; the 3 follow-up fixes (fractional-hour clamp, settings cache generation, Serializable settings updates) are staged for the next commit. `npm run typecheck:web`, `npm run test:web` (264 files / 2,806 tests), and `npm run build:web` are green. Apply migration `20261202020000_add_locked_max_counted_to_challenge`, push the follow-up commit, resolve the GitHub review threads, and keep the PR in `In Review` until CI + human review pass.
+> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck`/`test`/`build`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
 >
 > 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Create the `challenge_wrapped_v1` feature flag in the target DB via `/devboard` (key `challenge_wrapped_v1`, `isEnabled = true`, `rolloutMode = TARGETED` for testers → `GLOBAL` for everyone). Wrapped is fail-closed and stays dark until this row exists.
@@ -186,6 +186,15 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 213 — 2026-12-04 (PR #302 `feat/platform-feedback` brought forward onto `dev`)
+
+- **Context:** PR #299 merged into `dev` as merge commit `5456644` (not squashed), so `dev` now contains `f9d5153` — the commit that was PR #302's merge base. Because the base had not moved, GitHub still computed PR #302 against the older `25ef111`, reporting 151 files / +14,312 / −248 of which ~6,990 lines were PR #299's already-merged settings work.
+- **Fix:** Merged `origin/dev` into `feat/platform-feedback` (`bd4670d`). No rebase and no force-push (AGENTS.md §4.3); history and the PR itself are preserved.
+- **Conflicts (2):** `HANDOFF.md` and `apps/web/features/ypt-settings/data/ypt-settings.repository.ts` — both resolved to `dev`'s side. Dev's repository is a strict superset of the branch's old `1527ec6`: it adds `MAX_SERIALIZATION_RETRIES` with `Serializable` isolation + `P2034` retry, the `cacheGeneration` guard against stale in-flight loads, and `getEffectiveYptSettingsStrict(tx)` fail-closed settlement reads. `schema.prisma` auto-merged and holds both `Challenge.lockedMaxCountedDailyStudySeconds` (dev) and the `PlatformFeedback*` models (this branch).
+- **Scope cleanup (3):** `f8073a9` reverted a stray `docs/ypt-settings/README.md` note that came from the obsolete `1527ec6`, and `4558416` removed `adb4115`'s unused `@prisma/config` → `effect@^3.22.1` override, restoring the lockfile to `effect@3.20.0` plus only the `@playwright/test` additions.
+- **Result:** PR diff is now **74 files / +8,084 / −47** with zero `ypt-bot`, `ypt-settings`, `economy`, `leaderboard`, `participant-stats`, `study-logs`, or `challenges` files — only the Platform Feedback slice, its 4 migrations, E2E harness, docs, and the shared UI commit `541c6f5` (required for `max-w-panel-xl`).
+- **NEXT STEP:** See §6.
 
 ### Session 212 — 2026-12-04 (PR #299 review-comment fixes on `feat/ui-for-ypt-settings`)
 
