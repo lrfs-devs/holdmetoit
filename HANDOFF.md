@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-04 (Session 213 — PR #302 `feat/platform-feedback` rebased onto `dev` after the PR #299 merge)
+> **Last Updated:** 2026-12-04 (Session 218 — PR #302 review-comment fixes on `feat/platform-feedback`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,7 +156,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck`/`test`/`build`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
+> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck:web`/`test:web`/`build:web`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
 >
 > 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Create the `challenge_wrapped_v1` feature flag in the target DB via `/devboard` (key `challenge_wrapped_v1`, `isEnabled = true`, `rolloutMode = TARGETED` for testers → `GLOBAL` for everyone). Wrapped is fail-closed and stays dark until this row exists.
@@ -187,6 +187,19 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 218 — 2026-12-04 (PR #302 review-comment fixes on `feat/platform-feedback`)
+
+- **Review scope:** Validated all 17 CodeRabbit findings on PR #302 at `c2d2616` (4 major, 12 minor, 1 outside-diff). All were still applicable to the current code.
+- **Submission/transaction safety:** `submitPlatformFeedbackResponse` now re-claims an unsubmitted response that appears after the initial `updateMany`, so answers cannot be written without a successful claim. P2002 recovery moved outside the failed transaction via a 3-attempt whole-transaction retry; dismissal uses the same retry. Normalized `answerValues` are persisted for poll answers instead of raw client strings.
+- **Admin edit race:** Structure edits and submissions both lock the form row with `SELECT ... FOR UPDATE`. The update transaction re-counts submitted responses under the lock and throws `STRUCTURE_LOCKED` if a submission won the race.
+- **Results consistency:** `getPlatformFeedbackResults` reads the submitted count, text responses, and poll aggregates inside one `RepeatableRead` transaction using the transaction client.
+- **Participant UI:** Restored drafts no longer autosave until the participant edits; rejected response loads show an error with a retry control; `FORM_NOT_ACTIVE`/`FORM_NOT_FOUND` submission failures refresh the pending form so strict popups cannot become stuck.
+- **E2E hardening:** `prepare.ts` targets the same checked database for `db push`, backs up the current `next-env.d.ts` (including absence), derives cookie origin from the shared base URL, and seeds a fourth participant. The close-form journey now proves the popup is visible before closing and gone after, and the draft wait requires both text and poll answers.
+- **Docs:** Corrected root validation commands, removed the unsafe `db push` deployment shortcut, and retired the stale PR #299 next-step instruction.
+- **Verification:** `npm run typecheck` ✅ · `eslint features/platform-feedback e2e` ✅ · Platform Feedback unit tests 70/70 · full web unit suite 273 files / 2,876 tests ✅ · Playwright E2E 15/15 ✅.
+- **Commit automation:** `scripts/commit-pr-302-review-fixes.sh` stages and commits the validated comment fixes. Comments sharing a file are grouped into one commit because Git stages whole files.
+- **NEXT:** Run the commit script, push, resolve the GitHub review threads, and re-run CodeRabbit/CI.
+
 ### Session 213 — 2026-12-04 (PR #302 `feat/platform-feedback` brought forward onto `dev`)
 
 - **Context:** PR #299 merged into `dev` as merge commit `5456644` (not squashed), so `dev` now contains `f9d5153` — the commit that was PR #302's merge base. Because the base had not moved, GitHub still computed PR #302 against the older `25ef111`, reporting 151 files / +14,312 / −248 of which ~6,990 lines were PR #299's already-merged settings work.
@@ -203,7 +216,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Follow-up fixes (second review round):** floored the study-hours clamp in both `daily-hours-modal.tsx` and `admin-hours-override-modal.tsx`; added a cache generation guard to `resetYptSettingsCache`, `fetchSettingsRowSafe`, and `getYptSettingsViewModel` so stale in-flight loads cannot overwrite newer settings; ran `updateYptCronSettings` at `Serializable` isolation with a 3-attempt `P2034` retry loop.
 - **Tests:** Added whole-hour bound tests, modal fractional-clamp tests, a fail-closed settlement regression test, a stale-cache race test, and a serializable-retry test; updated Prisma mocks/fixtures for the new `Challenge` column.
 - **Validation:** `npm run db:generate` ✅ · `npm run typecheck:web` ✅ · `npm run test:web` ✅ (264 files / 2,806 tests) · `npm run build:web` ✅.
-- **NEXT STEP:** Commit/push the follow-up fixes, resolve the GitHub review threads (including the 4 now-stale ones), and keep PR #299 `In Review` until CI + human review pass.
+- **NEXT STEP:** Completed — PR #299 merged into `dev` (`5456644`); retained for history only.
 
 ### Session 211 — 2026-12-02 (DB-based YPT cron & study limit settings on `feat/ui-for-ypt-settings`)
 
