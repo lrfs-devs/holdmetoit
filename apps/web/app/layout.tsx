@@ -14,6 +14,7 @@ import {
 } from "@/features/auth/domain/preview-mode";
 import { FeedbackTriggerButton } from "@/features/feedback/presentation/feedback-trigger-button";
 import { getFeatureFlags } from "@/features/feature-flags/api/server";
+import { PlatformFeedbackGate } from "@/features/platform-feedback/presentation/platform-feedback-gate";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 
 import "./globals.css";
@@ -59,6 +60,7 @@ export default async function RootLayout({
       FEATURE_FLAG_KEYS.pokemon,
       FEATURE_FLAG_KEYS.globalLeaderboard,
       FEATURE_FLAG_KEYS.logrocket,
+      FEATURE_FLAG_KEYS.platformForm,
    ]);
 
    return (
@@ -89,6 +91,11 @@ export default async function RootLayout({
                   />
                </Suspense>
                {children}
+               <Suspense fallback={null}>
+                  <PlatformFeedbackGate
+                     enabled={flags[FEATURE_FLAG_KEYS.platformForm] ?? false}
+                  />
+               </Suspense>
                <FeedbackTriggerButton />
                <Toaster />
             </TooltipProvider>

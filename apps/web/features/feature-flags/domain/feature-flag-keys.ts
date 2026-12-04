@@ -7,6 +7,7 @@ export const FEATURE_FLAG_KEYS = {
    logrocket: "logrocket_v1",
    platformUsername: "platform_username",
    mandatoryFeedback: "mandatory_feedback_v1",
+   platformForm: "platform_form",
 } as const;
 
 export type FeatureFlagKey =

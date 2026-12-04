@@ -37,6 +37,12 @@ function supabaseImagePatterns() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
    reactStrictMode: true,
+   // Keep E2E development output separate from a running `next dev` server.
+   distDir: process.env.NEXT_DIST_DIR || ".next",
+   // Playwright reaches the E2E dev server through 127.0.0.1.
+   allowedDevOrigins: ["127.0.0.1", "localhost"],
+   // Keep the E2E screenshots free of the Next dev-tools overlay.
+   ...(process.env.NEXT_DIST_DIR ? { devIndicators: false } : {}),
    // discord.js ships undici/ws-backed runtime code; keep it out of the
    // server bundle and resolve it from node_modules instead.
    serverExternalPackages: ["@holdmetoit/discord", "discord.js"],

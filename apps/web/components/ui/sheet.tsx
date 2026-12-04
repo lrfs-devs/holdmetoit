@@ -59,7 +59,7 @@ const SheetContent = React.forwardRef<
          {children}
          <SheetPrimitive.Close
             aria-label="Close drawer"
-            className="absolute right-4 top-4 rounded-lg p-1 text-text-tertiary transition-colors hover:bg-surface-nested hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+            className="absolute right-4 top-4 rounded-lg p-1 text-text-tertiary transition-colors hover:bg-surface-nested hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
          >
             <X className="h-4 w-4" />
          </SheetPrimitive.Close>
