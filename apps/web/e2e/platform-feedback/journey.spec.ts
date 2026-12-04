@@ -118,22 +118,27 @@ test.describe.serial("platform feedback cross-role journey", () => {
    });
 
    test("closing the form stops new participant popups", async () => {
-      const adminPage = await adminContext.newPage();
-      await adminPage.goto("/admin/feedback");
-      await closeForm(adminPage, title);
-
-      const freshContext = await newRoleContext(
-         adminPage.context().browser()!,
-         "participant1"
+      const pendingContext = await newRoleContext(
+         adminContext.browser()!,
+         "participant3"
       );
       try {
-         const freshPage = await freshContext.newPage();
-         await freshPage.goto("/");
+         const pendingPage = await pendingContext.newPage();
+         await pendingPage.goto("/");
          await expect(
-            freshPage.getByRole("dialog", { name: title })
+            pendingPage.getByRole("dialog", { name: title })
+         ).toBeVisible();
+
+         const adminPage = await adminContext.newPage();
+         await adminPage.goto("/admin/feedback");
+         await closeForm(adminPage, title);
+
+         await pendingPage.reload();
+         await expect(
+            pendingPage.getByRole("dialog", { name: title })
          ).toHaveCount(0);
       } finally {
-         await freshContext.close();
+         await pendingContext.close();
       }
    });
 });
