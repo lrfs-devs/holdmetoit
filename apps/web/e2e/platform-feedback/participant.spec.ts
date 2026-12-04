@@ -44,6 +44,12 @@ test.describe("platform feedback participant flow", () => {
    }) => {
       const form = await seedPlatformForm(textAndPollForm());
       const title = form.title;
+      const pollQuestion = form.questions.find(
+         (question) => question.type === "CHOICE"
+      )!;
+      const morningOptionId = pollQuestion.options.find(
+         (option) => option.label === "Morning"
+      )!.id;
 
       await gotoHome(page);
       const dialog = page.getByRole("dialog", { name: title });
@@ -70,23 +76,25 @@ test.describe("platform feedback participant flow", () => {
       await textarea.fill("Small groups help");
       await dialog.getByRole("radio", { name: "Morning" }).check();
 
-      await page.waitForFunction(() =>
-         Object.values(window.localStorage).some((value) => {
-            try {
-               const draft = JSON.parse(value) as {
-                  v?: number;
-                  answers?: Record<string, string>;
-               };
-               return (
-                  draft.v === 3 &&
-                  Object.values(draft.answers ?? {}).includes(
-                     "Small groups help"
-                  )
-               );
-            } catch {
-               return false;
-            }
-         })
+      await page.waitForFunction(
+         ({ text, optionId }) =>
+            Object.values(window.localStorage).some((value) => {
+               try {
+                  const draft = JSON.parse(value) as {
+                     v?: number;
+                     answers?: Record<string, string>;
+                  };
+                  const answers = Object.values(draft.answers ?? {});
+                  return (
+                     draft.v === 3 &&
+                     answers.includes(text) &&
+                     answers.includes(optionId)
+                  );
+               } catch {
+                  return false;
+               }
+            }),
+         { text: "Small groups help", optionId: morningOptionId }
       );
 
       await page.reload();
