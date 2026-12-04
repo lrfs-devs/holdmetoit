@@ -57,6 +57,7 @@ export function PlatformFeedbackPopup({
    const [isPending, startTransition] = useTransition();
    const handledFormIds = useRef<Set<string>>(new Set());
    const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
+   const hasEditedDraft = useRef(false);
    const questionSignature = useMemo(
       () =>
          feedback.questions
@@ -81,12 +82,17 @@ export function PlatformFeedbackPopup({
          userId,
          questionSignature
       );
+      hasEditedDraft.current = false;
       setAnswers(draft ?? {});
       setErrors({});
       setIsOpen(!handledFormIds.current.has(feedback.id));
    }, [feedback.id, userId, questionSignature]);
 
    useEffect(() => {
+      if (!hasEditedDraft.current) {
+         return;
+      }
+
       const timer = window.setTimeout(() => {
          writePlatformFeedbackDraft(
             feedback.id,
@@ -173,6 +179,12 @@ export function PlatformFeedbackPopup({
 
          if (!result.ok) {
             toast.error(result.message ?? "Could not submit feedback.");
+            if (
+               result.code === "FORM_NOT_ACTIVE" ||
+               result.code === "FORM_NOT_FOUND"
+            ) {
+               router.refresh();
+            }
             return;
          }
 
@@ -264,6 +276,7 @@ export function PlatformFeedbackPopup({
                                     }
                                     value={answers[question.id] ?? ""}
                                     onValueChange={(value) => {
+                                       hasEditedDraft.current = true;
                                        setAnswers((current) => ({
                                           ...current,
                                           [question.id]: value,
@@ -344,6 +357,7 @@ export function PlatformFeedbackPopup({
                                  fieldError ? `${fieldId}-error` : undefined
                               }
                               onChange={(event) => {
+                                 hasEditedDraft.current = true;
                                  setAnswers((current) => ({
                                     ...current,
                                     [question.id]: event.target.value,
