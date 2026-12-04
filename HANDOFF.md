@@ -187,6 +187,27 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 220 — 2026-12-04 (Verification gaps closed on `fix/previous-challenge-weekly-todos`)
+
+- **Design check, 0 FAIL:** the two reported failures were Playwright's own report CSS. Scoping the checker to `apps/web/app apps/web/components apps/web/features` returns **0 FAIL, 8 WARN** (the ratified violet Dusk primitives). Root-level scans caught generated `playwright-report/`/`test-results/` HTML; those paths are untouched.
+- **Real 360px verification:** added `apps/web/e2e/tasks/weekly-lock-responsive.spec.ts` running as **participant 2** at 360×800. Asserts badge legibility (≥11px), AA contrast via the `--color-text-secondary`/`--color-surface-nested` tokens, no row clipping, inert locked rows, a non-draggable locked category, no horizontal overflow, and writes `weekly-lock-360.png`. Screenshot reviewed: badges inline, titles wrap, `1/2 Completed` matches the list.
+- **Harness bugs found and fixed while verifying:**
+   1. `prepare.ts` force-resets the DB but left `.next-e2e/cache`, so `getUserCategorizedTasks` (`unstable_cache`, 300s) served rows from a deleted database. Now cleared in `applySchema()`.
+   2. `backupNextEnv` captured an already-rewritten `next-env.d.ts`, so teardown kept restoring the polluted `.next-e2e` imports. Now normalized to `.next/types/` on backup.
+- **Test extraction:** `expectNoHorizontalOverflow` moved to `e2e/support/layout.ts` and reused by `platform-feedback/responsive.spec.ts`.
+- **Verification:** e2e `tasks/weekly-lock-responsive` + `platform-feedback/{responsive,visual}` = 5/5, stable across `--repeat-each=2`; `typecheck:web` 0; `git status` shows no `next-env.d.ts` diff.
+- **NEXT STEP:** run `npm run test:web` and `npm run lint:web`, then open the PR to `dev`.
+
+### Session 219 — 2026-12-04 (Previous-challenge weekly todos on `fix/previous-challenge-weekly-todos`)
+
+- **Bug:** The Weekly Todos card counted previous-challenge (results-locked) goals in `X/Y Completed` and `X/Y Goals` but never rendered them, so the week showed "No weekly todos for this week" while the header claimed 7/10 completed.
+- **Root cause:** `isWeeklyTaskVisible` / `visibleWeeklyCategories` filtered out every weekly task whose `challengeId` was in `completedChallengeIds`, while `totalWeeklyTasksForWeek` and `weeklyScopedCounts` were computed over the unfiltered `weeklyCategories`.
+- **Fix:** Removed the visibility filter and `visibleWeeklyTasksCount`, so the counter and the list share one filtered source (`weeklyCategories` + `isTaskInWeeklyWeek`). Locked rows now render **inline** in their category as read-only: `data-testid="weekly-task-lock-badge"`, no drag handle, `aria-disabled` checkbox with no click handler, and no status/delete/scope menus. Drag-start, `moveCategoryToDayAction`, and `CategoryMenuItems` disable for categories containing locked goals.
+- **Server contract unchanged:** locked goals were already non-writable (`assertChallengeWritable` / `assertWeeklyTaskEditable`); this only stops the UI from offering writes the server rejects.
+- **Tests:** New `cockpit-tasks-previous-challenge.test.tsx` (5 tests: count/list invariant, read-only affordances, inert click, unlocked rows still interactive, week paging). Flipped the two tests that asserted the old hiding behaviour. Study-logs presentation 17 files / 186 tests ✅; `features/tasks` 15 files / 251 tests ✅; `typecheck:web` 0.
+- **Docs:** `docs/tasks/README.md` §2.8 rewritten.
+- **NEXT STEP:** Review/open the PR to `dev`, then run `npm run test:web` and `npm run lint:web` before merge.
+
 ### Session 218 — 2026-12-04 (PR #302 review-comment fixes on `feat/platform-feedback`)
 
 - **Review scope:** Validated all 17 CodeRabbit findings on PR #302 at `c2d2616` (4 major, 12 minor, 1 outside-diff). All were still applicable to the current code.
@@ -380,7 +401,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ### Session 190 — 2026-11-02 (Cockpit task visibility on `afnan-jr`)
 
-- **Visibility rule:** daily shows every task, including `COMPLETED` and `CROSSED_OUT`. Weekly hides only tasks bound to a results-locked challenge (`completedChallengeIds` from `Challenge.resultsLockedAt`); all other weekly tasks stay visible/editable. Hiding is presentation-only; no queue/delete or result rewrite.
+- **Visibility rule (SUPERSEDED by Session 219):** daily shows every task, including `COMPLETED` and `CROSSED_OUT`. Session 219 replaced the "hide results-locked weekly tasks" rule with read-only inline rendering; see §7 Session 219 and `docs/tasks/README.md` §2.8.
 - **Bug outcome:** the locked October weekly goals (including `36af5dc5-7f03-4e2e-91b4-56fae52ea988`) are hidden because their challenge results are locked. Daily completed/crossed-out rows remain visible; no production writes or accountability deletions.
 - **Correction to Session 189:** daily challenge auto-linking is intentional per `FEATURES.md` (every task created after enrollment is stamped to the challenge); only weekly challenge-linked tasks are accountability conditions. The weekly-only lock guard stays. Revert the daily auto-link suppression in `createTask`/sync `CREATE`, and remove the repair script's “unlink 227 daily links” classification before any `--apply`.
 - **Tests:** web `234 files / 2,291 tests`; `typecheck:web` 0; `lint:web` 0 errors.
