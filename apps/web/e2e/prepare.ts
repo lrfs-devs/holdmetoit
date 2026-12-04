@@ -198,6 +198,15 @@ const seedUsers: SeedUser[] = [
       username: "e2e_three",
       displayName: "E2E Participant Three",
    },
+   {
+      // Reserved for specs that seed tasks: `getUserCategorizedTasks` is
+      // `unstable_cache`d per user for 300s, so a participant loaded by another
+      // spec would serve that stale list instead of the freshly seeded rows.
+      id: "e2e-participant-4",
+      role: "PARTICIPANT",
+      username: "e2e_four",
+      displayName: "E2E Participant Four",
+   },
 ];
 
 interface SessionSeed {
@@ -309,6 +318,7 @@ async function seed(): Promise<void> {
          ["participant-1.json", 1],
          ["participant-2.json", 2],
          ["participant-3.json", 3],
+         ["participant-4.json", 4],
       ];
       for (const [fileName, index] of stateFiles) {
          fs.writeFileSync(

@@ -197,9 +197,11 @@ not week-scoped.
 Layout coverage lives in `apps/web/e2e/tasks/weekly-lock-responsive.spec.ts` (360px: badge
 legibility and contrast, no clipping, inert rows, non-draggable locked category, screenshot
 artifact). It seeds a results-locked challenge via `seedLockedWeeklyTask` and runs as
-**participant 2**: `getUserCategorizedTasks` is wrapped in `unstable_cache` (300s) keyed by
-user, so reusing a participant that another spec loads would serve stale rows. `prepare.ts`
-also clears `.next-e2e/cache` for the same reason, since it force-resets the database.
+**participant 4**, a user no other spec loads: `getUserCategorizedTasks` is wrapped in
+`unstable_cache` (300s) keyed by user, so reusing a participant that another spec visits would
+serve that spec's cached list instead of the freshly seeded rows. `prepare.ts` also clears
+`.next-e2e/cache` for the same reason, since it force-resets the database. Any new spec that
+seeds tasks directly through Prisma must likewise use a participant nobody else visits.
 
 For the design check, scope it to application source. Running it against the repo root walks
 generated `playwright-report/` and `test-results/` HTML, whose third-party CSS reports contrast

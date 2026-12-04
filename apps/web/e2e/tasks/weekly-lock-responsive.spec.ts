@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
-   E2E_PARTICIPANT_2_ID,
+   E2E_PARTICIPANT_4_ID,
    resetSeededTasks,
    seedLockedWeeklyTask,
 } from "../support/database";
@@ -117,13 +117,13 @@ async function openWeeklyBoard(page: import("@playwright/test").Page) {
 
 test.describe("weekly todos with results-locked challenge goals", () => {
    test.use({
-      storageState: STORAGE_STATE.participant2,
+      storageState: STORAGE_STATE.participant4,
       viewport: mobileViewport,
    });
 
    test.beforeEach(async () => {
       await resetSeededTasks();
-      await seedLockedWeeklyTask(E2E_PARTICIPANT_2_ID);
+      await seedLockedWeeklyTask(E2E_PARTICIPANT_4_ID);
    });
 
    test.afterEach(async () => {

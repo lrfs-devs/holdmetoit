@@ -2645,8 +2645,15 @@ export function CockpitTasksSection({
             })
          )
       );
+      // Recheck the results lock here as well: a daily category can share its
+      // record with a weekly one, and a locked goal must block deletion of the
+      // shared record regardless of which menu opened the confirmation.
+      const hasResultsLockedTasks = [
+         ...(dailyTargetCat?.tasks ?? []),
+         ...(weeklyTargetCat?.tasks ?? []),
+      ].some(isTaskResultsLocked);
 
-      if (hasLockedTasks || hasGraceLockedTasks) {
+      if (hasLockedTasks || hasGraceLockedTasks || hasResultsLockedTasks) {
          setDeleteCategoryModal(null);
          return;
       }
@@ -3219,7 +3226,13 @@ export function CockpitTasksSection({
       e.stopPropagation();
       const pool = column === "daily" ? dailyCategories : weeklyCategories;
       const sourceTask = pool[catIdx]?.tasks.find((t) => t.id === taskId);
-      if (sourceTask && isTaskResultsLocked(sourceTask)) {
+      // The results lock only governs weekly goals; legacy daily challenge
+      // links stay draggable (docs/tasks/README.md §2.8).
+      if (
+         column === "weekly" &&
+         sourceTask &&
+         isTaskResultsLocked(sourceTask)
+      ) {
          return;
       }
       const sourceDateKey = sourceTask
@@ -3644,6 +3657,10 @@ export function CockpitTasksSection({
                   id: t.id,
                   userId: userId ?? null,
                   categoryId: res.targetCategoryId!,
+                  // `putLocalTasks` replaces the whole record, so the existing
+                  // challenge link must be carried over or a locked goal would
+                  // lose its read-only state until a sync restores it.
+                  challengeId: t.challengeId ?? null,
                   title: t.text,
                   taskType: res.targetTaskType,
                   sortOrder: idx,
@@ -4889,6 +4906,21 @@ export function CockpitTasksSection({
                                  dragOverInfo.targetColumn === "daily" &&
                                  dragOverInfo.targetCatIdx === catIdx;
 
+                              // A daily category can share its record with a
+                              // weekly one, so a results-locked weekly goal in
+                              // the matching category must also protect this
+                              // menu from deleting the shared record.
+                              const matchingWeeklyCat = weeklyCategories.find(
+                                 (c) =>
+                                    cat.id
+                                       ? c.id === cat.id
+                                       : c.name === cat.name
+                              );
+                              const dailyHasResultsLockedTasks = [
+                                 ...cat.tasks,
+                                 ...(matchingWeeklyCat?.tasks ?? []),
+                              ].some(isTaskResultsLocked);
+
                               return (
                                  <div
                                     key={cat.id || cat.name}
@@ -4974,6 +5006,9 @@ export function CockpitTasksSection({
                                                          isChallengeActive={
                                                             hasChallengeContext
                                                          }
+                                                         hasResultsLockedTasks={
+                                                            dailyHasResultsLockedTasks
+                                                         }
                                                          cat={cat}
                                                          catType="daily"
                                                          dailyCategories={
@@ -5043,6 +5078,9 @@ export function CockpitTasksSection({
                                           <CategoryMenuItems
                                              isChallengeActive={
                                                 hasChallengeContext
+                                             }
+                                             hasResultsLockedTasks={
+                                                dailyHasResultsLockedTasks
                                              }
                                              cat={cat}
                                              catType="daily"

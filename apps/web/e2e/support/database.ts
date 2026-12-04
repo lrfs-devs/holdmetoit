@@ -1,5 +1,6 @@
 export const E2E_PARTICIPANT_1_ID = "e2e-participant-1";
 export const E2E_PARTICIPANT_2_ID = "e2e-participant-2";
+export const E2E_PARTICIPANT_4_ID = "e2e-participant-4";
 
 export type RolloutMode = "GLOBAL" | "DISABLED" | "TARGETED";
 import type { Prisma } from "@prisma/client";
