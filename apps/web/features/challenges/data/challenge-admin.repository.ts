@@ -17,7 +17,7 @@ import {
 import { computeEventDetailsDiff } from "@/features/challenges/domain/event-audit-diff";
 import { buildTeamTombstoneName } from "@/features/challenges/domain/team-deletion";
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
-import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
+import { getEffectiveYptSettingsStrict } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { aggregateTeamScores } from "@/features/leaderboard/domain/leaderboard";
 import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 import { getOrCreateWallet } from "@/features/economy/data/wallet.repository";
@@ -232,6 +232,11 @@ export async function lockChallengeResults(
       );
 
       // 3. Guarded transition: exactly one caller can claim the lock.
+      //    Settlement must fail closed: read settings strictly through the
+      //    transaction so a failed query rolls back before finalizing results.
+      const settings = await getEffectiveYptSettingsStrict(tx);
+      const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
+
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
          where: { id: challengeId, isDeleted: false, resultsLockedAt: null },
@@ -241,6 +246,7 @@ export async function lockChallengeResults(
                   ? now
                   : challenge.endAt,
             resultsLockedAt: now,
+            lockedMaxCountedDailyStudySeconds: maxCountedSeconds,
          },
       });
 
@@ -278,9 +284,6 @@ export async function lockChallengeResults(
       //    Equal team totals never punish — every team at the max is a winner.
       //    In SOLOS format, participants compete individually: no team penalty applies.
       const isSoloChallenge = challenge.format === "SOLOS";
-
-      const settings = await getEffectiveYptSettings();
-      const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
 
       const teamTotals = aggregateTeamScores(
          challenge.teams,
@@ -533,6 +536,7 @@ export async function unlockChallengeResults(
          },
          data: {
             resultsLockedAt: null,
+            lockedMaxCountedDailyStudySeconds: null,
             ...(restoredEndAt ? { endAt: restoredEndAt } : {}),
          },
       });

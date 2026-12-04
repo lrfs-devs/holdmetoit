@@ -21,6 +21,23 @@ function formatBoundLabel(seconds: number): string {
 }
 
 /**
+ * Guarantees the range contains at least one whole-hour target so the
+ * whole-hour enrollment input always has something valid to submit.
+ * If the configured range straddles no hour boundary, the upper bound widens
+ * to the next whole hour (the minimum stays untouched).
+ */
+export function ensureWholeHourTargetRange(
+   minSeconds: number,
+   maxSeconds: number
+): { minSeconds: number; maxSeconds: number } {
+   const minWholeHour = Math.ceil(minSeconds / 3_600) * 3_600;
+   if (minWholeHour <= maxSeconds) {
+      return { minSeconds, maxSeconds };
+   }
+   return { minSeconds, maxSeconds: minWholeHour };
+}
+
+/**
  * Validates declared weekly target study time in seconds (Law L7 / Law L8).
  * Must be an integer within `[minSeconds, maxSeconds]` (defaults: 1h .. 105h).
  */

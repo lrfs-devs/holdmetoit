@@ -64,6 +64,16 @@ describe("ypt-settings domain", () => {
       expect(result.effective.maxCountedDailyStudySeconds).toBe(60_000);
    });
 
+   it("widens a narrow weekly-target range so a whole-hour target exists", () => {
+      const result = resolveYptSettings({
+         minWeeklyTargetSeconds: 5_400,
+         maxWeeklyTargetSeconds: 6_300,
+      });
+
+      expect(result.effective.minWeeklyTargetSeconds).toBe(5_400);
+      expect(result.effective.maxWeeklyTargetSeconds).toBe(7_200);
+   });
+
    it("deduplicates and trims parsed group IDs", () => {
       expect(parseYptGroupIdsList([" 100 ", "200", "100", ""])).toEqual([
          "100",

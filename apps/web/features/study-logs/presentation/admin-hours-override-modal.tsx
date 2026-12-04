@@ -92,7 +92,10 @@ export function AdminHoursOverrideModal({
       }
       const val = parseInt(clean, 10);
       if (isNaN(val)) return;
-      const clamped = Math.max(0, Math.min(maxDailyLogSeconds / 3_600, val));
+      const clamped = Math.max(
+         0,
+         Math.min(Math.floor(maxDailyLogSeconds / 3_600), val)
+      );
       setHours(String(clamped));
    };
 
@@ -684,12 +687,12 @@ export function AdminHoursOverrideModal({
                   >
                      <div>
                         <span className="block text-meta text-text-tertiary mb-1">
-                           Hours (0–20)
+                           Hours (0–{Math.floor(maxDailyLogSeconds / 3_600)})
                         </span>
                         <Input
                            type="number"
                            min="0"
-                           max="20"
+                           max={Math.floor(maxDailyLogSeconds / 3_600)}
                            placeholder="0"
                            value={hours}
                            disabled={

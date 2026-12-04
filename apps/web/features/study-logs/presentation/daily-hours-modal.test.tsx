@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactElement } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { DailyHoursModal } from "./daily-hours-modal";
 
 afterEach(cleanup);
@@ -118,6 +118,27 @@ describe("DailyHoursModal", () => {
       expect(html).not.toContain("Yesterday (2026-10-03)");
       expect(html).not.toContain("Today (2026-10-04)");
       expect(html).not.toContain("Previously committed");
+   });
+
+   it("clamps the hours input to whole hours when the daily limit is fractional", () => {
+      render(
+         createElement(DailyHoursModal, {
+            challengeId: "chal-1",
+            isOpen: true,
+            onClose: vi.fn(),
+            todayDate: "2026-10-04",
+            todayDayNumber: 2,
+            todayLoggedSeconds: 0,
+            maxDailyLogSeconds: 5_400,
+         })
+      );
+
+      const hoursInput = document.querySelector(
+         "#daily-hours-hours"
+      ) as HTMLInputElement;
+      fireEvent.change(hoursInput, { target: { value: "2" } });
+
+      expect(hoursInput.value).toBe("1");
    });
 
    it("renders null when isOpen is false", () => {

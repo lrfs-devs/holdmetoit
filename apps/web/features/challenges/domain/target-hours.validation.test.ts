@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { validateWeeklyTargetSeconds } from "./target-hours.validation";
+import {
+   ensureWholeHourTargetRange,
+   validateWeeklyTargetSeconds,
+} from "./target-hours.validation";
+
+describe("ensureWholeHourTargetRange", () => {
+   it("widens the upper bound when no whole hour fits the range", () => {
+      expect(ensureWholeHourTargetRange(5_400, 6_300)).toEqual({
+         minSeconds: 5_400,
+         maxSeconds: 7_200,
+      });
+   });
+
+   it("leaves ranges that already contain a whole hour unchanged", () => {
+      expect(ensureWholeHourTargetRange(3_600, 7_200)).toEqual({
+         minSeconds: 3_600,
+         maxSeconds: 7_200,
+      });
+      expect(ensureWholeHourTargetRange(5_400, 10_800)).toEqual({
+         minSeconds: 5_400,
+         maxSeconds: 10_800,
+      });
+   });
+});
 
 describe("validateWeeklyTargetSeconds", () => {
    it("accepts valid weekly targets between 1h and 105h", () => {
