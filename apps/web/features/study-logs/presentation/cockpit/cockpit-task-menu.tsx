@@ -347,6 +347,7 @@ interface CategoryMenuItemsProps {
    effectiveTodayDate: string;
    dayOptions: ChallengeDayOption[];
    isChallengeActive?: boolean;
+   hasResultsLockedTasks?: boolean;
    onMoveCategoryToDay: (targetDateKey: string) => void;
    onRenameCategory: () => void;
    onDeleteCategory: () => void;
@@ -364,6 +365,7 @@ export function CategoryMenuItems({
    effectiveTodayDate,
    dayOptions,
    isChallengeActive = true,
+   hasResultsLockedTasks = false,
    onMoveCategoryToDay,
    onRenameCategory,
    onDeleteCategory,
@@ -393,8 +395,10 @@ export function CategoryMenuItems({
       )
    );
 
+   const hasLockedTasks = hasGraceLockedTasks || hasResultsLockedTasks;
+
    const eligibleDays =
-      catIdx === -1 || (!isDaily && hasGraceLockedTasks)
+      catIdx === -1 || (!isDaily && hasLockedTasks)
          ? []
          : dayOptions.filter((opt) => {
               if (isDaily) {
@@ -483,12 +487,12 @@ export function CategoryMenuItems({
             <span>Rename Category</span>
          </Item>
 
-         {hasPastTasks || hasGraceLockedTasks ? (
+         {hasPastTasks || hasLockedTasks ? (
             <Item
                disabled
                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-text-tertiary cursor-not-allowed text-left opacity-50"
                title={
-                  hasGraceLockedTasks
+                  hasLockedTasks
                      ? "Categories containing locked weekly goals cannot be deleted"
                      : "Categories containing tasks on past challenge days cannot be deleted"
                }
