@@ -19,13 +19,18 @@ const databaseUrl =
    process.env.E2E_DATABASE_URL?.trim() ||
    process.env.DATABASE_URL?.trim() ||
    DEFAULT_DATABASE_URL;
-const directUrl =
-   process.env.E2E_DATABASE_URL?.trim() ||
-   process.env.DIRECT_URL?.trim() ||
-   databaseUrl;
+// The disposable database must be the same target for the guard and the
+// schema reset. Never let a separate DIRECT_URL bypass the E2E check.
+const directUrl = databaseUrl;
 
 process.env.DATABASE_URL = databaseUrl;
 process.env.DIRECT_URL = directUrl;
+
+const baseUrl =
+   process.env.E2E_BASE_URL?.trim() ||
+   process.env.AUTH_URL?.trim() ||
+   "http://127.0.0.1:3100";
+const cookieDomain = new URL(baseUrl).hostname;
 
 function databaseNameFromUrl(url: string): string {
    const parsed = new URL(url);
@@ -130,20 +135,17 @@ async function applyCheckConstraints(): Promise<void> {
    }
 }
 
+interface NextEnvBackup {
+   exists: boolean;
+   content: string | null;
+}
+
 function backupNextEnv(): void {
    fs.mkdirSync(authDir, { recursive: true });
-   try {
-      const headVersion = execFileSync(
-         "git",
-         ["show", "HEAD:apps/web/next-env.d.ts"],
-         { cwd: repoRoot, encoding: "utf8" }
-      );
-      fs.writeFileSync(nextEnvBackupPath, headVersion);
-   } catch {
-      if (fs.existsSync(nextEnvPath)) {
-         fs.copyFileSync(nextEnvPath, nextEnvBackupPath);
-      }
-   }
+   const backup: NextEnvBackup = fs.existsSync(nextEnvPath)
+      ? { exists: true, content: fs.readFileSync(nextEnvPath, "utf8") }
+      : { exists: false, content: null };
+   fs.writeFileSync(nextEnvBackupPath, JSON.stringify(backup, null, 2));
 }
 
 interface SeedUser {
@@ -172,6 +174,12 @@ const seedUsers: SeedUser[] = [
       username: "e2e_two",
       displayName: "E2E Participant Two",
    },
+   {
+      id: "e2e-participant-3",
+      role: "PARTICIPANT",
+      username: "e2e_three",
+      displayName: "E2E Participant Three",
+   },
 ];
 
 interface SessionSeed {
@@ -185,7 +193,7 @@ function storageState(session: SessionSeed) {
          {
             name: "authjs.session-token",
             value: session.token,
-            domain: "127.0.0.1",
+            domain: cookieDomain,
             path: "/",
             expires: Math.floor(session.expires.getTime() / 1000),
             httpOnly: true,
@@ -282,6 +290,7 @@ async function seed(): Promise<void> {
          ["admin.json", 0],
          ["participant-1.json", 1],
          ["participant-2.json", 2],
+         ["participant-3.json", 3],
       ];
       for (const [fileName, index] of stateFiles) {
          fs.writeFileSync(

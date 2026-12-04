@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:3100";
+const baseURL = process.env.E2E_BASE_URL?.trim() || "http://127.0.0.1:3100";
+process.env.E2E_BASE_URL = baseURL;
 
 const e2eDatabaseUrl =
    process.env.E2E_DATABASE_URL?.trim() ||
@@ -44,6 +45,7 @@ export default defineConfig({
          DIRECT_URL: e2eDatabaseUrl,
          AUTH_URL: baseURL,
          NEXTAUTH_URL: baseURL,
+         E2E_BASE_URL: baseURL,
          AUTH_TRUST_HOST: "true",
          AUTH_SECRET:
             "e2e-platform-feedback-secret-0123456789abcdef0123456789abcdef",

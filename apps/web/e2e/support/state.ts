@@ -10,6 +10,7 @@ export const STORAGE_STATE = {
    admin: path.join(authDir, "admin.json"),
    participant1: path.join(authDir, "participant-1.json"),
    participant2: path.join(authDir, "participant-2.json"),
+   participant3: path.join(authDir, "participant-3.json"),
 } as const;
 
 export type E2eRole = keyof typeof STORAGE_STATE;
