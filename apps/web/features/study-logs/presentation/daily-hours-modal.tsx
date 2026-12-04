@@ -214,7 +214,10 @@ export function DailyHoursModal({
       }
       const val = parseInt(clean, 10);
       if (isNaN(val)) return;
-      const clamped = Math.max(0, Math.min(maxDailyLogSeconds / 3_600, val));
+      const clamped = Math.max(
+         0,
+         Math.min(Math.floor(maxDailyLogSeconds / 3_600), val)
+      );
       setHours(String(clamped));
       if (clamped > 0) {
          setIsLeaveMode(false);

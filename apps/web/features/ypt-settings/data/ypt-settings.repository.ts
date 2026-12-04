@@ -22,10 +22,19 @@ const logger = createLogger("ypt-settings.repository");
 
 export const YPT_CRON_SETTINGS_ID = "default";
 const SETTINGS_CACHE_TTL_MS = 15_000;
+const MAX_SERIALIZATION_RETRIES = 3;
 
 let cachedRow: RawYptSettingsRow | null | undefined = undefined;
 let cachedAt = 0;
 let inflightRow: Promise<RawYptSettingsRow | null> | null = null;
+let cacheGeneration = 0;
+
+function isSerializationConflict(error: unknown): boolean {
+   return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+   );
+}
 
 export interface SettingsActor {
    id: string;
@@ -37,6 +46,7 @@ export interface SettingsActor {
  * Clears the in-process YptCronSettings cache.
  */
 export function resetYptSettingsCache(): void {
+   cacheGeneration += 1;
    cachedRow = undefined;
    cachedAt = 0;
    inflightRow = null;
@@ -96,10 +106,14 @@ async function fetchSettingsRowSafe(
       return load();
    }
 
+   const generation = cacheGeneration;
+
    inflightRow = load()
       .then((row) => {
-         cachedRow = row;
-         cachedAt = Date.now();
+         if (generation === cacheGeneration) {
+            cachedRow = row;
+            cachedAt = Date.now();
+         }
          return row;
       })
       .finally(() => {
@@ -141,6 +155,8 @@ export async function getEffectiveYptSettingsStrict(
  * Returns the full DevBoard view model including overrides, fallbacks, and sources.
  */
 export async function getYptSettingsViewModel(): Promise<YptSettingsViewModel> {
+   const generation = cacheGeneration;
+
    const row = await prisma.yptCronSettings.findUnique({
       where: { id: YPT_CRON_SETTINGS_ID },
       include: {
@@ -154,8 +170,10 @@ export async function getYptSettingsViewModel(): Promise<YptSettingsViewModel> {
       },
    });
 
-   cachedRow = row;
-   cachedAt = Date.now();
+   if (generation === cacheGeneration) {
+      cachedRow = row;
+      cachedAt = Date.now();
+   }
 
    const env = getServerEnv();
    const resolved = resolveYptSettings(row, {
@@ -178,147 +196,168 @@ export async function updateYptCronSettings(
    auditReason?: string,
    actionType: AuditEventType = "YPT_SETTINGS_UPDATED"
 ): Promise<YptSettingsViewModel> {
-   await prisma.$transaction(async (tx) => {
-      const existing = await tx.yptCronSettings.findUnique({
-         where: { id: YPT_CRON_SETTINGS_ID },
-      });
+   for (let attempt = 0; attempt < MAX_SERIALIZATION_RETRIES; attempt += 1) {
+      try {
+         await prisma.$transaction(
+            async (tx) => {
+               const existing = await tx.yptCronSettings.findUnique({
+                  where: { id: YPT_CRON_SETTINGS_ID },
+               });
 
-      const merged = resolveYptSettings(
-         {
-            ...existing,
-            ...input,
-         },
-         { YPT_GROUP_IDS: getServerEnv().YPT_GROUP_IDS }
-      );
+               const merged = resolveYptSettings(
+                  {
+                     ...existing,
+                     ...input,
+                  },
+                  { YPT_GROUP_IDS: getServerEnv().YPT_GROUP_IDS }
+               );
 
-      const nextCounted =
-         input.maxCountedDailyStudySeconds !== undefined
-            ? input.maxCountedDailyStudySeconds
-            : (existing?.maxCountedDailyStudySeconds ?? null);
-      const nextRawMax =
-         input.maxDailyStudySeconds !== undefined
-            ? input.maxDailyStudySeconds
-            : (existing?.maxDailyStudySeconds ?? null);
+               const nextCounted =
+                  input.maxCountedDailyStudySeconds !== undefined
+                     ? input.maxCountedDailyStudySeconds
+                     : (existing?.maxCountedDailyStudySeconds ?? null);
+               const nextRawMax =
+                  input.maxDailyStudySeconds !== undefined
+                     ? input.maxDailyStudySeconds
+                     : (existing?.maxDailyStudySeconds ?? null);
 
-      const effectiveCounted =
-         nextCounted ?? merged.fallbacks.maxCountedDailyStudySeconds;
-      const effectiveRawMax =
-         nextRawMax ?? merged.fallbacks.maxDailyStudySeconds;
+               const effectiveCounted =
+                  nextCounted ?? merged.fallbacks.maxCountedDailyStudySeconds;
+               const effectiveRawMax =
+                  nextRawMax ?? merged.fallbacks.maxDailyStudySeconds;
 
-      if (effectiveCounted > effectiveRawMax) {
-         throw new Error(
-            "Daily leaderboard limit cannot exceed the full daily max log limit."
+               if (effectiveCounted > effectiveRawMax) {
+                  throw new Error(
+                     "Daily leaderboard limit cannot exceed the full daily max log limit."
+                  );
+               }
+
+               const nextMinTarget =
+                  input.minWeeklyTargetSeconds !== undefined
+                     ? input.minWeeklyTargetSeconds
+                     : (existing?.minWeeklyTargetSeconds ?? null);
+               const nextMaxTarget =
+                  input.maxWeeklyTargetSeconds !== undefined
+                     ? input.maxWeeklyTargetSeconds
+                     : (existing?.maxWeeklyTargetSeconds ?? null);
+
+               const effectiveMinTarget =
+                  nextMinTarget ?? merged.fallbacks.minWeeklyTargetSeconds;
+               const effectiveMaxTarget =
+                  nextMaxTarget ?? merged.fallbacks.maxWeeklyTargetSeconds;
+
+               if (effectiveMinTarget > effectiveMaxTarget) {
+                  throw new Error(
+                     "Minimum weekly target cannot exceed maximum weekly target."
+                  );
+               }
+
+               const normalizedTargetBounds = ensureWholeHourTargetRange(
+                  effectiveMinTarget,
+                  effectiveMaxTarget
+               );
+
+               const data: Record<string, unknown> = {
+                  updatedById: actor.id,
+               };
+
+               if (input.ingestEnabled !== undefined) {
+                  data.ingestEnabled = input.ingestEnabled;
+               }
+               if (input.yptGroupIds !== undefined) {
+                  data.yptGroupIds =
+                     input.yptGroupIds === null
+                        ? Prisma.DbNull
+                        : input.yptGroupIds;
+               }
+               if (input.pollIntervalSeconds !== undefined) {
+                  data.pollIntervalSeconds = input.pollIntervalSeconds;
+               }
+               if (input.maxCountedDailyStudySeconds !== undefined) {
+                  data.maxCountedDailyStudySeconds =
+                     input.maxCountedDailyStudySeconds;
+               }
+               if (input.maxDailyStudySeconds !== undefined) {
+                  data.maxDailyStudySeconds = input.maxDailyStudySeconds;
+               }
+               if (input.maxContinuousSessionSeconds !== undefined) {
+                  data.maxContinuousSessionSeconds =
+                     input.maxContinuousSessionSeconds;
+               }
+               if (input.cronLogRetentionDays !== undefined) {
+                  data.cronLogRetentionDays = input.cronLogRetentionDays;
+               }
+               if (input.backupEnabled !== undefined) {
+                  data.backupEnabled = input.backupEnabled;
+               }
+               if (input.backupCatchUpEnabled !== undefined) {
+                  data.backupCatchUpEnabled = input.backupCatchUpEnabled;
+               }
+               if (input.backupCatchUpDelaySeconds !== undefined) {
+                  data.backupCatchUpDelaySeconds =
+                     input.backupCatchUpDelaySeconds;
+               }
+               if (input.backupRetentionDays !== undefined) {
+                  data.backupRetentionDays = input.backupRetentionDays;
+               }
+               if (input.backupPrefix !== undefined) {
+                  data.backupPrefix = input.backupPrefix;
+               }
+               if (input.coinSecondsPerCoin !== undefined) {
+                  data.coinSecondsPerCoin = input.coinSecondsPerCoin;
+               }
+               if (input.minWeeklyTargetSeconds !== undefined) {
+                  data.minWeeklyTargetSeconds = input.minWeeklyTargetSeconds;
+               }
+               if (input.maxWeeklyTargetSeconds !== undefined) {
+                  data.maxWeeklyTargetSeconds = input.maxWeeklyTargetSeconds;
+               }
+
+               // Persist a widened upper bound when the effective range leaves no
+               // whole-hour target for the enrollment modal to submit.
+               if (normalizedTargetBounds.maxSeconds !== effectiveMaxTarget) {
+                  data.maxWeeklyTargetSeconds =
+                     normalizedTargetBounds.maxSeconds;
+               }
+
+               const saved = await tx.yptCronSettings.upsert({
+                  where: { id: YPT_CRON_SETTINGS_ID },
+                  create: {
+                     id: YPT_CRON_SETTINGS_ID,
+                     ...data,
+                  },
+                  update: data,
+               });
+
+               await recordAuditEvent(
+                  {
+                     actorId: actor.id,
+                     actorUsername: actor.username,
+                     actorDisplayName: actor.displayName ?? null,
+                     actionType,
+                     targetEntityId: YPT_CRON_SETTINGS_ID,
+                     targetEntityType: "YPT_SETTINGS",
+                     targetEntityName: "Platform Settings",
+                     previousValue: existing ?? null,
+                     newValue: saved,
+                     auditReason:
+                        auditReason ?? "Updated platform settings via DevBoard",
+                  },
+                  { transactionClient: tx }
+               );
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
          );
+         break;
+      } catch (error) {
+         if (
+            !isSerializationConflict(error) ||
+            attempt === MAX_SERIALIZATION_RETRIES - 1
+         ) {
+            throw error;
+         }
       }
-
-      const nextMinTarget =
-         input.minWeeklyTargetSeconds !== undefined
-            ? input.minWeeklyTargetSeconds
-            : (existing?.minWeeklyTargetSeconds ?? null);
-      const nextMaxTarget =
-         input.maxWeeklyTargetSeconds !== undefined
-            ? input.maxWeeklyTargetSeconds
-            : (existing?.maxWeeklyTargetSeconds ?? null);
-
-      const effectiveMinTarget =
-         nextMinTarget ?? merged.fallbacks.minWeeklyTargetSeconds;
-      const effectiveMaxTarget =
-         nextMaxTarget ?? merged.fallbacks.maxWeeklyTargetSeconds;
-
-      if (effectiveMinTarget > effectiveMaxTarget) {
-         throw new Error(
-            "Minimum weekly target cannot exceed maximum weekly target."
-         );
-      }
-
-      const normalizedTargetBounds = ensureWholeHourTargetRange(
-         effectiveMinTarget,
-         effectiveMaxTarget
-      );
-
-      const data: Record<string, unknown> = {
-         updatedById: actor.id,
-      };
-
-      if (input.ingestEnabled !== undefined) {
-         data.ingestEnabled = input.ingestEnabled;
-      }
-      if (input.yptGroupIds !== undefined) {
-         data.yptGroupIds =
-            input.yptGroupIds === null ? Prisma.DbNull : input.yptGroupIds;
-      }
-      if (input.pollIntervalSeconds !== undefined) {
-         data.pollIntervalSeconds = input.pollIntervalSeconds;
-      }
-      if (input.maxCountedDailyStudySeconds !== undefined) {
-         data.maxCountedDailyStudySeconds = input.maxCountedDailyStudySeconds;
-      }
-      if (input.maxDailyStudySeconds !== undefined) {
-         data.maxDailyStudySeconds = input.maxDailyStudySeconds;
-      }
-      if (input.maxContinuousSessionSeconds !== undefined) {
-         data.maxContinuousSessionSeconds = input.maxContinuousSessionSeconds;
-      }
-      if (input.cronLogRetentionDays !== undefined) {
-         data.cronLogRetentionDays = input.cronLogRetentionDays;
-      }
-      if (input.backupEnabled !== undefined) {
-         data.backupEnabled = input.backupEnabled;
-      }
-      if (input.backupCatchUpEnabled !== undefined) {
-         data.backupCatchUpEnabled = input.backupCatchUpEnabled;
-      }
-      if (input.backupCatchUpDelaySeconds !== undefined) {
-         data.backupCatchUpDelaySeconds = input.backupCatchUpDelaySeconds;
-      }
-      if (input.backupRetentionDays !== undefined) {
-         data.backupRetentionDays = input.backupRetentionDays;
-      }
-      if (input.backupPrefix !== undefined) {
-         data.backupPrefix = input.backupPrefix;
-      }
-      if (input.coinSecondsPerCoin !== undefined) {
-         data.coinSecondsPerCoin = input.coinSecondsPerCoin;
-      }
-      if (input.minWeeklyTargetSeconds !== undefined) {
-         data.minWeeklyTargetSeconds = input.minWeeklyTargetSeconds;
-      }
-      if (input.maxWeeklyTargetSeconds !== undefined) {
-         data.maxWeeklyTargetSeconds = input.maxWeeklyTargetSeconds;
-      }
-
-      // Persist a widened upper bound when the effective range leaves no
-      // whole-hour target for the enrollment modal to submit.
-      if (normalizedTargetBounds.maxSeconds !== effectiveMaxTarget) {
-         data.maxWeeklyTargetSeconds = normalizedTargetBounds.maxSeconds;
-      }
-
-      const saved = await tx.yptCronSettings.upsert({
-         where: { id: YPT_CRON_SETTINGS_ID },
-         create: {
-            id: YPT_CRON_SETTINGS_ID,
-            ...data,
-         },
-         update: data,
-      });
-
-      await recordAuditEvent(
-         {
-            actorId: actor.id,
-            actorUsername: actor.username,
-            actorDisplayName: actor.displayName ?? null,
-            actionType,
-            targetEntityId: YPT_CRON_SETTINGS_ID,
-            targetEntityType: "YPT_SETTINGS",
-            targetEntityName: "Platform Settings",
-            previousValue: existing ?? null,
-            newValue: saved,
-            auditReason:
-               auditReason ?? "Updated platform settings via DevBoard",
-         },
-         { transactionClient: tx }
-      );
-   });
+   }
 
    resetYptSettingsCache();
    return getYptSettingsViewModel();
