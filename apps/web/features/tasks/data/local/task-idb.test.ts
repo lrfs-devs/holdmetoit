@@ -15,6 +15,7 @@ import {
    putLocalTask,
    putLocalTasks,
    recordMutationFailure,
+   remapLocalCategoryId,
    retryDeadLetterMutation,
    setActiveQueueUser,
 } from "./task-idb";
@@ -249,5 +250,40 @@ describe("task-idb queue hygiene", () => {
          name: "Renamed",
          revision: 4,
       });
+   });
+
+   it("remaps both scalar categoryId and CATEGORY:REORDER categoryIds arrays on remapLocalCategoryId", async () => {
+      setActiveQueueUser("user_a");
+      await putLocalCategory(makeCategory({ id: "cat_tmp", name: "Work" }));
+      await putLocalTask(makeTask({ id: "t_1", categoryId: "cat_tmp" }));
+      await enqueueMutation(
+         makeMutation({
+            id: "mut_task_move",
+            entityType: "TASK",
+            action: "MOVE",
+            payload: { taskId: "t_1", categoryId: "cat_tmp" },
+         })
+      );
+      await enqueueMutation(
+         makeMutation({
+            id: "mut_cat_reorder",
+            entityType: "CATEGORY",
+            action: "REORDER",
+            payload: { categoryIds: ["cat_tmp", "cat_other"] },
+         })
+      );
+
+      await remapLocalCategoryId("cat_tmp", "cat_server");
+
+      const tasks = await getAllLocalTasks("user_a");
+      expect(tasks[0]?.categoryId).toBe("cat_server");
+      const queue = await getQueuedMutationsForUser("user_a");
+      const moveMut = queue.find((m) => m.id === "mut_task_move");
+      const reorderMut = queue.find((m) => m.id === "mut_cat_reorder");
+      expect(moveMut?.payload.categoryId).toBe("cat_server");
+      expect(reorderMut?.payload.categoryIds).toEqual([
+         "cat_server",
+         "cat_other",
+      ]);
    });
 });

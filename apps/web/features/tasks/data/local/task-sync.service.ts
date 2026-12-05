@@ -4,6 +4,7 @@ import {
    enqueueMutation,
    getAllLocalCategories,
    getAllLocalTasks,
+   getDeadLetterMutations,
    getQueuedMutationsForUser,
    logTaskSync,
    migrateGuestDataToUser,
@@ -442,6 +443,55 @@ async function runSync(
          return null;
       }
 
+      const deadLetters = await getDeadLetterMutations(userId);
+      const deadLetterCategoryIds = new Set<string>();
+      for (const dl of deadLetters) {
+         if (dl.entityType === "CATEGORY" && dl.action === "CREATE") {
+            const catId = entityIdOf(dl);
+            if (catId) deadLetterCategoryIds.add(catId);
+         }
+      }
+
+      const blockedTaskIds = new Set<string>();
+      const sendableMutations: QueuedMutation[] = [];
+      for (const m of mutations) {
+         if (referencesFailedCategory(m, deadLetterCategoryIds)) {
+            if (
+               m.entityType === "TASK" &&
+               (m.action === "CREATE" ||
+                  m.action === "MOVE" ||
+                  m.action === "UPDATE")
+            ) {
+               const tid = entityIdOf(m);
+               if (tid) blockedTaskIds.add(tid);
+            }
+            continue;
+         }
+
+         const refTaskIds = referencedTaskIdsForMutation(m);
+         if (refTaskIds.some((id) => blockedTaskIds.has(id))) {
+            if (m.action === "REORDER" || m.action === "ROLLOVER") {
+               const filtered = pruneDeadLetteredTaskIdsFromMutation(
+                  m,
+                  blockedTaskIds
+               );
+               if (filtered.action === "update") {
+                  sendableMutations.push(filtered.mutation);
+               }
+            }
+            continue;
+         }
+
+         sendableMutations.push(m);
+      }
+
+      if (sendableMutations.length === 0 && !options?.forcePull) {
+         if (elidedMutationIds.length > 0) {
+            await removeQueuedMutations(elidedMutationIds);
+         }
+         return null;
+      }
+
       const [localTaskRecords, localCategoryRecords] = await Promise.all([
          getAllLocalTasks(userId),
          getAllLocalCategories(userId),
@@ -459,7 +509,7 @@ async function runSync(
          }
       }
 
-      const enriched = mutations.map((m) => {
+      const enriched = sendableMutations.map((m) => {
          const id = entityIdOf(m);
 
          if (m.action === "CREATE") {
@@ -516,16 +566,16 @@ async function runSync(
       }
 
       logTaskSync(
-         mutations.length > 0
-            ? `Flushing ${mutations.length} pending mutations to cloud (${chunks.length} batch${chunks.length === 1 ? "" : "es"})...`
+         sendableMutations.length > 0
+            ? `Flushing ${sendableMutations.length} pending mutations to cloud (${chunks.length} batch${chunks.length === 1 ? "" : "es"})...`
             : "Pulling latest task changes from cloud..."
       );
 
-      const mutationById = new Map(mutations.map((m) => [m.id, m]));
+      const mutationById = new Map(sendableMutations.map((m) => [m.id, m]));
       const acknowledgedSet = new Set<string>(elidedMutationIds);
       const rebasedEntityIds = new Set<string>();
       const categoryRemaps = new Map<string, string>();
-      const failedCategoryIds = new Set<string>();
+      const failedCategoryIds = new Set<string>(deadLetterCategoryIds);
       const deferredTaskIds = new Set<string>();
       const retryingCategoryIds = new Set<string>();
       const retryingTaskIds = new Set<string>();
@@ -539,7 +589,6 @@ async function runSync(
       let lastData: BatchSyncResponse | null = null;
       let failedAfterSuccess = false;
       let haltRemainingChunks = false;
-      let needsOrphanCategoryRescue = false;
 
       if (elidedMutationIds.length > 0) {
          await removeQueuedMutations(elidedMutationIds);
@@ -574,7 +623,7 @@ async function runSync(
 
             const refTaskIds = referencedTaskIdsForMutation(candidate);
             if (
-               referencesFailedCategory(candidate, retryingCategoryIds) ||
+               referencesFailedCategory(candidate, failedCategoryIds) ||
                refTaskIds.some((id) => deferredTaskIds.has(id))
             ) {
                const depTaskId = entityIdOf(candidate);
@@ -861,7 +910,8 @@ async function runSync(
             if (!mutation) continue;
             const eid = entityIdOf(mutation);
 
-            // Dependency-deferred task CREATE / MOVE / UPDATE shares its parent category create's retention.
+            // Dependency-deferred task CREATE / MOVE / UPDATE stays queued behind the parent category
+            // create (whether retrying or dead-lettered) until resolved via Retry or Discard.
             if (
                mutation.entityType === "TASK" &&
                (mutation.action === "CREATE" ||
@@ -873,15 +923,6 @@ async function runSync(
                if (eid) {
                   deferredTaskIds.add(eid);
                   retryingTaskIds.add(eid);
-               }
-               const catId = (mutation.payload as { categoryId?: string })
-                  .categoryId;
-               if (
-                  typeof catId === "string" &&
-                  !retryingCategoryIds.has(catId)
-               ) {
-                  // Parent category create dead-lettered; schedule immediate fallback rescue.
-                  needsOrphanCategoryRescue = true;
                }
                continue;
             }
@@ -975,7 +1016,7 @@ async function runSync(
          );
       }
 
-      if (rebasedEntityIds.size > 0 || needsOrphanCategoryRescue) {
+      if (rebasedEntityIds.size > 0) {
          scheduleSync(userId, 100);
       }
 

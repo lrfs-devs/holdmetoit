@@ -16,6 +16,7 @@ vi.mock("./task-idb", () => ({
    enqueueMutation: vi.fn(),
    getAllLocalCategories: vi.fn(),
    getAllLocalTasks: vi.fn(),
+   getDeadLetterMutations: vi.fn(),
    getQueuedMutationsForUser: vi.fn(),
    logTaskSync: vi.fn(),
    migrateGuestDataToUser: vi.fn(),
@@ -46,6 +47,7 @@ describe("task-sync.service", () => {
          tasks: [],
          categories: [],
       });
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValue([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([]);
       vi.mocked(taskIdb.recordMutationFailure).mockResolvedValue("retry");
       vi.mocked(taskIdb.setActiveQueueUser).mockReturnValue(undefined);
@@ -92,6 +94,7 @@ describe("task-sync.service", () => {
    });
 
    it("returns null without fetching if mutations queue is empty and forcePull is not requested", async () => {
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValue([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([]);
       const fetchSpy = vi.spyOn(global, "fetch");
 
@@ -101,6 +104,7 @@ describe("task-sync.service", () => {
    });
 
    it("fetches /api/tasks/sync with forcePull even if mutations queue is empty", async () => {
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValue([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([]);
 
       const mockResponse = {
@@ -575,6 +579,7 @@ describe("task-sync.service", () => {
    });
 
    it("aborts local persistence when authenticatedUserId mismatches client userId", async () => {
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValue([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([]);
 
       vi.spyOn(global, "fetch").mockResolvedValue({
@@ -609,6 +614,7 @@ describe("task-sync.service", () => {
    });
 
    it("schedules an exponential retry preserving forcePull on fetch network error", async () => {
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValue([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([]);
 
       vi.spyOn(global, "fetch").mockRejectedValue(new Error("Network failed"));
@@ -1696,5 +1702,109 @@ describe("task-sync.service", () => {
       expect(dispatchSpy).toHaveBeenCalledWith(
          expect.objectContaining({ type: TASKS_SYNCED_EVENT })
       );
+   });
+
+   it("keeps dependent tasks blocked across sync runs while their category create sits in dead_letter_mutations, then releases them once resolved", async () => {
+      const blockedCreate = {
+         id: "mut_blocked_task",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_blocked",
+            categoryId: "cat_dead",
+            title: "Blocked until category resolved",
+            taskType: "DAILY",
+         },
+         createdAt: 10,
+         retryCount: 0,
+      };
+      const blockedToggle = {
+         id: "mut_blocked_toggle",
+         entityType: "TASK" as const,
+         action: "TOGGLE" as const,
+         payload: {
+            taskId: "task_blocked",
+            isComplete: true,
+            status: "COMPLETED",
+         },
+         createdAt: 11,
+         retryCount: 0,
+      };
+      const healthyTask = {
+         id: "mut_healthy",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_healthy",
+            categoryId: "cat_ok",
+            title: "Healthy task",
+            taskType: "DAILY",
+         },
+         createdAt: 12,
+         retryCount: 0,
+      };
+
+      // Run 1: cat_dead is in dead_letter_mutations -> only healthyTask sends; blockedCreate + blockedToggle stay untouched
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValueOnce([
+         {
+            id: "mut_cat_dead",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_dead", name: "Blocked Cat", taskType: "DAILY" },
+            createdAt: 1,
+            retryCount: 5,
+            userId,
+            failedAt: 50,
+            lastError: "invalid_payload",
+         },
+      ]);
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         blockedCreate,
+         blockedToggle,
+         healthyTask,
+      ] as never);
+
+      const fetchSpy = vi
+         .spyOn(global, "fetch")
+         .mockImplementation(async (_url, init) => {
+            const body = JSON.parse(String(init?.body)) as {
+               mutations: Array<{ id: string }>;
+            };
+            return {
+               ok: true,
+               json: async () => ({
+                  success: true,
+                  processedMutationIds: body.mutations.map((m) => m.id),
+                  mutationResults: body.mutations.map((m) => ({
+                     id: m.id,
+                     status: "applied" as const,
+                  })),
+                  authenticatedUserId: userId,
+                  serverChanges: { categories: [], tasks: [] },
+               }),
+            } as Response;
+         });
+
+      await syncNow(userId);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const firstRunIds = JSON.parse(
+         String(fetchSpy.mock.calls[0][1]?.body)
+      ).mutations.map((m: { id: string }) => m.id);
+      expect(firstRunIds).toEqual(["mut_healthy"]);
+      expect(taskIdb.recordMutationFailure).not.toHaveBeenCalled();
+
+      // Run 2: user discarded or retried cat_dead -> dead_letter_mutations is empty -> blockedCreate & blockedToggle release
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValueOnce([]);
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         blockedCreate,
+         blockedToggle,
+      ] as never);
+
+      await syncNow(userId);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const secondRunIds = JSON.parse(
+         String(fetchSpy.mock.calls[1][1]?.body)
+      ).mutations.map((m: { id: string }) => m.id);
+      expect(secondRunIds).toEqual(["mut_blocked_task", "mut_blocked_toggle"]);
    });
 });
