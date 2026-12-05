@@ -874,17 +874,38 @@ export async function processBatchSync(
       };
       if (
          m.entityType === "TASK" &&
-         m.action === "CREATE" &&
+         (m.action === "CREATE" ||
+            m.action === "MOVE" ||
+            m.action === "UPDATE") &&
          typeof payload.categoryId === "string" &&
          failedCategoryCreateIds.has(payload.categoryId)
       ) {
-         // Defer dependent task creation when its sibling category create failed
-         // transiently so tasks are not stranded in the default "General" category.
-         if (typeof payload.id === "string") {
+         // Defer dependent task mutations when their sibling category create failed
+         // transiently so tasks are not stranded in "General" or lose their category move.
+         if (m.action === "CREATE" && typeof payload.id === "string") {
             deferredTaskIds.add(payload.id);
          }
          mutationResults.push({ id: m.id, status: "error" });
          continue;
+      }
+
+      if (m.entityType === "CATEGORY" && m.action !== "CREATE") {
+         const targetCatId =
+            typeof payload.categoryId === "string"
+               ? payload.categoryId
+               : typeof payload.id === "string"
+                 ? payload.id
+                 : null;
+         const catIds = (payload as { categoryIds?: string[] }).categoryIds;
+         if (
+            (targetCatId !== null &&
+               failedCategoryCreateIds.has(targetCatId)) ||
+            (Array.isArray(catIds) &&
+               catIds.some((id) => failedCategoryCreateIds.has(id)))
+         ) {
+            mutationResults.push({ id: m.id, status: "error" });
+            continue;
+         }
       }
 
       if (m.entityType === "TASK" && m.action !== "CREATE") {

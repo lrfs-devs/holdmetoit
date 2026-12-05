@@ -1137,4 +1137,202 @@ describe("task-sync.service", () => {
       expect(taskIdb.removeQueuedMutations).toHaveBeenCalledTimes(2);
       expect(res?.mutationResults).toHaveLength(206);
    });
+
+   it("skips sending chunk-2 mutations dependent on failed chunk-1 creates and preserves deferred retry counts", async () => {
+      const catMutation = {
+         id: "mut_cat_fail",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_fail", name: "Broken Cat", taskType: "DAILY" },
+         createdAt: 1,
+         retryCount: 0,
+      };
+      const fillerCreates = Array.from({ length: 199 }, (_, i) => ({
+         id: `mut_filler_${i}`,
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: `filler_${i}`,
+            categoryId: "cat_existing",
+            title: `Filler ${i}`,
+            taskType: "DAILY",
+         },
+         createdAt: 2 + i,
+         retryCount: 0,
+      }));
+      // Put a deferred create in chunk 1 right after cat_fail, and its toggle in chunk 2
+      const deferredTaskCreate = {
+         id: "mut_task_deferred_create",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_deferred_1",
+            categoryId: "cat_fail",
+            title: "Deferred task",
+            taskType: "DAILY",
+         },
+         createdAt: 5,
+         retryCount: 0,
+      };
+      // Chunk 1 = catMutation + deferredTaskCreate + 198 fillers; Chunk 2 = 1 filler + toggle on task_deferred_1 + unrelated task
+      const deferredTaskToggle = {
+         id: "mut_task_deferred_toggle",
+         entityType: "TASK" as const,
+         action: "TOGGLE" as const,
+         payload: {
+            taskId: "task_deferred_1",
+            isComplete: true,
+            status: "COMPLETED",
+         },
+         createdAt: 300,
+         retryCount: 0,
+      };
+      const unrelatedTask = {
+         id: "mut_unrelated",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_unrelated",
+            categoryId: "cat_existing",
+            title: "Independent task",
+            taskType: "DAILY",
+         },
+         createdAt: 301,
+         retryCount: 0,
+      };
+
+      const allMutations = [
+         catMutation,
+         deferredTaskCreate,
+         ...fillerCreates,
+         deferredTaskToggle,
+         unrelatedTask,
+      ];
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue(
+         allMutations as never
+      );
+
+      const fetchSpy = vi
+         .spyOn(global, "fetch")
+         .mockImplementation(async (_url, init) => {
+            const body = JSON.parse(String(init?.body)) as {
+               mutations: typeof allMutations;
+            };
+            const results = body.mutations.map((m) => {
+               if (m.id === "mut_cat_fail") {
+                  return {
+                     id: m.id,
+                     status: "error" as const,
+                     reason: "invalid_payload" as const,
+                  };
+               }
+               if (m.id === "mut_task_deferred_create") {
+                  return { id: m.id, status: "error" as const };
+               }
+               return { id: m.id, status: "applied" as const };
+            });
+            return {
+               ok: true,
+               json: async () => ({
+                  success: true,
+                  processedMutationIds: results
+                     .filter((r) => r.status !== "error")
+                     .map((r) => r.id),
+                  mutationResults: results,
+                  authenticatedUserId: userId,
+                  serverChanges: { categories: [], tasks: [] },
+               }),
+            } as Response;
+         });
+
+      await syncNow(userId);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const secondBody = JSON.parse(
+         String(fetchSpy.mock.calls[1][1]?.body)
+      ) as {
+         mutations: Array<{ id: string }>;
+      };
+      const secondIds = secondBody.mutations.map((m) => m.id);
+      expect(secondIds).not.toContain("mut_task_deferred_toggle");
+      expect(secondIds).toContain("mut_unrelated");
+
+      // Only the root failing category create should advance retryCount; downstream deferred create/toggle retain theirs
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledTimes(1);
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledWith(
+         catMutation,
+         "invalid_payload"
+      );
+   });
+
+   it("keeps same-batch deferred TOGGLE untouched while CREATE retries and prunes it if CREATE dead-letters", async () => {
+      const taskCreate = {
+         id: "mut_create_1",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_1",
+            categoryId: "cat_1",
+            title: "Task 1",
+            taskType: "DAILY",
+         },
+         createdAt: 1,
+         retryCount: 4,
+      };
+      const taskToggle = {
+         id: "mut_toggle_1",
+         entityType: "TASK" as const,
+         action: "TOGGLE" as const,
+         payload: {
+            taskId: "task_1",
+            isComplete: true,
+            status: "COMPLETED",
+         },
+         createdAt: 2,
+         retryCount: 0,
+      };
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         taskCreate,
+         taskToggle,
+      ] as never);
+
+      vi.spyOn(global, "fetch").mockResolvedValue({
+         ok: true,
+         json: async () => ({
+            success: true,
+            processedMutationIds: [],
+            mutationResults: [
+               {
+                  id: "mut_create_1",
+                  status: "error",
+                  reason: "invalid_payload",
+               },
+               { id: "mut_toggle_1", status: "error" },
+            ],
+            authenticatedUserId: userId,
+            serverChanges: { categories: [], tasks: [] },
+         }),
+      } as Response);
+
+      // First run: CREATE dead-letters; orphaned TOGGLE is removed so it never fires zero_rows alone
+      vi.mocked(taskIdb.recordMutationFailure).mockResolvedValueOnce(
+         "dead-letter"
+      );
+      await syncNow(userId);
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledTimes(1);
+      expect(taskIdb.removeQueuedMutations).toHaveBeenCalledWith([
+         "mut_toggle_1",
+      ]);
+
+      // Second run: CREATE merely retries; TOGGLE is kept queued with zero retryCount penalty
+      vi.clearAllMocks();
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         { ...taskCreate, retryCount: 1 },
+         taskToggle,
+      ] as never);
+      vi.mocked(taskIdb.recordMutationFailure).mockResolvedValueOnce("retry");
+      await syncNow(userId);
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledTimes(1);
+      expect(taskIdb.removeQueuedMutations).not.toHaveBeenCalled();
+   });
 });
