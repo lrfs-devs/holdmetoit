@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-04 (Session 218 — PR #302 review-comment fixes on `feat/platform-feedback`)
+> **Last Updated:** 2026-12-05 (Session 222 — Multi-task split-field paste on `multiple_task_adding`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -186,6 +186,15 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 222 — 2026-12-05 (Multi-task split-field paste on `multiple_task_adding`)
+
+- **Pure bulk parser & validator (`features/tasks/domain/task-bulk-parse.ts`):** Added `parseBulkTaskInput` (strips leading `-`, `*`, `+`, `•`, checkboxes, and numbered list markers when 2+ non-empty lines are pasted; preserves single-line hyphenated text verbatim) and `validateBulkTaskDrafts` (255-char per-title guard matching `createTaskSchema`, 50-task batch cap).
+- **Split-field Add Todo UI (`cockpit-tasks-section.tsx`):** Replaced `<Input id="add-todo-content">` with an auto-detecting `<Textarea rows={1}>` that expands into separate editable `<Input>` rows (`Task 1`, `Task 2`, ...) on multi-line paste, supports row editing/removal/adding, collapses back to 1 field at `<= 1` row, and submits all valid tasks in one `commitLocalBatch` + `scheduleSync` batch sharing the selected category, status, date (Daily), and challenge scope (Weekly) with sequential `sortOrder` and `createdAt`.
+- **Tests:** Added `task-bulk-parse.test.ts` (9 tests) and `cockpit-tasks-bulk-add.test.tsx` (4 tests).
+- **Verification:** `typecheck` (0 errors) ✅ · `eslint` (0 errors) ✅ · full web `276 files / 2,898 tests` ✅.
+- **Docs:** Added §8 to `docs/tasks/README.md`.
+- **NEXT STEP:** Open PR from `multiple_task_adding` into `dev` and verify 360px modal layout in browser.
 
 ### Session 221 — 2026-12-04 (PR #304 review fixes on `fix/previous-challenge-weekly-todos`)
 

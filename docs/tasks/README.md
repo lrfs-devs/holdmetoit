@@ -374,3 +374,19 @@ Enables users to export their Daily and Weekly Todo lists with a single click fr
 2. **High-Contrast Emojis:**
    - Visual emojis for Discord servers: `⬜` (TODO), `✅` (Completed), `⏳` (In Progress), `❌ ~~...~~` (Crossed Out), `🏆` (Challenge Goal).
    - Category headers formatted as `**📂 Category Name**`.
+
+---
+
+## 8. Multi-Task Paste & Split-Field Entry
+
+Enables participants to paste a multi-line or bulleted task list into the Add Daily / Weekly Todo modal and create all tasks together under the same category, status, date (Daily), and challenge scope (Weekly).
+
+### 8.1 Domain Parsing & Validation (`features/tasks/domain/task-bulk-parse.ts`)
+
+- **`parseBulkTaskInput(raw)`:** Normalizes line endings and trims non-empty lines. Single-line inputs (including lines containing internal hyphens like `"Auth - fix relogin"`) are returned untouched (`isBulk: false`). When two or more non-empty lines are present, leading markdown checkboxes (`- [ ]`, `* [x]`), unordered bullets (`-`, `*`, `+`, `•`, `–`, `—`), and ordered prefixes (`1.`, `2)`) are stripped uniformly, skipping bare marker-only lines.
+- **`validateBulkTaskDrafts(drafts)`:** Filters blank drafts, enforces `MAX_TASK_TITLE_LENGTH` (`255` characters, matching `createTaskSchema`) per task with 1-based error reporting, and caps a single batch at `MAX_BULK_ADD_TASKS` (`50`).
+
+### 8.2 Cockpit Modal & Atomic Sync (`cockpit-tasks-section.tsx`)
+
+- **Split-Field Expansion:** `#add-todo-content` renders as a 1-row `<Textarea>` that expands into individual editable `<Input>` rows (`Task 1`, `Task 2`, ...) as soon as `parseBulkTaskInput` detects multiple items. Users can edit any row, remove rows (reverting to a single field when `<= 1` row remains), append rows via **+ Add another task**, or paste another list inside any row.
+- **Deterministic Ordering & Single Batch Commit:** Submitting creates at most one `CATEGORY` `CREATE` mutation (if creating a new category) followed by `N` `TASK` `CREATE` mutations with sequential `sortOrder` and `createdAt` timestamps inside one `commitLocalBatch` transaction, then schedules a single `POST /api/tasks/sync` flush.
