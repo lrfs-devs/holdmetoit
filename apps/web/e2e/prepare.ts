@@ -101,10 +101,16 @@ function applySchema(): void {
    // previous run references rows that no longer exist. `getUserCategorizedTasks`
    // is wrapped in `unstable_cache` (300s), so a stale entry would serve deleted
    // rows and silently invalidate task seeding assertions.
-   fs.rmSync(path.join(webRoot, ".next-e2e", "cache"), {
-      recursive: true,
-      force: true,
-   });
+   // Next.js 16 dev server writes its cache under `.next-e2e/dev/cache`.
+   for (const cacheDir of [
+      path.join(webRoot, ".next-e2e", "cache"),
+      path.join(webRoot, ".next-e2e", "dev", "cache"),
+   ]) {
+      fs.rmSync(cacheDir, {
+         recursive: true,
+         force: true,
+      });
+   }
 
    // The repository's migration history contains a legacy migration that
    // cannot run on a fresh database. The E2E database is disposable, so push
