@@ -425,6 +425,10 @@ async function runSync(
    const startTime = Date.now();
 
    try {
+      // Read dead-letter store BEFORE the queue so a concurrent Retry moving a
+      // category from dead_letter_mutations back into queued_mutations cannot fall
+      // between the two reads and leave dependent tasks unblocked.
+      const deadLetters = await getDeadLetterMutations(userId);
       const rawMutations = await getQueuedMutationsForUser(userId);
       if (rawMutations.length === 0 && !options?.forcePull) {
          return null;
@@ -443,7 +447,6 @@ async function runSync(
          return null;
       }
 
-      const deadLetters = await getDeadLetterMutations(userId);
       const deadLetterCategoryIds = new Set<string>();
       for (const dl of deadLetters) {
          if (dl.entityType === "CATEGORY" && dl.action === "CREATE") {
@@ -470,15 +473,8 @@ async function runSync(
 
          const refTaskIds = referencedTaskIdsForMutation(m);
          if (refTaskIds.some((id) => blockedTaskIds.has(id))) {
-            if (m.action === "REORDER" || m.action === "ROLLOVER") {
-               const filtered = pruneDeadLetteredTaskIdsFromMutation(
-                  m,
-                  blockedTaskIds
-               );
-               if (filtered.action === "update") {
-                  sendableMutations.push(filtered.mutation);
-               }
-            }
+            // Defer the entire ROLLOVER/REORDER when any target task is blocked behind
+            // a dead-lettered category so partial sync never drops the blocked task's slice.
             continue;
          }
 
@@ -924,6 +920,17 @@ async function runSync(
                   deferredTaskIds.add(eid);
                   retryingTaskIds.add(eid);
                }
+               continue;
+            }
+
+            // Dependency-deferred CATEGORY mutations (REORDER, UPDATE, MOVE, DELETE)
+            // share their parent category create's retention without burning retries.
+            if (
+               mutation.entityType === "CATEGORY" &&
+               mutation.action !== "CREATE" &&
+               !result.reason &&
+               referencesFailedCategory(mutation, failedCategoryIds)
+            ) {
                continue;
             }
 

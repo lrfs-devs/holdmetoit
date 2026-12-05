@@ -755,5 +755,68 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
             sortOrder: 2,
          })
       );
+
+      // Edit text of that 3rd guest task and verify putLocalTask still preserves sortOrder: 2
+      vi.mocked(taskIdb.putLocalTask).mockClear();
+      const optionsBtn = screen.getAllByRole("button", {
+         name: "Options for task guest step 3",
+      })[0]!;
+      fireEvent.keyDown(optionsBtn, { key: "Enter" });
+      fireEvent.click(await screen.findByText("Edit Task"));
+      const editInput = screen.getByDisplayValue("guest step 3");
+      fireEvent.change(editInput, {
+         target: { value: "guest step 3 edited" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      expect(taskIdb.putLocalTask).toHaveBeenCalledWith(
+         expect.objectContaining({
+            title: "guest step 3 edited",
+            sortOrder: 2,
+         })
+      );
+   });
+
+   it("disables Cancel while commitLocalBatch is pending and re-enables it if the save fails", async () => {
+      let rejectBatch!: (err: Error) => void;
+      vi.mocked(taskIdb.commitLocalBatch).mockImplementationOnce(
+         () =>
+            new Promise<void>((_resolve, reject) => {
+               rejectBatch = reject;
+            })
+      );
+
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         { target: { value: "Slow write task" } }
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      const cancelBtn = screen.getByRole("button", {
+         name: "Cancel",
+      }) as HTMLButtonElement;
+      expect(cancelBtn.disabled).toBe(true);
+      fireEvent.click(cancelBtn);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+
+      rejectBatch(new Error("IDB aborted"));
+      await waitFor(() => {
+         expect(cancelBtn.disabled).toBe(false);
+         expect(toast.error).toHaveBeenCalledWith(
+            "Failed to save tasks locally. Please try again."
+         );
+      });
    });
 });

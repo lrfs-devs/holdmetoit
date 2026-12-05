@@ -1984,6 +1984,7 @@ export function CockpitTasksSection({
          taskType === "daily"
             ? dailyCategories[catIdx]
             : weeklyCategories[catIdx];
+      const existingEditedTask = cat?.tasks.find((t) => t.id === id);
       if (cat?.id) {
          const localTask: LocalTaskRecord = {
             id,
@@ -1995,6 +1996,7 @@ export function CockpitTasksSection({
                   : (editTaskModal.challengeId ?? null),
             title: trimmed,
             taskType: taskType === "daily" ? "DAILY" : "WEEKLY",
+            sortOrder: existingEditedTask?.sortOrder,
             isComplete: nextCompleted,
             status: newStatus,
             dueDate: resolvedDueDate,
@@ -7603,7 +7605,9 @@ export function CockpitTasksSection({
                      <Button
                         type="button"
                         variant="ghost"
+                        disabled={isSubmittingTodo}
                         onClick={() => {
+                           if (isSubmittingTodo) return;
                            if (addModalType) {
                               unsavedBulkDraftRef.current[addModalType] = null;
                            }
@@ -7611,7 +7615,7 @@ export function CockpitTasksSection({
                            setIsBulkMode(false);
                            setAddModalType(null);
                         }}
-                        className="h-11 px-5 rounded-xl bg-input-bg text-white hover:bg-input-bg text-xs font-medium"
+                        className="h-11 px-5 rounded-xl bg-input-bg text-white hover:bg-input-bg text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                      >
                         Cancel
                      </Button>

@@ -1793,9 +1793,18 @@ describe("task-sync.service", () => {
       expect(firstRunIds).toEqual(["mut_healthy"]);
       expect(taskIdb.recordMutationFailure).not.toHaveBeenCalled();
 
-      // Run 2: user discarded or retried cat_dead -> dead_letter_mutations is empty -> blockedCreate & blockedToggle release
+      // Run 2 (Retry): catDeadCreate is restored ahead of blockedCreate & blockedToggle so all 3 flush in order
+      const catDeadCreate = {
+         id: "mut_cat_dead",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_dead", name: "Blocked Cat", taskType: "DAILY" },
+         createdAt: 1,
+         retryCount: 0,
+      };
       vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValueOnce([]);
       vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         catDeadCreate,
          blockedCreate,
          blockedToggle,
       ] as never);
@@ -1805,6 +1814,110 @@ describe("task-sync.service", () => {
       const secondRunIds = JSON.parse(
          String(fetchSpy.mock.calls[1][1]?.body)
       ).mutations.map((m: { id: string }) => m.id);
-      expect(secondRunIds).toEqual(["mut_blocked_task", "mut_blocked_toggle"]);
+      expect(secondRunIds).toEqual([
+         "mut_cat_dead",
+         "mut_blocked_task",
+         "mut_blocked_toggle",
+      ]);
+
+      // Discard scenario with mixed rollover: while cat_dead sits in dead-letter, a mixed ROLLOVER
+      // targeting [task_blocked, task_healthy] stays queued untouched until resolved.
+      vi.clearAllMocks();
+      const mixedRollover = {
+         id: "mut_mixed_rollover",
+         entityType: "TASK" as const,
+         action: "ROLLOVER" as const,
+         payload: {
+            taskIds: ["task_blocked", "task_healthy"],
+            targetDateKey: "2026-12-06",
+         },
+         createdAt: 20,
+         retryCount: 0,
+      };
+      vi.mocked(taskIdb.getDeadLetterMutations).mockResolvedValueOnce([
+         {
+            id: "mut_cat_dead",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_dead", name: "Blocked Cat", taskType: "DAILY" },
+            createdAt: 1,
+            retryCount: 5,
+            userId,
+            failedAt: 50,
+            lastError: "invalid_payload",
+         },
+      ]);
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         blockedCreate,
+         mixedRollover,
+         healthyTask,
+      ] as never);
+
+      await syncNow(userId);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const filteredRunIds = JSON.parse(
+         String(fetchSpy.mock.calls[0][1]?.body)
+      ).mutations.map((m: { id: string }) => m.id);
+      expect(filteredRunIds).toEqual(["mut_healthy"]);
+   });
+
+   it("exempts deferred CATEGORY REORDER from failure accounting and ensures dead-letter read precedes queue read", async () => {
+      const callOrder: string[] = [];
+      const catFail = {
+         id: "mut_cat_fail_2",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_fail_2", name: "Fail Cat", taskType: "DAILY" },
+         createdAt: 1,
+         retryCount: 0,
+      };
+      const catReorder = {
+         id: "mut_cat_reorder_2",
+         entityType: "CATEGORY" as const,
+         action: "REORDER" as const,
+         payload: { categoryIds: ["cat_fail_2", "cat_ok"] },
+         createdAt: 2,
+         retryCount: 0,
+      };
+
+      vi.mocked(taskIdb.getDeadLetterMutations).mockImplementation(async () => {
+         callOrder.push("deadLetter");
+         return [];
+      });
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockImplementation(
+         async () => {
+            callOrder.push("queue");
+            return [catFail, catReorder] as never;
+         }
+      );
+
+      vi.spyOn(global, "fetch").mockResolvedValueOnce({
+         ok: true,
+         json: async () => ({
+            success: true,
+            processedMutationIds: [],
+            mutationResults: [
+               {
+                  id: "mut_cat_fail_2",
+                  status: "error",
+                  reason: "invalid_payload",
+               },
+               { id: "mut_cat_reorder_2", status: "error" },
+            ],
+            authenticatedUserId: userId,
+            serverChanges: { categories: [], tasks: [] },
+         }),
+      } as Response);
+
+      await syncNow(userId);
+
+      // deadLetter read runs strictly before queue read to close Retry TOCTOU window
+      expect(callOrder.slice(0, 2)).toEqual(["deadLetter", "queue"]);
+      // Only root catFail increments retryCount; deferred CATEGORY:REORDER stays exempt
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledTimes(1);
+      expect(taskIdb.recordMutationFailure).toHaveBeenCalledWith(
+         catFail,
+         "invalid_payload"
+      );
    });
 });
