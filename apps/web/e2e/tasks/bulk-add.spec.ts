@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { getPrisma, resetPlatformFeedback } from "../support/database";
 import { expectNoHorizontalOverflow } from "../support/layout";
-import { STORAGE_STATE } from "../support/state";
+import { E2E_BASE_URL, STORAGE_STATE } from "../support/state";
 
 const E2E_PARTICIPANT_3_ID = "e2e-participant-3";
 const mobileViewport = { width: 360, height: 800 };
@@ -254,5 +254,197 @@ test.describe.serial("multi-task split-field paste", () => {
       await expect(weeklyBoard.getByText("E2E mobile task 2")).toBeVisible();
       await expect(weeklyBoard.getByText("2/2 Completed")).toBeVisible();
       await expectNoHorizontalOverflow(page);
+   });
+
+   test("queues bulk tasks offline in IndexedDB and syncs to PostgreSQL on reconnect", async ({
+      page,
+   }) => {
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("daily-tasks-board")).toBeVisible();
+
+      // Wait for initial sync pull before going offline
+      await page.waitForTimeout(300);
+      await page.context().setOffline(true);
+
+      await page
+         .getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+         .click();
+
+      const dialog = page.getByRole("dialog");
+      await pasteTextInto(
+         dialog.locator("#add-todo-content"),
+         "- Offline task one\n- Offline task two\n- Offline task three"
+      );
+
+      await fillNewCategory(
+         dialog,
+         "E2E Offline Batch",
+         "+ Create Independent Category..."
+      );
+
+      await dialog.getByRole("button", { name: "Add 3 Tasks" }).click();
+      await expect(dialog).toHaveCount(0);
+
+      const dailyBoard = page.getByTestId("daily-tasks-board");
+      await expect(dailyBoard.getByText("Offline task one")).toBeVisible();
+      await expect(dailyBoard.getByText("Offline task two")).toBeVisible();
+      await expect(dailyBoard.getByText("Offline task three")).toBeVisible();
+
+      // Verify not yet in PostgreSQL while offline
+      const prisma = await getPrisma();
+      const beforeReconnect = await prisma.task.findMany({
+         where: {
+            userId: E2E_PARTICIPANT_3_ID,
+            title: { startsWith: "Offline task" },
+         },
+      });
+      expect(beforeReconnect).toHaveLength(0);
+
+      // Reconnect and wait for online-triggered batch sync
+      await page.context().setOffline(false);
+      await waitForTasksSyncOk(page, 3, async () => {
+         await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      });
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(
+         page.getByTestId("daily-tasks-board").getByText("Offline task one")
+      ).toBeVisible();
+
+      const afterReconnect = await prisma.task.findMany({
+         where: {
+            userId: E2E_PARTICIPANT_3_ID,
+            title: { startsWith: "Offline task" },
+            isDeleted: false,
+         },
+         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      expect(afterReconnect.map((t) => t.title)).toEqual([
+         "Offline task one",
+         "Offline task two",
+         "Offline task three",
+      ]);
+   });
+
+   test("splices nested paste into an existing row and preserves drafts across accidental Escape close", async ({
+      page,
+   }) => {
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("daily-tasks-board")).toBeVisible();
+
+      await page
+         .getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+         .click();
+
+      const dialog = page.getByRole("dialog");
+      await pasteTextInto(
+         dialog.locator("#add-todo-content"),
+         "- keep first\n- replace middle\n- keep last"
+      );
+
+      // Paste multi-line snippet inside Task 2 to splice into 4 rows
+      await pasteTextInto(
+         dialog.getByRole("textbox", { name: "Task 2", exact: true }),
+         "* spliced A\n* spliced B"
+      );
+
+      await expect(dialog.getByTestId("bulk-tasks-count")).toHaveText(
+         "4 tasks"
+      );
+      await expect(
+         dialog.getByRole("textbox", { name: "Task 1", exact: true })
+      ).toHaveValue("keep first");
+      await expect(
+         dialog.getByRole("textbox", { name: "Task 2", exact: true })
+      ).toHaveValue("spliced A");
+      await expect(
+         dialog.getByRole("textbox", { name: "Task 3", exact: true })
+      ).toHaveValue("spliced B");
+      await expect(
+         dialog.getByRole("textbox", { name: "Task 4", exact: true })
+      ).toHaveValue("keep last");
+
+      // Accidental Escape preserves bulk draft on reopen
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+
+      await page
+         .getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+         .click();
+      await expect(dialog.getByTestId("bulk-tasks-count")).toHaveText(
+         "4 tasks"
+      );
+
+      // Back to 1 field joins all 4 lines without losing any
+      await dialog.getByRole("button", { name: "Back to 1 field" }).click();
+      await expect(dialog.locator("#add-todo-content")).toHaveValue(
+         "keep first\nspliced A\nspliced B\nkeep last"
+      );
+
+      // Explicit Cancel discards draft
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+   });
+});
+
+test.describe("guest mode multi-task paste", () => {
+   test("persists pasted bulk tasks locally in IndexedDB without calling /api/tasks/sync", async ({
+      browser,
+   }) => {
+      const guestContext = await browser.newContext({
+         baseURL: E2E_BASE_URL,
+      });
+      const page = await guestContext.newPage();
+
+      let syncCallCount = 0;
+      page.on("request", (req) => {
+         if (req.url().includes("/api/tasks/sync")) {
+            syncCallCount += 1;
+         }
+      });
+
+      try {
+         await page.goto("/", { waitUntil: "domcontentloaded" });
+         await expect(page.getByTestId("daily-tasks-board")).toBeVisible();
+
+         await page
+            .getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+            .click();
+
+         const dialog = page.getByRole("dialog");
+         await pasteTextInto(
+            dialog.locator("#add-todo-content"),
+            "- Guest task 1\n- Guest task 2\n- Guest task 3"
+         );
+
+         await fillNewCategory(
+            dialog,
+            "Guest Study",
+            "+ Create Independent Category..."
+         );
+
+         await dialog.getByRole("button", { name: "Add 3 Tasks" }).click();
+         await expect(dialog).toHaveCount(0);
+
+         const dailyBoard = page.getByTestId("daily-tasks-board");
+         await expect(dailyBoard.getByText("Guest task 1")).toBeVisible();
+         await expect(dailyBoard.getByText("Guest task 2")).toBeVisible();
+         await expect(dailyBoard.getByText("Guest task 3")).toBeVisible();
+
+         await page.reload({ waitUntil: "domcontentloaded" });
+         await expect(
+            page.getByTestId("daily-tasks-board").getByText("Guest task 1")
+         ).toBeVisible();
+         await expect(
+            page.getByTestId("daily-tasks-board").getByText("Guest task 2")
+         ).toBeVisible();
+         await expect(
+            page.getByTestId("daily-tasks-board").getByText("Guest task 3")
+         ).toBeVisible();
+
+         expect(syncCallCount).toBe(0);
+      } finally {
+         await guestContext.close();
+      }
    });
 });

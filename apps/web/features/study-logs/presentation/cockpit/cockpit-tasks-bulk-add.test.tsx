@@ -12,6 +12,14 @@ import { CockpitTasksSection } from "./cockpit-tasks-section";
 import type { UserCategorizedTasks } from "@/features/tasks/domain/task.types";
 import * as taskIdb from "@/features/tasks/data/local/task-idb";
 import * as taskSyncService from "@/features/tasks/data/local/task-sync.service";
+import { toast } from "sonner";
+
+vi.mock("sonner", () => ({
+   toast: {
+      success: vi.fn(),
+      error: vi.fn(),
+   },
+}));
 
 vi.mock("@/features/tasks/data/local/task-idb", async (importOriginal) => {
    const actual =
@@ -341,6 +349,123 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
 
       await waitFor(() => {
          expect(taskSyncService.scheduleSync).toHaveBeenCalledWith("user_1");
+      });
+   });
+
+   it("preserves all non-empty lines when clicking Back to 1 field and deduplicates/caps drafts", () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add more todos for/i })
+      );
+
+      // Paste list with a duplicate line
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         {
+            target: {
+               value: "- first task\n- second task\n- FIRST TASK",
+            },
+         }
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /Remove 1 duplicate/i })
+      );
+      expect(screen.getByTestId("bulk-tasks-count").textContent).toContain(
+         "2 tasks"
+      );
+
+      // Back to 1 field retains both lines joined by newline
+      fireEvent.click(screen.getByRole("button", { name: "Back to 1 field" }));
+      const textarea = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      ) as HTMLTextAreaElement;
+      expect(textarea.value).toBe("first task\nsecond task");
+
+      // Paste >50 items and use Keep first 50 recovery
+      const fiftyTwoLines = Array.from(
+         { length: 52 },
+         (_, i) => `- task ${i + 1}`
+      ).join("\n");
+      fireEvent.change(textarea, { target: { value: fiftyTwoLines } });
+
+      expect(screen.getByRole("alert").textContent).toContain("52/50 max");
+      fireEvent.click(screen.getByRole("button", { name: "Keep first 50" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByTestId("bulk-tasks-count").textContent).toContain(
+         "50 tasks"
+      );
+   });
+
+   it("reuses case-insensitive category match, validates >100 char category names, and surfaces IDB errors", async () => {
+      vi.mocked(taskIdb.commitLocalBatch).mockRejectedValueOnce(
+         new Error("QuotaExceededError")
+      );
+
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add more todos for/i })
+      );
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         { target: { value: "- item a\n- item b" } }
+      );
+
+      fireEvent.click(screen.getByTestId("todo-category-select"));
+      fireEvent.click(
+         screen.getByRole("option", {
+            name: "+ Create Independent Category...",
+         })
+      );
+
+      const catInput = screen.getByPlaceholderText(
+         /Independent category name/i
+      );
+      fireEvent.change(catInput, { target: { value: "c".repeat(105) } });
+      expect(screen.getByRole("alert").textContent).toContain(
+         "Category name cannot exceed 100 characters"
+      );
+      expect(
+         (
+            screen.getByRole("button", {
+               name: "Add 2 Tasks",
+            }) as HTMLButtonElement
+         ).disabled
+      ).toBe(true);
+
+      // Typing existing category name in different case reuses cat_daily_1 without creating a new category
+      fireEvent.change(catInput, { target: { value: "auth & ui" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Add 2 Tasks" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const commitArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(commitArg.categories).toEqual([]);
+      expect(
+         commitArg.tasks?.every((t) => t.categoryId === "cat_daily_1")
+      ).toBe(true);
+
+      await waitFor(() => {
+         expect(toast.error).toHaveBeenCalledWith(
+            "Failed to save tasks locally. Please try again."
+         );
       });
    });
 });

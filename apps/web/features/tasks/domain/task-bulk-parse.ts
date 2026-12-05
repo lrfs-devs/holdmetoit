@@ -4,6 +4,7 @@
  */
 
 export const MAX_TASK_TITLE_LENGTH = 255;
+export const MAX_CATEGORY_NAME_LENGTH = 100;
 export const MAX_BULK_ADD_TASKS = 50;
 
 export interface BulkTaskParseResult {
@@ -17,13 +18,24 @@ export interface BulkTaskValidationResult {
    invalidIndices: number[];
 }
 
-const BARE_MARKER_PATTERN = /^(?:[-*+•◦▪▫–—]|[-*+]?\s*\[[ xX]?\]|\d+[.)])$/;
+const ZERO_WIDTH_CHARS_PATTERN = /[\u200B-\u200D\uFEFF]/g;
+const NBSP_PATTERN = /\u00A0/g;
+
+const BARE_MARKER_PATTERN =
+   /^(?:[-*+•◦▪▫–—⬜⏳✅❌]|[-*+]?\s*\[[ xX]?\]|\d+[.)])$/;
+
+function normalizeLine(line: string): string {
+   return line
+      .replace(ZERO_WIDTH_CHARS_PATTERN, "")
+      .replace(NBSP_PATTERN, " ")
+      .trim();
+}
 
 function stripListPrefix(line: string): string {
    return line
       .replace(/^[-*+]\s+\[[ xX]\]\s+/, "")
       .replace(/^\[[ xX]\]\s+/, "")
-      .replace(/^(?:[-*+•◦▪▫–—])\s+/, "")
+      .replace(/^(?:[-*+•◦▪▫–—⬜⏳✅❌])\s+/, "")
       .replace(/^\d+[.)]\s+/, "")
       .trim();
 }
@@ -37,7 +49,7 @@ export function parseBulkTaskInput(raw: string): BulkTaskParseResult {
    const normalized = raw.replace(/\r\n?/g, "\n");
    const nonEmptyLines = normalized
       .split("\n")
-      .map((line) => line.trim())
+      .map(normalizeLine)
       .filter((line) => line.length > 0);
 
    if (nonEmptyLines.length === 0) {
@@ -76,7 +88,7 @@ export function validateBulkTaskDrafts(
    const invalidIndices: number[] = [];
 
    drafts.forEach((raw, index) => {
-      const trimmed = raw.trim();
+      const trimmed = normalizeLine(raw);
       if (trimmed.length === 0) {
          return;
       }
@@ -100,4 +112,51 @@ export function validateBulkTaskDrafts(
       errors,
       invalidIndices,
    };
+}
+
+/**
+ * Validates an optional custom category name against the schema length limit.
+ */
+export function validateCategoryName(name: string): string | null {
+   const trimmed = normalizeLine(name);
+   if (trimmed.length > MAX_CATEGORY_NAME_LENGTH) {
+      return `Category name cannot exceed ${MAX_CATEGORY_NAME_LENGTH} characters (${trimmed.length}/${MAX_CATEGORY_NAME_LENGTH}).`;
+   }
+   return null;
+}
+
+/**
+ * Counts duplicate non-empty task drafts (case-insensitive after normalization).
+ */
+export function countDuplicateTaskDrafts(drafts: readonly string[]): number {
+   const seen = new Set<string>();
+   let duplicates = 0;
+   for (const raw of drafts) {
+      const key = normalizeLine(raw).toLowerCase();
+      if (!key) continue;
+      if (seen.has(key)) {
+         duplicates += 1;
+      } else {
+         seen.add(key);
+      }
+   }
+   return duplicates;
+}
+
+/**
+ * Removes subsequent duplicate non-empty task drafts while preserving original order.
+ */
+export function deduplicateTaskDrafts(drafts: readonly string[]): string[] {
+   const seen = new Set<string>();
+   const result: string[] = [];
+   for (const raw of drafts) {
+      const trimmed = normalizeLine(raw);
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+         seen.add(key);
+         result.push(trimmed);
+      }
+   }
+   return result;
 }

@@ -1363,4 +1363,55 @@ describe("processBatchSync (task-sync.repository)", () => {
       );
       expect(prisma.task.updateMany).not.toHaveBeenCalled();
    });
+
+   it("defers dependent TASK CREATE mutations when sibling CATEGORY CREATE fails transiently", async () => {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+         new Error("Transient DB timeout")
+      );
+
+      const res = await processBatchSync(userId, [
+         {
+            id: "mut-cat-err",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_new_1", name: "Auth & UI", taskType: "DAILY" },
+            createdAt: 1000,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-1",
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: "task_1",
+               categoryId: "cat_new_1",
+               title: "relogin button",
+               taskType: "DAILY",
+            },
+            createdAt: 1001,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-2",
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: "task_2",
+               categoryId: "cat_new_1",
+               title: "themes",
+               taskType: "DAILY",
+            },
+            createdAt: 1002,
+            retryCount: 0,
+         },
+      ]);
+
+      expect(res.mutationResults).toEqual([
+         { id: "mut-cat-err", status: "error", reason: "invalid_payload" },
+         { id: "mut-task-1", status: "error" },
+         { id: "mut-task-2", status: "error" },
+      ]);
+      expect(res.processedMutationIds).toEqual([]);
+      expect(prisma.task.create).not.toHaveBeenCalled();
+   });
 });

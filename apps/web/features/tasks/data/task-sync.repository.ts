@@ -862,14 +862,37 @@ export async function processBatchSync(
 ): Promise<BatchSyncResponse> {
    const mutations = compactMutationQueue(rawMutations);
    const mutationResults: MutationResult[] = [];
+   const failedCategoryCreateIds = new Set<string>();
 
    for (const m of mutations) {
+      const payload = m.payload as { id?: string; categoryId?: string };
+      if (
+         m.entityType === "TASK" &&
+         m.action === "CREATE" &&
+         typeof payload.categoryId === "string" &&
+         failedCategoryCreateIds.has(payload.categoryId)
+      ) {
+         // Defer dependent task creation when its sibling category create failed
+         // transiently so tasks are not stranded in the default "General" category.
+         mutationResults.push({ id: m.id, status: "error" });
+         continue;
+      }
+
       try {
          const outcome = await prisma.$transaction((tx) =>
             m.entityType === "CATEGORY"
                ? applyCategoryMutation(tx, userId, m)
                : applyTaskMutation(tx, userId, m)
          );
+
+         if (
+            m.entityType === "CATEGORY" &&
+            m.action === "CREATE" &&
+            outcome.status === "error" &&
+            typeof payload.id === "string"
+         ) {
+            failedCategoryCreateIds.add(payload.id);
+         }
 
          mutationResults.push({ id: m.id, ...outcome });
       } catch (err) {
@@ -897,6 +920,13 @@ export async function processBatchSync(
             context: { userId, mutationId: m.id, action: m.action },
             error: err,
          });
+         if (
+            m.entityType === "CATEGORY" &&
+            m.action === "CREATE" &&
+            typeof payload.id === "string"
+         ) {
+            failedCategoryCreateIds.add(payload.id);
+         }
          mutationResults.push({
             id: m.id,
             status: "error",

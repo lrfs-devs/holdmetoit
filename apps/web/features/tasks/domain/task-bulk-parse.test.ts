@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
    MAX_BULK_ADD_TASKS,
+   MAX_CATEGORY_NAME_LENGTH,
    MAX_TASK_TITLE_LENGTH,
+   countDuplicateTaskDrafts,
+   deduplicateTaskDrafts,
    parseBulkTaskInput,
    validateBulkTaskDrafts,
+   validateCategoryName,
 } from "./task-bulk-parse";
 
 describe("task-bulk-parse", () => {
@@ -74,6 +78,50 @@ describe("task-bulk-parse", () => {
             titles: ["Only item"],
             isBulk: false,
          });
+      });
+
+      it("strips zero-width spaces, NBSP, and HoldMeToIt Discord export emojis", () => {
+         const input =
+            "\u200B\n⬜ \uFEFFFirst exported task\n⏳ Second\u00A0exported task\n✅ Third exported task\n❌ Fourth exported task";
+
+         expect(parseBulkTaskInput(input)).toEqual({
+            titles: [
+               "First exported task",
+               "Second exported task",
+               "Third exported task",
+               "Fourth exported task",
+            ],
+            isBulk: true,
+         });
+      });
+   });
+
+   describe("duplicates and category validation", () => {
+      it("counts and deduplicates drafts case-insensitively while keeping first order", () => {
+         const drafts = [
+            "relogin button",
+            "Themes",
+            "  RELOGIN BUTTON ",
+            "",
+            "themes",
+         ];
+         expect(countDuplicateTaskDrafts(drafts)).toBe(2);
+         expect(deduplicateTaskDrafts(drafts)).toEqual([
+            "relogin button",
+            "Themes",
+         ]);
+      });
+
+      it("validates category name max length", () => {
+         expect(validateCategoryName("Auth & UI")).toBeNull();
+         expect(
+            validateCategoryName("c".repeat(MAX_CATEGORY_NAME_LENGTH))
+         ).toBeNull();
+         expect(
+            validateCategoryName("c".repeat(MAX_CATEGORY_NAME_LENGTH + 1))
+         ).toBe(
+            `Category name cannot exceed ${MAX_CATEGORY_NAME_LENGTH} characters (${MAX_CATEGORY_NAME_LENGTH + 1}/${MAX_CATEGORY_NAME_LENGTH}).`
+         );
       });
    });
 
