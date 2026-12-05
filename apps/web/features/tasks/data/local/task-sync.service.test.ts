@@ -1335,4 +1335,366 @@ describe("task-sync.service", () => {
       expect(taskIdb.recordMutationFailure).toHaveBeenCalledTimes(1);
       expect(taskIdb.removeQueuedMutations).not.toHaveBeenCalled();
    });
+
+   it("compacts cross-chunk CREATE+DELETE pairs before splitting batches", async () => {
+      const filler = Array.from({ length: 199 }, (_, i) => ({
+         id: `mut_f_${i}`,
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: `f_${i}`,
+            categoryId: "cat_1",
+            title: `F ${i}`,
+            taskType: "DAILY",
+         },
+         createdAt: 1 + i,
+         retryCount: 0,
+      }));
+      const create200 = {
+         id: "mut_ephemeral_create",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_ephemeral",
+            categoryId: "cat_1",
+            title: "Temp",
+            taskType: "DAILY",
+         },
+         createdAt: 200,
+         retryCount: 0,
+      };
+      const delete201 = {
+         id: "mut_ephemeral_delete",
+         entityType: "TASK" as const,
+         action: "DELETE" as const,
+         payload: { taskId: "task_ephemeral" },
+         createdAt: 201,
+         retryCount: 0,
+      };
+
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         ...filler,
+         create200,
+         delete201,
+      ] as never);
+
+      const fetchSpy = vi
+         .spyOn(global, "fetch")
+         .mockImplementation(async (_url, init) => {
+            const body = JSON.parse(String(init?.body)) as {
+               mutations: Array<{ id: string }>;
+            };
+            return {
+               ok: true,
+               json: async () => ({
+                  success: true,
+                  processedMutationIds: body.mutations.map((m) => m.id),
+                  mutationResults: body.mutations.map((m) => ({
+                     id: m.id,
+                     status: "applied" as const,
+                  })),
+                  authenticatedUserId: userId,
+                  serverChanges: { categories: [], tasks: [] },
+               }),
+            } as Response;
+         });
+
+      await syncNow(userId);
+
+      // Compaction reduces 201 mutations down to 199 -> single POST, ephemeral pair removed locally
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(taskIdb.removeQueuedMutations).toHaveBeenCalledWith([
+         "mut_ephemeral_create",
+         "mut_ephemeral_delete",
+      ]);
+   });
+
+   it("applies categoryRemaps to rebased category mutations, partially prunes ROLLOVER targets, reconciles on chunk-2 throw, and guards in-flight edits", async () => {
+      const deadCreate = {
+         id: "mut_dead_task_create",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_dead",
+            categoryId: "cat_1",
+            title: "Dead task",
+            taskType: "DAILY",
+         },
+         createdAt: 1,
+         retryCount: 4,
+      };
+      const catCreate = {
+         id: "mut_cat_tmp_create",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_tmp", name: "Work", taskType: "DAILY" },
+         createdAt: 2,
+         retryCount: 0,
+      };
+      const catRename = {
+         id: "mut_cat_tmp_rename",
+         entityType: "CATEGORY" as const,
+         action: "UPDATE" as const,
+         payload: { categoryId: "cat_tmp", name: "Work Renamed" },
+         createdAt: 3,
+         retryCount: 0,
+      };
+      const rolloverMixed = {
+         id: "mut_rollover_mixed",
+         entityType: "TASK" as const,
+         action: "ROLLOVER" as const,
+         payload: {
+            taskIds: ["task_dead", "task_valid"],
+            targetDateKey: "2026-12-06",
+         },
+         createdAt: 4,
+         retryCount: 0,
+      };
+
+      const initialQueue = [deadCreate, catCreate, catRename, rolloverMixed];
+      const inFlightEdit = {
+         id: "mut_inflight_edit",
+         entityType: "TASK" as const,
+         action: "UPDATE" as const,
+         payload: { taskId: "task_inflight", title: "Local Mid-Flight Edit" },
+         createdAt: 999,
+         retryCount: 0,
+      };
+
+      let queueCallCount = 0;
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockImplementation(
+         async () => {
+            queueCallCount++;
+            return (
+               queueCallCount === 1 ? initialQueue : [inFlightEdit]
+            ) as never;
+         }
+      );
+      vi.mocked(taskIdb.recordMutationFailure).mockResolvedValueOnce(
+         "dead-letter"
+      );
+
+      vi.spyOn(global, "fetch").mockResolvedValueOnce({
+         ok: true,
+         json: async () => ({
+            success: true,
+            processedMutationIds: ["mut_cat_tmp_create", "mut_cat_tmp_rename"],
+            mutationResults: [
+               {
+                  id: "mut_dead_task_create",
+                  status: "error",
+                  reason: "invalid_payload",
+               },
+               {
+                  id: "mut_cat_tmp_create",
+                  status: "conflict",
+                  reason: "category_name_taken",
+                  currentCategory: {
+                     id: "cat_server_b",
+                     name: "Work",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     createdAt: new Date().toISOString(),
+                     updatedAt: new Date().toISOString(),
+                     revision: 3,
+                  },
+               },
+               {
+                  id: "mut_cat_tmp_rename",
+                  status: "conflict",
+                  reason: "zero_rows",
+                  currentCategory: {
+                     id: "cat_server_b",
+                     name: "Work",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     createdAt: new Date().toISOString(),
+                     updatedAt: new Date().toISOString(),
+                     revision: 3,
+                  },
+               },
+               { id: "mut_rollover_mixed", status: "error" },
+            ],
+            authenticatedUserId: userId,
+            serverChanges: {
+               categories: [],
+               tasks: [
+                  {
+                     id: "task_inflight",
+                     userId,
+                     categoryId: "cat_1",
+                     title: "Older Server Title",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     status: "TODO",
+                     dueDate: null,
+                     createdAt: new Date().toISOString(),
+                     updatedAt: new Date().toISOString(),
+                     completedAt: null,
+                     revision: 1,
+                  },
+               ],
+            },
+         }),
+      } as Response);
+
+      await syncNow(userId);
+
+      // Rebased category mutation must target authoritative cat_server_b instead of cat_tmp
+      expect(taskIdb.enqueueMutation).toHaveBeenCalledWith(
+         expect.objectContaining({
+            entityType: "CATEGORY",
+            action: "UPDATE",
+            payload: expect.objectContaining({ categoryId: "cat_server_b" }),
+         })
+      );
+      // Rollover prunes task_dead but preserves task_valid
+      expect(taskIdb.enqueueMutation).toHaveBeenCalledWith(
+         expect.objectContaining({
+            id: "mut_rollover_mixed",
+            payload: expect.objectContaining({ taskIds: ["task_valid"] }),
+         })
+      );
+      // In-flight edit protected from serverChanges overwrite during reconciliation
+      const putTasksCalls = vi.mocked(taskIdb.putLocalTasks).mock.calls;
+      const syncedTasksWritten = putTasksCalls[0]?.[0] ?? [];
+      expect(syncedTasksWritten.map((t) => t.id)).not.toContain(
+         "task_inflight"
+      );
+   });
+
+   it("reconciles accepted chunk-1 serverChanges when chunk-2 fetch rejects and blocks chunk 2 if parent recordMutationFailure rejects", async () => {
+      const catFail = {
+         id: "mut_cat_boom",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_boom", name: "Boom", taskType: "DAILY" },
+         createdAt: 1,
+         retryCount: 0,
+      };
+      const fillers = Array.from({ length: 199 }, (_, i) => ({
+         id: `mut_ok_${i}`,
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: `ok_${i}`,
+            categoryId: "cat_existing",
+            title: `Ok ${i}`,
+            taskType: "DAILY",
+         },
+         createdAt: 2 + i,
+         retryCount: 0,
+      }));
+      const depTaskCreate = {
+         id: "mut_dep_boom",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_dep_boom",
+            categoryId: "cat_boom",
+            title: "Dependent",
+            taskType: "DAILY",
+         },
+         createdAt: 205,
+         retryCount: 0,
+      };
+      const chunk2Healthy = {
+         id: "mut_chunk2_ok",
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: "task_c2",
+            categoryId: "cat_existing",
+            title: "C2",
+            taskType: "DAILY",
+         },
+         createdAt: 206,
+         retryCount: 0,
+      };
+
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue([
+         catFail,
+         ...fillers,
+         depTaskCreate,
+         chunk2Healthy,
+      ] as never);
+      vi.mocked(taskIdb.recordMutationFailure).mockRejectedValueOnce(
+         new Error("IDB failure")
+      );
+      const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+
+      const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce({
+         ok: true,
+         json: async () => ({
+            success: true,
+            processedMutationIds: fillers.map((m) => m.id),
+            mutationResults: [
+               {
+                  id: "mut_cat_boom",
+                  status: "error",
+                  reason: "invalid_payload",
+               },
+               ...fillers.map((m) => ({
+                  id: m.id,
+                  status: "applied" as const,
+               })),
+            ],
+            authenticatedUserId: userId,
+            serverChanges: { categories: [], tasks: [] },
+         }),
+      } as Response);
+
+      await syncNow(userId);
+
+      // When recordMutationFailure threw on Chunk 1's category error, haltRemainingChunks stops Chunk 2 before fetching,
+      // AND still reconciles Chunk 1 serverChanges
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+         expect.objectContaining({ type: TASKS_SYNCED_EVENT })
+      );
+   });
+
+   it("reconciles chunk-1 serverChanges when chunk-2 fetch rejects after chunk-1 succeeded", async () => {
+      const fillers = Array.from({ length: 202 }, (_, i) => ({
+         id: `mut_c_${i}`,
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: `c_${i}`,
+            categoryId: "cat_existing",
+            title: `C ${i}`,
+            taskType: "DAILY",
+         },
+         createdAt: 1 + i,
+         retryCount: 0,
+      }));
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue(
+         fillers as never
+      );
+      const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+
+      vi.spyOn(global, "fetch")
+         .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+               success: true,
+               processedMutationIds: fillers.slice(0, 200).map((m) => m.id),
+               mutationResults: fillers.slice(0, 200).map((m) => ({
+                  id: m.id,
+                  status: "applied" as const,
+               })),
+               authenticatedUserId: userId,
+               serverChanges: { categories: [], tasks: [] },
+            }),
+         } as Response)
+         .mockRejectedValueOnce(new Error("Chunk 2 connection dropped"));
+
+      const res = await syncNow(userId);
+      expect(res).toBeNull();
+      expect(taskIdb.putLocalTasks).toHaveBeenCalled();
+      expect(dispatchSpy).toHaveBeenCalledWith(
+         expect.objectContaining({ type: TASKS_SYNCED_EVENT })
+      );
+   });
 });

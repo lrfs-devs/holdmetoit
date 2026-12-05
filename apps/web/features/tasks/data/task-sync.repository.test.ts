@@ -1464,4 +1464,51 @@ describe("processBatchSync (task-sync.repository)", () => {
       expect(prisma.task.findUnique).not.toHaveBeenCalled();
       expect(prisma.task.updateMany).not.toHaveBeenCalled();
    });
+
+   it("defers subsequent TOGGLE mutations behind a deferred MOVE on an existing task", async () => {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+         new Error("Transient DB timeout")
+      );
+
+      const res = await processBatchSync(userId, [
+         {
+            id: "mut-cat-err",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_new_3", name: "Focus", taskType: "DAILY" },
+            createdAt: 1000,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-move",
+            entityType: "TASK",
+            action: "MOVE",
+            payload: {
+               taskId: "task_existing_1",
+               categoryId: "cat_new_3",
+            },
+            createdAt: 1001,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-toggle",
+            entityType: "TASK",
+            action: "TOGGLE",
+            payload: {
+               taskId: "task_existing_1",
+               isComplete: true,
+               status: "COMPLETED",
+            },
+            createdAt: 1002,
+            retryCount: 0,
+         },
+      ]);
+
+      expect(res.mutationResults).toEqual([
+         { id: "mut-cat-err", status: "error", reason: "invalid_payload" },
+         { id: "mut-task-move", status: "error" },
+         { id: "mut-task-toggle", status: "error" },
+      ]);
+      expect(prisma.task.updateMany).not.toHaveBeenCalled();
+   });
 });

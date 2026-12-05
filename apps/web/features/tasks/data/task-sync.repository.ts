@@ -882,8 +882,9 @@ export async function processBatchSync(
       ) {
          // Defer dependent task mutations when their sibling category create failed
          // transiently so tasks are not stranded in "General" or lose their category move.
-         if (m.action === "CREATE" && typeof payload.id === "string") {
-            deferredTaskIds.add(payload.id);
+         const depTaskId = m.action === "CREATE" ? payload.id : payload.taskId;
+         if (typeof depTaskId === "string") {
+            deferredTaskIds.add(depTaskId);
          }
          mutationResults.push({ id: m.id, status: "error" });
          continue;
@@ -943,11 +944,16 @@ export async function processBatchSync(
 
          if (
             m.entityType === "TASK" &&
-            m.action === "CREATE" &&
-            outcome.status === "error" &&
-            typeof payload.id === "string"
+            (m.action === "CREATE" ||
+               m.action === "MOVE" ||
+               m.action === "UPDATE") &&
+            outcome.status === "error"
          ) {
-            deferredTaskIds.add(payload.id);
+            const depTaskId =
+               m.action === "CREATE" ? payload.id : payload.taskId;
+            if (typeof depTaskId === "string") {
+               deferredTaskIds.add(depTaskId);
+            }
          }
 
          mutationResults.push({ id: m.id, ...outcome });
@@ -985,10 +991,15 @@ export async function processBatchSync(
          }
          if (
             m.entityType === "TASK" &&
-            m.action === "CREATE" &&
-            typeof payload.id === "string"
+            (m.action === "CREATE" ||
+               m.action === "MOVE" ||
+               m.action === "UPDATE")
          ) {
-            deferredTaskIds.add(payload.id);
+            const depTaskId =
+               m.action === "CREATE" ? payload.id : payload.taskId;
+            if (typeof depTaskId === "string") {
+               deferredTaskIds.add(depTaskId);
+            }
          }
          mutationResults.push({
             id: m.id,

@@ -30,7 +30,7 @@ import type {
 } from "@/features/tasks/domain/task.types";
 import {
    MAX_BATCH_SYNC_MUTATIONS,
-   sortMutationsChronologically,
+   compactMutationQueue,
 } from "@/features/tasks/domain/task-sync.schema";
 
 /** Options controlling sync execution behavior. */
@@ -373,6 +373,50 @@ function referencedTaskIdsForMutation(mutation: QueuedMutation): string[] {
    return targetTaskId ? [targetTaskId] : [];
 }
 
+function pruneDeadLetteredTaskIdsFromMutation(
+   mutation: QueuedMutation,
+   deadLetteredIds: Set<string>
+):
+   | { action: "keep" }
+   | { action: "drop" }
+   | { action: "update"; mutation: QueuedMutation } {
+   if (
+      deadLetteredIds.size === 0 ||
+      mutation.entityType !== "TASK" ||
+      mutation.action === "CREATE"
+   ) {
+      return { action: "keep" };
+   }
+
+   const payload = mutation.payload as Record<string, unknown>;
+   if (mutation.action === "REORDER" || mutation.action === "ROLLOVER") {
+      if (!Array.isArray(payload.taskIds)) return { action: "keep" };
+      const taskIds = payload.taskIds.filter(
+         (id): id is string => typeof id === "string"
+      );
+      if (!taskIds.some((id) => deadLetteredIds.has(id))) {
+         return { action: "keep" };
+      }
+      const remaining = taskIds.filter((id) => !deadLetteredIds.has(id));
+      if (remaining.length === 0) {
+         return { action: "drop" };
+      }
+      return {
+         action: "update",
+         mutation: {
+            ...mutation,
+            payload: { ...payload, taskIds: remaining },
+         } as QueuedMutation,
+      };
+   }
+
+   const refIds = referencedTaskIdsForMutation(mutation);
+   if (refIds.some((id) => deadLetteredIds.has(id))) {
+      return { action: "drop" };
+   }
+   return { action: "keep" };
+}
+
 async function runSync(
    userId: string,
    options?: SyncOptions
@@ -380,8 +424,21 @@ async function runSync(
    const startTime = Date.now();
 
    try {
-      const mutations = await getQueuedMutationsForUser(userId);
+      const rawMutations = await getQueuedMutationsForUser(userId);
+      if (rawMutations.length === 0 && !options?.forcePull) {
+         return null;
+      }
+
+      const mutations = compactMutationQueue(rawMutations);
+      const compactedIds = new Set(mutations.map((m) => m.id));
+      const elidedMutationIds = rawMutations
+         .filter((m) => !compactedIds.has(m.id))
+         .map((m) => m.id);
+
       if (mutations.length === 0 && !options?.forcePull) {
+         if (elidedMutationIds.length > 0) {
+            await removeQueuedMutations(elidedMutationIds);
+         }
          return null;
       }
 
@@ -402,7 +459,7 @@ async function runSync(
          }
       }
 
-      const enriched = sortMutationsChronologically(mutations).map((m) => {
+      const enriched = mutations.map((m) => {
          const id = entityIdOf(m);
 
          if (m.action === "CREATE") {
@@ -465,13 +522,13 @@ async function runSync(
       );
 
       const mutationById = new Map(mutations.map((m) => [m.id, m]));
-      const acknowledgedSet = new Set<string>();
+      const acknowledgedSet = new Set<string>(elidedMutationIds);
       const rebasedEntityIds = new Set<string>();
       const categoryRemaps = new Map<string, string>();
       const failedCategoryIds = new Set<string>();
       const deferredTaskIds = new Set<string>();
       const retryingCategoryIds = new Set<string>();
-      const retryingTaskCreateIds = new Set<string>();
+      const retryingTaskIds = new Set<string>();
       const deadLetteredTaskCreateIds = new Set<string>();
       const orphanedMutationIds: string[] = [];
       const allProcessedIds = new Set<string>();
@@ -481,59 +538,89 @@ async function runSync(
       let totalAcknowledged = 0;
       let lastData: BatchSyncResponse | null = null;
       let failedAfterSuccess = false;
+      let haltRemainingChunks = false;
+      let needsOrphanCategoryRescue = false;
+
+      if (elidedMutationIds.length > 0) {
+         await removeQueuedMutations(elidedMutationIds);
+      }
 
       for (const rawChunk of chunks) {
+         if (haltRemainingChunks) {
+            failedAfterSuccess = Boolean(lastData);
+            break;
+         }
+
          const chunk: QueuedMutation[] = [];
          for (const rawMutation of rawChunk) {
-            const remapped =
+            let candidate =
                categoryRemaps.size > 0
                   ? applyCategoryRemapsToMutation(rawMutation, categoryRemaps)
                   : rawMutation;
-            const refTaskIds = referencedTaskIdsForMutation(remapped);
-            if (refTaskIds.some((id) => deadLetteredTaskCreateIds.has(id))) {
-               orphanedMutationIds.push(remapped.id);
+
+            const pruned = pruneDeadLetteredTaskIdsFromMutation(
+               candidate,
+               deadLetteredTaskCreateIds
+            );
+            if (pruned.action === "drop") {
+               orphanedMutationIds.push(candidate.id);
                continue;
             }
+            if (pruned.action === "update") {
+               candidate = pruned.mutation;
+               mutationById.set(candidate.id, candidate);
+               await enqueueMutation(candidate);
+            }
+
+            const refTaskIds = referencedTaskIdsForMutation(candidate);
             if (
-               referencesFailedCategory(remapped, failedCategoryIds) ||
+               referencesFailedCategory(candidate, retryingCategoryIds) ||
                refTaskIds.some((id) => deferredTaskIds.has(id))
             ) {
+               const depTaskId = entityIdOf(candidate);
                if (
-                  remapped.entityType === "TASK" &&
-                  remapped.action === "CREATE"
+                  depTaskId &&
+                  candidate.entityType === "TASK" &&
+                  (candidate.action === "CREATE" ||
+                     candidate.action === "MOVE" ||
+                     candidate.action === "UPDATE")
                ) {
-                  const tid = entityIdOf(remapped);
-                  if (tid) {
-                     deferredTaskIds.add(tid);
-                     const catId = (remapped.payload as { categoryId?: string })
-                        .categoryId;
-                     if (
-                        typeof catId === "string" &&
-                        retryingCategoryIds.has(catId)
-                     ) {
-                        retryingTaskCreateIds.add(tid);
-                     }
-                  }
+                  deferredTaskIds.add(depTaskId);
+                  retryingTaskIds.add(depTaskId);
                }
                continue;
             }
-            chunk.push(remapped);
+            chunk.push(candidate);
          }
 
          if (chunk.length === 0 && lastData) {
             continue;
          }
 
-         const res = await fetch("/api/tasks/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mutations: chunk }),
-         });
+         let res: Response;
+         let data: BatchSyncResponse;
+         try {
+            res = await fetch("/api/tasks/sync", {
+               method: "POST",
+               headers: { "Content-Type": "application/json" },
+               body: JSON.stringify({ mutations: chunk }),
+            });
 
-         if (!res.ok) {
-            const errorData = await res.json().catch(() => ({}));
-            const errorMsg = errorData.error || `HTTP ${res.status}`;
-            logTaskSync(`Batch sync error: ${errorMsg}`);
+            if (!res.ok) {
+               const errorData = await res.json().catch(() => ({}));
+               const errorMsg = errorData.error || `HTTP ${res.status}`;
+               logTaskSync(`Batch sync error: ${errorMsg}`);
+               if (!lastData) {
+                  scheduleRetry(userId, options);
+                  return null;
+               }
+               failedAfterSuccess = true;
+               break;
+            }
+
+            data = await res.json();
+         } catch (chunkErr) {
+            logTaskSync("Network error during sync flush:", chunkErr);
             if (!lastData) {
                scheduleRetry(userId, options);
                return null;
@@ -542,7 +629,6 @@ async function runSync(
             break;
          }
 
-         const data: BatchSyncResponse = await res.json();
          if (!data.success) {
             logTaskSync(
                `Batch sync rejected: ${data.error || "Unknown error"}`
@@ -628,13 +714,24 @@ async function runSync(
                   mutation.action === "MOVE");
 
             if (isTaskRevisionConflict && result.currentTask && mutation) {
+               const effectiveMutation =
+                  categoryRemaps.size > 0
+                     ? applyCategoryRemapsToMutation(mutation, categoryRemaps)
+                     : mutation;
+               const effectiveEntityId = entityIdOf(effectiveMutation);
                const current = mapTaskItemToLocal(result.currentTask, userId);
-               if (!entityId || mutation.retryCount >= REBASE_LIMIT) {
+               if (
+                  !effectiveEntityId ||
+                  effectiveMutation.retryCount >= REBASE_LIMIT
+               ) {
                   await putLocalTask(current);
-                  if (entityId && mutation.retryCount >= REBASE_LIMIT) {
+                  if (
+                     effectiveEntityId &&
+                     effectiveMutation.retryCount >= REBASE_LIMIT
+                  ) {
                      logTaskSync(
                         "Task conflict rebase limit reached; accepting the server row.",
-                        { taskId: entityId }
+                        { taskId: effectiveEntityId }
                      );
                   }
                   continue;
@@ -642,19 +739,22 @@ async function runSync(
 
                const rebased = applyTaskPayloadToLocal(
                   current,
-                  mutation.payload as Record<string, unknown>
+                  effectiveMutation.payload as Record<string, unknown>
                );
                await putLocalTask(rebased);
                await enqueueMutation({
-                  ...mutation,
+                  ...effectiveMutation,
                   id: crypto.randomUUID(),
                   createdAt: Date.now(),
-                  retryCount: mutation.retryCount + 1,
+                  retryCount: effectiveMutation.retryCount + 1,
                });
-               rebasedEntityIds.add(entityId);
+               rebasedEntityIds.add(effectiveEntityId);
                logTaskSync(
                   "Task conflict rebased onto the current server revision.",
-                  { taskId: entityId, retryCount: mutation.retryCount + 1 }
+                  {
+                     taskId: effectiveEntityId,
+                     retryCount: effectiveMutation.retryCount + 1,
+                  }
                );
                continue;
             }
@@ -670,16 +770,27 @@ async function runSync(
                result.currentCategory &&
                mutation
             ) {
+               const effectiveMutation =
+                  categoryRemaps.size > 0
+                     ? applyCategoryRemapsToMutation(mutation, categoryRemaps)
+                     : mutation;
+               const effectiveEntityId = entityIdOf(effectiveMutation);
                const current = mapCategoryItemToLocal(
                   result.currentCategory,
                   userId
                );
-               if (!entityId || mutation.retryCount >= REBASE_LIMIT) {
+               if (
+                  !effectiveEntityId ||
+                  effectiveMutation.retryCount >= REBASE_LIMIT
+               ) {
                   await putLocalCategory(current);
-                  if (entityId && mutation.retryCount >= REBASE_LIMIT) {
+                  if (
+                     effectiveEntityId &&
+                     effectiveMutation.retryCount >= REBASE_LIMIT
+                  ) {
                      logTaskSync(
                         "Category conflict rebase limit reached; accepting the server row.",
-                        { categoryId: entityId }
+                        { categoryId: effectiveEntityId }
                      );
                   }
                   continue;
@@ -687,19 +798,22 @@ async function runSync(
 
                const rebased = applyCategoryPayloadToLocal(
                   current,
-                  mutation.payload as Record<string, unknown>
+                  effectiveMutation.payload as Record<string, unknown>
                );
                await putLocalCategory(rebased);
                await enqueueMutation({
-                  ...mutation,
+                  ...effectiveMutation,
                   id: crypto.randomUUID(),
                   createdAt: Date.now(),
-                  retryCount: mutation.retryCount + 1,
+                  retryCount: effectiveMutation.retryCount + 1,
                });
-               rebasedEntityIds.add(entityId);
+               rebasedEntityIds.add(effectiveEntityId);
                logTaskSync(
                   "Category conflict rebased onto the current server revision.",
-                  { categoryId: entityId, retryCount: mutation.retryCount + 1 }
+                  {
+                     categoryId: effectiveEntityId,
+                     retryCount: effectiveMutation.retryCount + 1,
+                  }
                );
                continue;
             }
@@ -747,44 +861,74 @@ async function runSync(
             if (!mutation) continue;
             const eid = entityIdOf(mutation);
 
-            // Dependency-deferred creates share their parent category create's retention.
+            // Dependency-deferred task CREATE / MOVE / UPDATE shares its parent category create's retention.
             if (
                mutation.entityType === "TASK" &&
-               mutation.action === "CREATE" &&
+               (mutation.action === "CREATE" ||
+                  mutation.action === "MOVE" ||
+                  mutation.action === "UPDATE") &&
                !result.reason &&
                referencesFailedCategory(mutation, failedCategoryIds)
             ) {
-               if (eid) deferredTaskIds.add(eid);
+               if (eid) {
+                  deferredTaskIds.add(eid);
+                  retryingTaskIds.add(eid);
+               }
                const catId = (mutation.payload as { categoryId?: string })
                   .categoryId;
                if (
                   typeof catId === "string" &&
-                  retryingCategoryIds.has(catId)
+                  !retryingCategoryIds.has(catId)
                ) {
-                  if (eid) retryingTaskCreateIds.add(eid);
-                  continue;
+                  // Parent category create dead-lettered; schedule immediate fallback rescue.
+                  needsOrphanCategoryRescue = true;
                }
+               continue;
             }
 
-            // Downstream task mutations deferred behind a create share its retention:
-            // keep them queued untouched while the create retries, or prune if it dead-lettered.
+            // Downstream task mutations deferred behind a CREATE/MOVE/UPDATE share its retention.
             if (
                mutation.entityType === "TASK" &&
                mutation.action !== "CREATE" &&
                !result.reason
             ) {
                const refTaskIds = referencedTaskIdsForMutation(mutation);
-               if (refTaskIds.some((id) => deferredTaskIds.has(id))) {
-                  if (refTaskIds.some((id) => retryingTaskCreateIds.has(id))) {
-                     continue;
-                  }
-                  if (
-                     refTaskIds.some((id) => deadLetteredTaskCreateIds.has(id))
-                  ) {
+               if (refTaskIds.some((id) => deadLetteredTaskCreateIds.has(id))) {
+                  const pruned = pruneDeadLetteredTaskIdsFromMutation(
+                     mutation,
+                     deadLetteredTaskCreateIds
+                  );
+                  if (pruned.action === "drop") {
                      orphanedMutationIds.push(mutation.id);
                      continue;
                   }
+                  if (pruned.action === "update") {
+                     await enqueueMutation(pruned.mutation);
+                     continue;
+                  }
                }
+               if (refTaskIds.some((id) => deferredTaskIds.has(id))) {
+                  if (refTaskIds.some((id) => retryingTaskIds.has(id))) {
+                     continue;
+                  }
+               }
+            }
+
+            // Record dependency failures BEFORE calling recordMutationFailure so
+            // subsequent chunks still block dependents if IndexedDB fails.
+            const isCategoryCreate =
+               mutation.entityType === "CATEGORY" &&
+               mutation.action === "CREATE";
+            const isTrackedTaskDep =
+               mutation.entityType === "TASK" &&
+               (mutation.action === "CREATE" ||
+                  mutation.action === "MOVE" ||
+                  mutation.action === "UPDATE");
+
+            if (isCategoryCreate && eid) {
+               failedCategoryIds.add(eid);
+            } else if (isTrackedTaskDep && eid) {
+               deferredTaskIds.add(eid);
             }
 
             try {
@@ -792,26 +936,26 @@ async function runSync(
                   mutation,
                   result.reason
                );
-               if (
-                  mutation.entityType === "CATEGORY" &&
-                  mutation.action === "CREATE" &&
-                  eid
-               ) {
-                  failedCategoryIds.add(eid);
+               if (isCategoryCreate && eid) {
                   if (outcome === "retry") retryingCategoryIds.add(eid);
-               } else if (
-                  mutation.entityType === "TASK" &&
-                  mutation.action === "CREATE" &&
-                  eid
-               ) {
-                  deferredTaskIds.add(eid);
-                  if (outcome === "retry") retryingTaskCreateIds.add(eid);
-                  if (outcome === "dead-letter")
+               } else if (isTrackedTaskDep && eid) {
+                  if (outcome === "retry") retryingTaskIds.add(eid);
+                  if (
+                     outcome === "dead-letter" &&
+                     mutation.action === "CREATE"
+                  ) {
                      deadLetteredTaskCreateIds.add(eid);
+                  }
                }
                if (outcome === "dead-letter") deadLettered++;
             } catch (error) {
                logTaskSync("Failed to record mutation failure:", error);
+               if (isCategoryCreate && eid) {
+                  retryingCategoryIds.add(eid);
+               } else if (isTrackedTaskDep && eid) {
+                  retryingTaskIds.add(eid);
+               }
+               haltRemainingChunks = true;
             }
          }
       }
@@ -831,16 +975,31 @@ async function runSync(
          );
       }
 
-      if (rebasedEntityIds.size > 0) {
+      if (rebasedEntityIds.size > 0 || needsOrphanCategoryRescue) {
          scheduleSync(userId, 100);
       }
 
-      // Reconcile server changes locally without clobbering pending local edits
+      // Reconcile server changes locally without clobbering pending or in-flight local edits
       if (lastData?.serverChanges) {
-         const remainingMutations = mutations.filter(
+         const currentQueued = await getQueuedMutationsForUser(userId);
+         const remainingMutations = currentQueued.filter(
             (m) => !acknowledgedSet.has(m.id)
          );
-         const pendingEntityIds = new Set(remainingMutations.map(entityIdOf));
+         const pendingEntityIds = new Set<string>();
+         for (const m of remainingMutations) {
+            const eid = entityIdOf(m);
+            if (eid) pendingEntityIds.add(eid);
+            const payload = m.payload as {
+               taskIds?: string[];
+               categoryIds?: string[];
+            };
+            if (Array.isArray(payload.taskIds)) {
+               for (const tid of payload.taskIds) pendingEntityIds.add(tid);
+            }
+            if (Array.isArray(payload.categoryIds)) {
+               for (const cid of payload.categoryIds) pendingEntityIds.add(cid);
+            }
+         }
          rebasedEntityIds.forEach((id) => pendingEntityIds.add(id));
 
          const localCategories = lastData.serverChanges.categories
