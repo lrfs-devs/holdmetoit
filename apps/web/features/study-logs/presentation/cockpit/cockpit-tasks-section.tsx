@@ -394,6 +394,16 @@ export function CockpitTasksSection({
       [isCreatingCategory, customCategory]
    );
 
+   const mergePastedTextAtSelection = (
+      el: HTMLInputElement | HTMLTextAreaElement,
+      pasted: string
+   ) => {
+      const current = el.value;
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
+      return current.slice(0, start) + pasted + current.slice(end);
+   };
+
    const applySingleTodoInput = (raw: string) => {
       const parsed = parseBulkTaskInput(raw);
       if (parsed.isBulk) {
@@ -403,6 +413,10 @@ export function CockpitTasksSection({
          return;
       }
       setIsBulkMode(false);
+      if (raw.includes("\n") || raw.includes("\r")) {
+         setTaskDrafts([parsed.titles[0] ?? ""]);
+         return;
+      }
       setTaskDrafts([raw]);
    };
 
@@ -2944,9 +2958,13 @@ export function CockpitTasksSection({
 
       const trimmedCustom = customCategory.trim();
       const customLower = trimmedCustom.toLowerCase();
-      // If user typed a custom name that matches an existing category case-insensitively, reuse it
+      // Prefer exact name match before case-insensitive fallback, scoped appropriately by modal type
       const matchingWeekly = trimmedCustom
-         ? weeklyCategories.find((c) => c.name.toLowerCase() === customLower) ||
+         ? weeklyCategories.find((c) => c.name === trimmedCustom) ||
+           userTasks?.categories?.find(
+              (c) => c.taskType === "WEEKLY" && c.name === trimmedCustom
+           ) ||
+           weeklyCategories.find((c) => c.name.toLowerCase() === customLower) ||
            userTasks?.categories?.find(
               (c) =>
                  c.taskType === "WEEKLY" && c.name.toLowerCase() === customLower
@@ -2954,7 +2972,11 @@ export function CockpitTasksSection({
          : undefined;
       const matchingDaily =
          addModalType === "daily" && trimmedCustom
-            ? dailyCategories.find(
+            ? dailyCategories.find((c) => c.name === trimmedCustom) ||
+              userTasks?.categories?.find(
+                 (c) => c.taskType === "DAILY" && c.name === trimmedCustom
+              ) ||
+              dailyCategories.find(
                  (c) => c.name.toLowerCase() === customLower
               ) ||
               userTasks?.categories?.find(
@@ -2964,7 +2986,10 @@ export function CockpitTasksSection({
               )
             : undefined;
 
-      const existingCustomMatch = matchingWeekly || matchingDaily;
+      const existingCustomMatch =
+         addModalType === "daily"
+            ? matchingDaily || matchingWeekly
+            : matchingWeekly;
       const isNew = Boolean(
          isCreatingCategory && trimmedCustom && !existingCustomMatch
       );
@@ -3002,38 +3027,72 @@ export function CockpitTasksSection({
       let existingCategoryTasks: TaskItem[] = [];
 
       if (addModalType === "daily") {
-         const existingInDaily = dailyCategories.find(
+         const existingInDailyExact = dailyCategories.find(
+            (c) => c.name === targetCategoryName
+         );
+         const existingInWeeklyExact = weeklyCategories.find(
+            (c) => c.name === targetCategoryName
+         );
+         const existingInServerExact = userTasks?.categories?.find(
+            (c) => c.name === targetCategoryName
+         );
+         const existingInDailyLower = dailyCategories.find(
             (c) => c.name.toLowerCase() === targetCategoryLower
          );
-         const existingInWeekly = weeklyCategories.find(
+         const existingInWeeklyLower = weeklyCategories.find(
             (c) => c.name.toLowerCase() === targetCategoryLower
          );
-         const existingInServer = userTasks?.categories?.find(
+         const existingInServerLower = userTasks?.categories?.find(
             (c) => c.name.toLowerCase() === targetCategoryLower
          );
 
-         existingCategoryTasks = existingInDaily?.tasks ?? [];
+         const matchedCategory =
+            existingInDailyExact ||
+            existingInWeeklyExact ||
+            existingInServerExact ||
+            existingInDailyLower ||
+            existingInWeeklyLower ||
+            existingInServerLower;
+
+         existingCategoryTasks =
+            existingInDailyExact?.tasks ??
+            (!existingInWeeklyExact && !existingInServerExact
+               ? existingInDailyLower?.tasks
+               : undefined) ??
+            [];
          targetCatId =
-            existingInDaily?.id ||
-            existingInWeekly?.id ||
-            existingInServer?.id ||
+            matchedCategory?.id ||
             (isNew
                ? crypto.randomUUID()
                : dailyCategoryNameToId.get(targetCategoryName) ||
                  weeklyCategoryNameToId.get(targetCategoryName) ||
                  crypto.randomUUID());
       } else {
-         const existingInWeekly = weeklyCategories.find(
+         const existingInWeeklyExact = weeklyCategories.find(
+            (c) => c.name === targetCategoryName
+         );
+         const existingInServerExact = userTasks?.categories?.find(
+            (c) => c.taskType === "WEEKLY" && c.name === targetCategoryName
+         );
+         const existingInWeeklyLower = weeklyCategories.find(
             (c) => c.name.toLowerCase() === targetCategoryLower
          );
-         const existingInServer = userTasks?.categories?.find(
-            (c) => c.name.toLowerCase() === targetCategoryLower
+         const existingInServerLower = userTasks?.categories?.find(
+            (c) =>
+               c.taskType === "WEEKLY" &&
+               c.name.toLowerCase() === targetCategoryLower
          );
 
-         existingCategoryTasks = existingInWeekly?.tasks ?? [];
+         const matchedCategory =
+            existingInWeeklyExact ||
+            existingInServerExact ||
+            existingInWeeklyLower ||
+            existingInServerLower;
+
+         existingCategoryTasks =
+            existingInWeeklyExact?.tasks ?? existingInWeeklyLower?.tasks ?? [];
          targetCatId =
-            existingInWeekly?.id ||
-            existingInServer?.id ||
+            matchedCategory?.id ||
             (isNew
                ? crypto.randomUUID()
                : weeklyCategoryNameToId.get(targetCategoryName) ||
@@ -3074,7 +3133,7 @@ export function CockpitTasksSection({
          const existingIndex = prev.findIndex(
             (c) =>
                (targetCatId && c.id === targetCatId) ||
-               c.name.toLowerCase() === targetCategoryLower
+               c.name === targetCategoryName
          );
          if (existingIndex >= 0) {
             return prev.map((cat, i) =>
@@ -6940,12 +6999,17 @@ export function CockpitTasksSection({
                            onPaste={(e) => {
                               const pasted = e.clipboardData?.getData("text");
                               if (!pasted) return;
-                              const parsed = parseBulkTaskInput(pasted);
-                              if (parsed.isBulk) {
+                              const merged = mergePastedTextAtSelection(
+                                 e.currentTarget,
+                                 pasted
+                              );
+                              if (
+                                 parseBulkTaskInput(merged).isBulk ||
+                                 pasted.includes("\n") ||
+                                 pasted.includes("\r")
+                              ) {
                                  e.preventDefault();
-                                 setIsBulkMode(true);
-                                 setTaskDrafts(parsed.titles);
-                                 pendingFocusRowIndexRef.current = 0;
+                                 applySingleTodoInput(merged);
                               }
                            }}
                            onKeyDown={(e) => {
@@ -7015,23 +7079,44 @@ export function CockpitTasksSection({
                                                    "text"
                                                 );
                                              if (!pasted) return;
+                                             const merged =
+                                                mergePastedTextAtSelection(
+                                                   e.currentTarget,
+                                                   pasted
+                                                );
                                              const parsed =
-                                                parseBulkTaskInput(pasted);
-                                             if (parsed.isBulk) {
+                                                parseBulkTaskInput(merged);
+                                             if (
+                                                parsed.isBulk ||
+                                                pasted.includes("\n") ||
+                                                pasted.includes("\r")
+                                             ) {
                                                 e.preventDefault();
-                                                setTaskDrafts((prev) => {
-                                                   const copy = [...prev];
-                                                   copy.splice(
-                                                      idx,
-                                                      1,
-                                                      ...parsed.titles
+                                                if (parsed.isBulk) {
+                                                   setTaskDrafts((prev) => {
+                                                      const copy = [...prev];
+                                                      copy.splice(
+                                                         idx,
+                                                         1,
+                                                         ...parsed.titles
+                                                      );
+                                                      return copy;
+                                                   });
+                                                   pendingFocusRowIndexRef.current =
+                                                      idx +
+                                                      parsed.titles.length -
+                                                      1;
+                                                } else {
+                                                   setTaskDrafts((prev) =>
+                                                      prev.map((item, i) =>
+                                                         i === idx
+                                                            ? (parsed
+                                                                 .titles[0] ??
+                                                              "")
+                                                            : item
+                                                      )
                                                    );
-                                                   return copy;
-                                                });
-                                                pendingFocusRowIndexRef.current =
-                                                   idx +
-                                                   parsed.titles.length -
-                                                   1;
+                                                }
                                              }
                                           }}
                                           onKeyDown={(e) => {

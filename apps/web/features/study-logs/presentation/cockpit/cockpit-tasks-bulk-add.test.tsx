@@ -220,7 +220,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       );
 
       fireEvent.click(
-         screen.getByRole("button", { name: /\+ Add more todos for/i })
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
       );
 
       const singleInput = screen.getByPlaceholderText(
@@ -309,7 +309,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       );
 
       fireEvent.click(
-         screen.getByRole("button", { name: /\+ Add more todos for/i })
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
       );
 
       fireEvent.change(
@@ -363,7 +363,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       );
 
       fireEvent.click(
-         screen.getByRole("button", { name: /\+ Add more todos for/i })
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
       );
 
       // Paste list with a duplicate line
@@ -420,7 +420,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       );
 
       fireEvent.click(
-         screen.getByRole("button", { name: /\+ Add more todos for/i })
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
       );
       fireEvent.change(
          screen.getByPlaceholderText(/What needs to get done\?/i),
@@ -467,5 +467,175 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
             "Failed to save tasks locally. Please try again."
          );
       });
+   });
+
+   it("cleans degenerate multiline single/empty inputs and merges paste at cursor selection", () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+
+      const textarea = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      ) as HTMLTextAreaElement;
+
+      // Multiline input with only 1 cleaned item stores the cleaned title rather than raw delimiters
+      fireEvent.change(textarea, { target: { value: "-\n- Only item" } });
+      expect(textarea.value).toBe("Only item");
+
+      // Degenerate multiline marker-only input clears to ""
+      fireEvent.change(textarea, { target: { value: "-\n- [ ]" } });
+      expect(textarea.value).toBe("");
+
+      // Typing a prefix then pasting at end merges selection rather than dropping existing text
+      fireEvent.change(textarea, { target: { value: "Review " } });
+      textarea.setSelectionRange(7, 7);
+      fireEvent.paste(textarea, {
+         clipboardData: {
+            getData: () => "PR 1\n- PR 2",
+         },
+      });
+
+      const row1 = screen.getByLabelText("Task 1") as HTMLInputElement;
+      const row2 = screen.getByLabelText("Task 2") as HTMLInputElement;
+      expect(row1.value).toBe("Review PR 1");
+      expect(row2.value).toBe("PR 2");
+
+      // Selection-aware paste inside a split row preserves surrounding prefix
+      fireEvent.change(row1, { target: { value: "Prefix: " } });
+      row1.setSelectionRange(8, 8);
+      fireEvent.paste(row1, {
+         clipboardData: {
+            getData: () => "alpha\n- beta",
+         },
+      });
+      expect((screen.getByLabelText("Task 1") as HTMLInputElement).value).toBe(
+         "Prefix: alpha"
+      );
+      expect((screen.getByLabelText("Task 2") as HTMLInputElement).value).toBe(
+         "beta"
+      );
+      expect((screen.getByLabelText("Task 3") as HTMLInputElement).value).toBe(
+         "PR 2"
+      );
+   });
+
+   it("scopes Weekly custom categories away from Daily categories and prefers exact case matches", () => {
+      const mixedTasks: UserCategorizedTasks = {
+         categories: [
+            {
+               id: "cat_daily_work",
+               userId: "user_1",
+               name: "work",
+               taskType: "DAILY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+            {
+               id: "cat_weekly_work",
+               userId: "user_1",
+               name: "Work",
+               taskType: "WEEKLY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+            {
+               id: "cat_daily_only",
+               userId: "user_1",
+               name: "Errands",
+               taskType: "DAILY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+         ],
+         dailyCategories: [
+            {
+               id: "cat_daily_work",
+               name: "work",
+               taskType: "DAILY",
+               isCollapsed: false,
+               tasks: [],
+            },
+            {
+               id: "cat_daily_only",
+               name: "Errands",
+               taskType: "DAILY",
+               isCollapsed: false,
+               tasks: [],
+            },
+         ],
+         weeklyCategories: [
+            {
+               id: "cat_weekly_work",
+               name: "Work",
+               taskType: "WEEKLY",
+               isCollapsed: false,
+               tasks: [],
+            },
+         ],
+         totalDailyTasks: 0,
+         completedDailyTasks: 0,
+         totalWeeklyTasks: 0,
+         completedWeeklyTasks: 0,
+      };
+
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: mixedTasks,
+            todayDate,
+         })
+      );
+
+      // Creating a Weekly category named "errands" must NOT reuse Daily "Errands"
+      fireEvent.click(screen.getByRole("button", { name: "+ Add more todos" }));
+
+      const catSelect = screen.getByTestId("todo-category-select");
+      fireEvent.click(catSelect);
+      fireEvent.click(
+         screen.getByRole("option", { name: "+ Create New Category..." })
+      );
+      fireEvent.change(screen.getByPlaceholderText("Category name"), {
+         target: { value: "errands" },
+      });
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         { target: { value: "Weekly errand" } }
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const weeklyArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(weeklyArg.categories).toHaveLength(1);
+      expect(weeklyArg.tasks?.[0].categoryId).not.toBe("cat_daily_only");
+      expect(weeklyArg.tasks?.[0].categoryId).toBe(
+         weeklyArg.categories?.[0].id
+      );
+
+      // In Daily mode, selecting exact inherited Weekly "Work" resolves to cat_weekly_work rather than Daily "work"
+      vi.clearAllMocks();
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+      fireEvent.click(screen.getByTestId("todo-category-select"));
+      fireEvent.click(screen.getByRole("option", { name: "Work" }));
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         { target: { value: "Daily under Work" } }
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const dailyArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(dailyArg.tasks?.[0].categoryId).toBe("cat_weekly_work");
    });
 });

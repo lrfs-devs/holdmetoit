@@ -863,9 +863,15 @@ export async function processBatchSync(
    const mutations = compactMutationQueue(rawMutations);
    const mutationResults: MutationResult[] = [];
    const failedCategoryCreateIds = new Set<string>();
+   const deferredTaskIds = new Set<string>();
 
    for (const m of mutations) {
-      const payload = m.payload as { id?: string; categoryId?: string };
+      const payload = m.payload as {
+         id?: string;
+         taskId?: string;
+         categoryId?: string;
+         taskIds?: string[];
+      };
       if (
          m.entityType === "TASK" &&
          m.action === "CREATE" &&
@@ -874,8 +880,28 @@ export async function processBatchSync(
       ) {
          // Defer dependent task creation when its sibling category create failed
          // transiently so tasks are not stranded in the default "General" category.
+         if (typeof payload.id === "string") {
+            deferredTaskIds.add(payload.id);
+         }
          mutationResults.push({ id: m.id, status: "error" });
          continue;
+      }
+
+      if (m.entityType === "TASK" && m.action !== "CREATE") {
+         const targetTaskId =
+            typeof payload.taskId === "string"
+               ? payload.taskId
+               : typeof payload.id === "string"
+                 ? payload.id
+                 : null;
+         const referencesDeferredTask =
+            (targetTaskId !== null && deferredTaskIds.has(targetTaskId)) ||
+            (Array.isArray(payload.taskIds) &&
+               payload.taskIds.some((id) => deferredTaskIds.has(id)));
+         if (referencesDeferredTask) {
+            mutationResults.push({ id: m.id, status: "error" });
+            continue;
+         }
       }
 
       try {
@@ -892,6 +918,15 @@ export async function processBatchSync(
             typeof payload.id === "string"
          ) {
             failedCategoryCreateIds.add(payload.id);
+         }
+
+         if (
+            m.entityType === "TASK" &&
+            m.action === "CREATE" &&
+            outcome.status === "error" &&
+            typeof payload.id === "string"
+         ) {
+            deferredTaskIds.add(payload.id);
          }
 
          mutationResults.push({ id: m.id, ...outcome });
@@ -926,6 +961,13 @@ export async function processBatchSync(
             typeof payload.id === "string"
          ) {
             failedCategoryCreateIds.add(payload.id);
+         }
+         if (
+            m.entityType === "TASK" &&
+            m.action === "CREATE" &&
+            typeof payload.id === "string"
+         ) {
+            deferredTaskIds.add(payload.id);
          }
          mutationResults.push({
             id: m.id,

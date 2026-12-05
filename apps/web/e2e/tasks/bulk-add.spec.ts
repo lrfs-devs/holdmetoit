@@ -259,11 +259,11 @@ test.describe.serial("multi-task split-field paste", () => {
    test("queues bulk tasks offline in IndexedDB and syncs to PostgreSQL on reconnect", async ({
       page,
    }) => {
-      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await waitForTasksSyncOk(page, 0, async () => {
+         await page.goto("/", { waitUntil: "domcontentloaded" });
+      });
       await expect(page.getByTestId("daily-tasks-board")).toBeVisible();
 
-      // Wait for initial sync pull before going offline
-      await page.waitForTimeout(300);
       await page.context().setOffline(true);
 
       await page
@@ -301,8 +301,8 @@ test.describe.serial("multi-task split-field paste", () => {
       expect(beforeReconnect).toHaveLength(0);
 
       // Reconnect and wait for online-triggered batch sync
-      await page.context().setOffline(false);
       await waitForTasksSyncOk(page, 3, async () => {
+         await page.context().setOffline(false);
          await page.evaluate(() => window.dispatchEvent(new Event("online")));
       });
 
@@ -342,11 +342,13 @@ test.describe.serial("multi-task split-field paste", () => {
          "- keep first\n- replace middle\n- keep last"
       );
 
-      // Paste multi-line snippet inside Task 2 to splice into 4 rows
-      await pasteTextInto(
-         dialog.getByRole("textbox", { name: "Task 2", exact: true }),
-         "* spliced A\n* spliced B"
-      );
+      // Select Task 2 and paste multi-line snippet to splice into 4 rows
+      const task2Input = dialog.getByRole("textbox", {
+         name: "Task 2",
+         exact: true,
+      });
+      await task2Input.selectText();
+      await pasteTextInto(task2Input, "* spliced A\n* spliced B");
 
       await expect(dialog.getByTestId("bulk-tasks-count")).toHaveText(
          "4 tasks"

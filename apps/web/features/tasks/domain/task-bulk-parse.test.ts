@@ -80,9 +80,9 @@ describe("task-bulk-parse", () => {
          });
       });
 
-      it("strips zero-width spaces, NBSP, and HoldMeToIt Discord export emojis", () => {
+      it("strips zero-width spaces, NBSP, and HoldMeToIt Discord export emojis while preserving ZWJ", () => {
          const input =
-            "\u200B\n⬜ \uFEFFFirst exported task\n⏳ Second\u00A0exported task\n✅ Third exported task\n❌ Fourth exported task";
+            "\u200B\n⬜ \uFEFFFirst exported task\n⏳ Second\u00A0exported task\n✅ Third exported task\n❌ Fourth exported task\n👩‍💻 Fifth ZWJ task";
 
          expect(parseBulkTaskInput(input)).toEqual({
             titles: [
@@ -90,6 +90,7 @@ describe("task-bulk-parse", () => {
                "Second exported task",
                "Third exported task",
                "Fourth exported task",
+               "👩‍💻 Fifth ZWJ task",
             ],
             isBulk: true,
          });

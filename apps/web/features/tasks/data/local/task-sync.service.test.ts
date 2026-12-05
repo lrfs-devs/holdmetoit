@@ -1057,4 +1057,84 @@ describe("task-sync.service", () => {
       });
       cleanup();
    });
+
+   it("chunks queues larger than MAX_BATCH_SYNC_MUTATIONS and carries category ID remaps across chunks", async () => {
+      const catMutation = {
+         id: "mut_cat_0",
+         entityType: "CATEGORY" as const,
+         action: "CREATE" as const,
+         payload: { id: "cat_local", name: "Work", taskType: "DAILY" },
+         createdAt: 1,
+         retryCount: 0,
+      };
+      const taskMutations = Array.from({ length: 205 }, (_, i) => ({
+         id: `mut_task_${i}`,
+         entityType: "TASK" as const,
+         action: "CREATE" as const,
+         payload: {
+            id: `task_${i}`,
+            categoryId: "cat_local",
+            title: `Task ${i}`,
+            taskType: "DAILY",
+         },
+         createdAt: 2 + i,
+         retryCount: 0,
+      }));
+      const allMutations = [catMutation, ...taskMutations];
+
+      vi.mocked(taskIdb.getQueuedMutationsForUser).mockResolvedValue(
+         allMutations as never
+      );
+
+      const fetchSpy = vi
+         .spyOn(global, "fetch")
+         .mockImplementation(async (_url, init) => {
+            const body = JSON.parse(String(init?.body)) as {
+               mutations: typeof allMutations;
+            };
+            const ids = body.mutations.map((m) => m.id);
+            const isFirstBatch = ids.includes("mut_cat_0");
+            return {
+               ok: true,
+               json: async () => ({
+                  success: true,
+                  processedMutationIds: isFirstBatch
+                     ? ids.filter((id) => id !== "mut_cat_0")
+                     : ids,
+                  mutationResults: body.mutations.map((m) =>
+                     m.id === "mut_cat_0"
+                        ? {
+                             id: m.id,
+                             status: "conflict" as const,
+                             reason: "duplicate_category_name" as const,
+                             currentCategory: {
+                                id: "cat_server",
+                                name: "Work",
+                                taskType: "DAILY" as const,
+                                sortOrder: 0,
+                                createdAt: new Date().toISOString(),
+                                updatedAt: new Date().toISOString(),
+                                revision: 1,
+                             },
+                          }
+                        : { id: m.id, status: "applied" as const }
+                  ),
+                  authenticatedUserId: userId,
+                  serverChanges: { categories: [], tasks: [] },
+               }),
+            } as Response;
+         });
+
+      const res = await syncNow(userId);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const firstBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+      const secondBody = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+      expect(firstBody.mutations).toHaveLength(200);
+      expect(secondBody.mutations).toHaveLength(6);
+      // Remapped category ID from chunk 1 conflict is applied to chunk 2 task mutations
+      expect(secondBody.mutations[0].payload.categoryId).toBe("cat_server");
+      expect(taskIdb.removeQueuedMutations).toHaveBeenCalledTimes(2);
+      expect(res?.mutationResults).toHaveLength(206);
+   });
 });

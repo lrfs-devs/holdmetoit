@@ -18,7 +18,7 @@ export interface BulkTaskValidationResult {
    invalidIndices: number[];
 }
 
-const ZERO_WIDTH_CHARS_PATTERN = /[\u200B-\u200D\uFEFF]/g;
+const ZERO_WIDTH_CHARS_PATTERN = /[\u200B\uFEFF]/g;
 const NBSP_PATTERN = /\u00A0/g;
 
 const BARE_MARKER_PATTERN =

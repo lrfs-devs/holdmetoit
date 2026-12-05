@@ -28,7 +28,10 @@ import type {
    TaskItem,
    TaskStatus,
 } from "@/features/tasks/domain/task.types";
-import { sortMutationsChronologically } from "@/features/tasks/domain/task-sync.schema";
+import {
+   MAX_BATCH_SYNC_MUTATIONS,
+   sortMutationsChronologically,
+} from "@/features/tasks/domain/task-sync.schema";
 
 /** Options controlling sync execution behavior. */
 export interface SyncOptions {
@@ -260,6 +263,53 @@ export async function syncNow(
    }
 }
 
+function applyCategoryRemapsToMutation(
+   mutation: QueuedMutation,
+   remaps: Map<string, string>
+): QueuedMutation {
+   if (remaps.size === 0) return mutation;
+   const payload = mutation.payload as Record<string, unknown>;
+
+   if (mutation.entityType === "TASK") {
+      const catId = payload.categoryId;
+      if (typeof catId === "string" && remaps.has(catId)) {
+         return {
+            ...mutation,
+            payload: { ...payload, categoryId: remaps.get(catId) },
+         } as QueuedMutation;
+      }
+      return mutation;
+   }
+
+   if (mutation.action === "REORDER" && Array.isArray(payload.categoryIds)) {
+      let changed = false;
+      const categoryIds = (payload.categoryIds as string[]).map((id) => {
+         const mapped = remaps.get(id);
+         if (mapped) {
+            changed = true;
+            return mapped;
+         }
+         return id;
+      });
+      return changed
+         ? ({
+              ...mutation,
+              payload: { ...payload, categoryIds },
+           } as QueuedMutation)
+         : mutation;
+   }
+
+   const catId = payload.categoryId;
+   if (typeof catId === "string" && remaps.has(catId)) {
+      return {
+         ...mutation,
+         payload: { ...payload, categoryId: remaps.get(catId) },
+      } as QueuedMutation;
+   }
+
+   return mutation;
+}
+
 async function runSync(
    userId: string,
    options?: SyncOptions
@@ -336,30 +386,72 @@ async function runSync(
          return m;
       });
 
+      const chunks: QueuedMutation[][] = [];
+      if (enriched.length === 0) {
+         chunks.push([]);
+      } else {
+         for (let i = 0; i < enriched.length; i += MAX_BATCH_SYNC_MUTATIONS) {
+            chunks.push(enriched.slice(i, i + MAX_BATCH_SYNC_MUTATIONS));
+         }
+      }
+
       logTaskSync(
          mutations.length > 0
-            ? `Flushing ${mutations.length} pending mutations to cloud...`
+            ? `Flushing ${mutations.length} pending mutations to cloud (${chunks.length} batch${chunks.length === 1 ? "" : "es"})...`
             : "Pulling latest task changes from cloud..."
       );
 
-      const res = await fetch("/api/tasks/sync", {
-         method: "POST",
-         headers: { "Content-Type": "application/json" },
-         body: JSON.stringify({ mutations: enriched }),
-      });
+      const mutationById = new Map(mutations.map((m) => [m.id, m]));
+      const acknowledgedSet = new Set<string>();
+      const rebasedEntityIds = new Set<string>();
+      const categoryRemaps = new Map<string, string>();
+      const allProcessedIds = new Set<string>();
+      const allMutationResults: MutationResult[] = [];
+      let sawMutationResults = false;
+      let deadLettered = 0;
+      let totalAcknowledged = 0;
+      let lastData: BatchSyncResponse | null = null;
+      let failedAfterSuccess = false;
 
-      if (!res.ok) {
-         const errorData = await res.json().catch(() => ({}));
-         const errorMsg = errorData.error || `HTTP ${res.status}`;
-         logTaskSync(`Batch sync error: ${errorMsg}`);
-         scheduleRetry(userId, options);
-         return null;
-      }
+      for (const rawChunk of chunks) {
+         const chunk =
+            categoryRemaps.size > 0
+               ? rawChunk.map((m) =>
+                    applyCategoryRemapsToMutation(m, categoryRemaps)
+                 )
+               : rawChunk;
 
-      const data: BatchSyncResponse = await res.json();
-      const durationMs = Date.now() - startTime;
+         const res = await fetch("/api/tasks/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mutations: chunk }),
+         });
 
-      if (data.success) {
+         if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            const errorMsg = errorData.error || `HTTP ${res.status}`;
+            logTaskSync(`Batch sync error: ${errorMsg}`);
+            if (!lastData) {
+               scheduleRetry(userId, options);
+               return null;
+            }
+            failedAfterSuccess = true;
+            break;
+         }
+
+         const data: BatchSyncResponse = await res.json();
+         if (!data.success) {
+            logTaskSync(
+               `Batch sync rejected: ${data.error || "Unknown error"}`
+            );
+            if (!lastData) {
+               scheduleRetry(userId, options);
+               return null;
+            }
+            failedAfterSuccess = true;
+            break;
+         }
+
          retryAttempts = 0;
 
          // Cross-account boundary check: verify authenticated user matches client state
@@ -377,6 +469,15 @@ async function runSync(
             return data;
          }
 
+         lastData = data;
+         for (const id of data.processedMutationIds) {
+            allProcessedIds.add(id);
+         }
+         if (data.mutationResults) {
+            sawMutationResults = true;
+            allMutationResults.push(...data.mutationResults);
+         }
+
          const results: MutationResult[] =
             data.mutationResults ??
             data.processedMutationIds.map((id) => ({
@@ -385,14 +486,14 @@ async function runSync(
             }));
 
          const acknowledged = results.filter((r) => r.status !== "error");
-         const acknowledgedSet = new Set(acknowledged.map((r) => r.id));
+         totalAcknowledged += acknowledged.length;
+         for (const r of acknowledged) {
+            acknowledgedSet.add(r.id);
+         }
 
          if (acknowledged.length > 0) {
             await removeQueuedMutations(acknowledged.map((r) => r.id));
          }
-
-         const mutationById = new Map(mutations.map((m) => [m.id, m]));
-         const rebasedEntityIds = new Set<string>();
 
          // Conflicts with a current row are rebased onto its revision; other
          // conflicts adopt the authoritative row immediately.
@@ -521,6 +622,10 @@ async function runSync(
                   requestedCategoryId &&
                   requestedCategoryId !== result.currentCategory.id
                ) {
+                  categoryRemaps.set(
+                     requestedCategoryId,
+                     result.currentCategory.id
+                  );
                   await remapLocalCategoryId(
                      requestedCategoryId,
                      result.currentCategory.id
@@ -533,7 +638,6 @@ async function runSync(
             }
          }
 
-         let deadLettered = 0;
          for (const result of results) {
             if (result.status !== "error") continue;
             const mutation = mutationById.get(result.id);
@@ -548,90 +652,98 @@ async function runSync(
                logTaskSync("Failed to record mutation failure:", error);
             }
          }
+      }
 
-         if (deadLettered > 0 && typeof window !== "undefined") {
+      if (deadLettered > 0 && typeof window !== "undefined") {
+         window.dispatchEvent(
+            new CustomEvent(TASKS_DEAD_LETTER_EVENT, {
+               detail: { count: deadLettered, userId },
+            })
+         );
+      }
+
+      if (rebasedEntityIds.size > 0) {
+         scheduleSync(userId, 100);
+      }
+
+      // Reconcile server changes locally without clobbering pending local edits
+      if (lastData?.serverChanges) {
+         const remainingMutations = mutations.filter(
+            (m) => !acknowledgedSet.has(m.id)
+         );
+         const pendingEntityIds = new Set(remainingMutations.map(entityIdOf));
+         rebasedEntityIds.forEach((id) => pendingEntityIds.add(id));
+
+         const localCategories = lastData.serverChanges.categories
+            .filter((c) => !pendingEntityIds.has(c.id))
+            .map((c) => mapCategoryItemToLocal(c, userId));
+
+         const localTasks = lastData.serverChanges.tasks
+            .filter((t) => !pendingEntityIds.has(t.id))
+            .map((t) => mapTaskItemToLocal(t, userId));
+
+         await putLocalCategories(localCategories);
+         await putLocalTasks(localTasks);
+
+         // Prune local synced tasks that were deleted remotely
+         const serverTaskIdSet = new Set(
+            lastData.serverChanges.tasks.map((t) => t.id)
+         );
+         const existingTasks = await getAllLocalTasks(userId);
+         for (const lt of existingTasks) {
+            if (
+               lt.syncState === "synced" &&
+               !serverTaskIdSet.has(lt.id) &&
+               !pendingEntityIds.has(lt.id)
+            ) {
+               await deleteLocalTask(lt.id);
+            }
+         }
+
+         // Prune local synced categories that were deleted remotely
+         const serverCatIdSet = new Set(
+            lastData.serverChanges.categories.map((c) => c.id)
+         );
+         const existingCats = await getAllLocalCategories(userId);
+         for (const lc of existingCats) {
+            if (
+               lc.syncState === "synced" &&
+               !serverCatIdSet.has(lc.id) &&
+               !pendingEntityIds.has(lc.id)
+            ) {
+               await deleteLocalCategory(lc.id);
+            }
+         }
+
+         if (typeof window !== "undefined") {
             window.dispatchEvent(
-               new CustomEvent(TASKS_DEAD_LETTER_EVENT, {
-                  detail: { count: deadLettered, userId },
+               new CustomEvent(TASKS_SYNCED_EVENT, {
+                  detail: lastData.serverChanges,
                })
             );
          }
+      }
 
-         if (rebasedEntityIds.size > 0) {
-            scheduleSync(userId, 100);
-         }
-
-         // Reconcile server changes locally without clobbering pending local edits
-         if (data.serverChanges) {
-            const remainingMutations = mutations.filter(
-               (m) => !acknowledgedSet.has(m.id)
-            );
-            const pendingEntityIds = new Set(
-               remainingMutations.map(entityIdOf)
-            );
-            rebasedEntityIds.forEach((id) => pendingEntityIds.add(id));
-
-            const localCategories = data.serverChanges.categories
-               .filter((c) => !pendingEntityIds.has(c.id))
-               .map((c) => mapCategoryItemToLocal(c, userId));
-
-            const localTasks = data.serverChanges.tasks
-               .filter((t) => !pendingEntityIds.has(t.id))
-               .map((t) => mapTaskItemToLocal(t, userId));
-
-            await putLocalCategories(localCategories);
-            await putLocalTasks(localTasks);
-
-            // Prune local synced tasks that were deleted remotely
-            const serverTaskIdSet = new Set(
-               data.serverChanges.tasks.map((t) => t.id)
-            );
-            const existingTasks = await getAllLocalTasks(userId);
-            for (const lt of existingTasks) {
-               if (
-                  lt.syncState === "synced" &&
-                  !serverTaskIdSet.has(lt.id) &&
-                  !pendingEntityIds.has(lt.id)
-               ) {
-                  await deleteLocalTask(lt.id);
-               }
-            }
-
-            // Prune local synced categories that were deleted remotely
-            const serverCatIdSet = new Set(
-               data.serverChanges.categories.map((c) => c.id)
-            );
-            const existingCats = await getAllLocalCategories(userId);
-            for (const lc of existingCats) {
-               if (
-                  lc.syncState === "synced" &&
-                  !serverCatIdSet.has(lc.id) &&
-                  !pendingEntityIds.has(lc.id)
-               ) {
-                  await deleteLocalCategory(lc.id);
-               }
-            }
-
-            if (typeof window !== "undefined") {
-               window.dispatchEvent(
-                  new CustomEvent(TASKS_SYNCED_EVENT, {
-                     detail: data.serverChanges,
-                  })
-               );
-            }
-         }
-
-         syncChannel?.postMessage({ type: "tasks-synced", userId });
-
-         logTaskSync(
-            `Batch sync completed in ${durationMs}ms: ${acknowledged.length} mutations processed.`
-         );
-         return data;
-      } else {
-         logTaskSync(`Batch sync rejected: ${data.error || "Unknown error"}`);
+      if (failedAfterSuccess) {
          scheduleRetry(userId, options);
          return null;
       }
+
+      syncChannel?.postMessage({ type: "tasks-synced", userId });
+
+      const durationMs = Date.now() - startTime;
+      logTaskSync(
+         `Batch sync completed in ${durationMs}ms: ${totalAcknowledged} mutations processed.`
+      );
+
+      if (!lastData) return null;
+      if (chunks.length === 1) return lastData;
+
+      return {
+         ...lastData,
+         processedMutationIds: Array.from(allProcessedIds),
+         ...(sawMutationResults ? { mutationResults: allMutationResults } : {}),
+      };
    } catch (err) {
       logTaskSync("Network error during sync flush:", err);
       scheduleRetry(userId, options);
