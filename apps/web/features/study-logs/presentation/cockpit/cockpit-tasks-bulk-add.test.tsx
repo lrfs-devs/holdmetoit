@@ -1,0 +1,346 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import {
+   cleanup,
+   fireEvent,
+   render,
+   screen,
+   waitFor,
+} from "@testing-library/react";
+import { CockpitTasksSection } from "./cockpit-tasks-section";
+import type { UserCategorizedTasks } from "@/features/tasks/domain/task.types";
+import * as taskIdb from "@/features/tasks/data/local/task-idb";
+import * as taskSyncService from "@/features/tasks/data/local/task-sync.service";
+
+vi.mock("@/features/tasks/data/local/task-idb", async (importOriginal) => {
+   const actual =
+      await importOriginal<
+         typeof import("@/features/tasks/data/local/task-idb")
+      >();
+   return {
+      ...actual,
+      getAllLocalCategories: vi.fn().mockResolvedValue([]),
+      getAllLocalTasks: vi.fn().mockResolvedValue([]),
+      getAllQueuedMutations: vi.fn().mockResolvedValue([]),
+      getQueuedMutationsForUser: vi.fn().mockResolvedValue([]),
+      putLocalCategories: vi.fn().mockResolvedValue(undefined),
+      putLocalTasks: vi.fn().mockResolvedValue(undefined),
+      putLocalTask: vi.fn().mockResolvedValue(undefined),
+      enqueueMutation: vi.fn().mockResolvedValue(undefined),
+      commitTaskMutation: vi.fn().mockResolvedValue(undefined),
+      commitTaskBatch: vi.fn().mockResolvedValue(undefined),
+      commitCategoryMutation: vi.fn().mockResolvedValue(undefined),
+      commitLocalBatch: vi.fn().mockResolvedValue(undefined),
+      logTaskSync: vi.fn(),
+   };
+});
+
+vi.mock(
+   "@/features/tasks/data/local/task-sync.service",
+   async (importOriginal) => {
+      const actual =
+         await importOriginal<
+            typeof import("@/features/tasks/data/local/task-sync.service")
+         >();
+      return {
+         ...actual,
+         scheduleSync: vi.fn(),
+         initTaskSync: vi.fn(() => vi.fn()),
+      };
+   }
+);
+
+afterEach(cleanup);
+beforeEach(() => {
+   vi.clearAllMocks();
+});
+
+describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
+   const todayDate = "2026-12-05";
+
+   const sampleTasks: UserCategorizedTasks = {
+      categories: [
+         {
+            id: "cat_daily_1",
+            userId: "user_1",
+            name: "Auth & UI",
+            taskType: "DAILY",
+            createdAt: new Date(`${todayDate}T08:00:00Z`),
+            updatedAt: new Date(`${todayDate}T08:00:00Z`),
+         },
+         {
+            id: "cat_weekly_1",
+            userId: "user_1",
+            name: "Sprint Goals",
+            taskType: "WEEKLY",
+            createdAt: new Date(`${todayDate}T08:00:00Z`),
+            updatedAt: new Date(`${todayDate}T08:00:00Z`),
+         },
+      ],
+      dailyCategories: [
+         {
+            id: "cat_daily_1",
+            name: "Auth & UI",
+            taskType: "DAILY",
+            isCollapsed: false,
+            tasks: [
+               {
+                  id: "t_existing",
+                  userId: "user_1",
+                  categoryId: "cat_daily_1",
+                  title: "Existing Auth Check",
+                  taskType: "DAILY",
+                  sortOrder: 0,
+                  isComplete: false,
+                  status: "TODO",
+                  dueDate: todayDate,
+                  createdAt: new Date(`${todayDate}T08:00:00Z`),
+                  updatedAt: new Date(`${todayDate}T08:00:00Z`),
+                  completedAt: null,
+               },
+            ],
+         },
+      ],
+      weeklyCategories: [
+         {
+            id: "cat_weekly_1",
+            name: "Sprint Goals",
+            taskType: "WEEKLY",
+            isCollapsed: false,
+            tasks: [],
+         },
+      ],
+      totalDailyTasks: 1,
+      completedDailyTasks: 0,
+      totalWeeklyTasks: 0,
+      completedWeeklyTasks: 0,
+   };
+
+   it("splits a pasted bulleted list into 3 editable fields and creates 3 tasks with shared category and status", async () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      const dailyAddBtn = screen.getByRole("button", {
+         name: /\+ Add more todos for/i,
+      });
+      fireEvent.click(dailyAddBtn);
+
+      // Select "Auth & UI" (which already has 1 task at sortOrder 0)
+      fireEvent.click(screen.getByTestId("todo-category-select"));
+      fireEvent.click(screen.getByRole("option", { name: "Auth & UI" }));
+
+      const singleInput = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      );
+
+      const pastedText = [
+         "- relogin button when session fails ",
+         "- login screen redesign",
+         "- themes ",
+      ].join("\n");
+
+      fireEvent.paste(singleInput, {
+         clipboardData: {
+            getData: (type: string) =>
+               type === "text" || type === "text/plain" ? pastedText : "",
+         },
+      });
+
+      const task1 = screen.getByLabelText("Task 1") as HTMLInputElement;
+      const task2 = screen.getByLabelText("Task 2") as HTMLInputElement;
+      const task3 = screen.getByLabelText("Task 3") as HTMLInputElement;
+
+      expect(task1.value).toBe("relogin button when session fails");
+      expect(task2.value).toBe("login screen redesign");
+      expect(task3.value).toBe("themes");
+      expect(screen.getByTestId("bulk-tasks-count").textContent).toContain(
+         "3 tasks"
+      );
+
+      // Select "In Progress" status to share across all 3 tasks
+      fireEvent.click(screen.getByRole("button", { name: "In Progress" }));
+
+      const submitBtn = screen.getByRole("button", { name: "Add 3 Tasks" });
+      fireEvent.click(submitBtn);
+
+      // All 3 tasks appear in the DOM
+      expect(
+         screen.getByText("relogin button when session fails")
+      ).toBeTruthy();
+      expect(screen.getByText("login screen redesign")).toBeTruthy();
+      expect(screen.getByText("themes")).toBeTruthy();
+
+      // Single atomic IndexedDB batch + 3 TASK CREATE mutations sharing category & status
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const commitArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(commitArg.tasks).toHaveLength(3);
+      expect(commitArg.mutations).toHaveLength(3);
+
+      expect(commitArg.tasks?.map((t) => t.title)).toEqual([
+         "relogin button when session fails",
+         "login screen redesign",
+         "themes",
+      ]);
+      expect(commitArg.tasks?.map((t) => t.sortOrder)).toEqual([1, 2, 3]);
+      commitArg.tasks?.forEach((t) => {
+         expect(t.categoryId).toBe("cat_daily_1");
+         expect(t.status).toBe("IN_PROGRESS");
+         expect(t.isComplete).toBe(false);
+         expect(t.dueDate).toBe(todayDate);
+      });
+
+      await waitFor(() => {
+         expect(taskSyncService.scheduleSync).toHaveBeenCalledWith("user_1");
+      });
+   });
+
+   it("allows editing and removing split rows and collapses back to 1 field when down to 1 row", () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add more todos for/i })
+      );
+
+      const singleInput = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      );
+      fireEvent.change(singleInput, {
+         target: { value: "- task alpha\n- task beta" },
+      });
+
+      const task1 = screen.getByLabelText("Task 1") as HTMLInputElement;
+      fireEvent.change(task1, { target: { value: "task alpha edited" } });
+      expect(task1.value).toBe("task alpha edited");
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove task 2" }));
+
+      // Collapses back to single textarea retaining task 1's edited text
+      const restoredSingle = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      ) as HTMLTextAreaElement;
+      expect(restoredSingle.value).toBe("task alpha edited");
+      expect(screen.queryByLabelText("Task 1")).toBeNull();
+   });
+
+   it("creates weekly challenge-scoped tasks with shared Completed status and blocks >255 char rows", () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+            challengeId: "chal_active_1",
+            challengeStatus: "ACTIVE",
+         })
+      );
+
+      // Click Weekly "+ Add more todos"
+      fireEvent.click(screen.getByRole("button", { name: "+ Add more todos" }));
+
+      const singleInput = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      );
+
+      // First test >255 char guard
+      fireEvent.change(singleInput, {
+         target: { value: `- valid task\n- ${"x".repeat(260)}` },
+      });
+
+      expect(screen.getByRole("alert").textContent).toContain(
+         "Task #2 exceeds 255 characters"
+      );
+      const disabledSubmit = screen.getByRole("button", {
+         name: "Add 2 Tasks",
+      }) as HTMLButtonElement;
+      expect(disabledSubmit.disabled).toBe(true);
+
+      // Fix row 2 to valid text
+      fireEvent.change(screen.getByLabelText("Task 2"), {
+         target: { value: "finish login redesign" },
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      // Choose Completed status (Challenge Goal is selected by default)
+      fireEvent.click(screen.getByRole("button", { name: "Completed" }));
+      fireEvent.click(screen.getByRole("button", { name: "Add 2 Tasks" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const commitArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(commitArg.tasks).toHaveLength(2);
+      commitArg.tasks?.forEach((t) => {
+         expect(t.taskType).toBe("WEEKLY");
+         expect(t.categoryId).toBe("cat_weekly_1");
+         expect(t.challengeId).toBe("chal_active_1");
+         expect(t.status).toBe("COMPLETED");
+         expect(t.isComplete).toBe(true);
+      });
+   });
+
+   it("creates one category mutation before N task mutations when adding bulk tasks into a new category", async () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add more todos for/i })
+      );
+
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         {
+            target: { value: "- wire theme tokens\n- verify contrast" },
+         }
+      );
+
+      fireEvent.click(screen.getByTestId("todo-category-select"));
+      fireEvent.click(
+         screen.getByRole("option", {
+            name: "+ Create Independent Category...",
+         })
+      );
+      fireEvent.change(
+         screen.getByPlaceholderText(/Independent category name/i),
+         { target: { value: "Design Polish" } }
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Add 2 Tasks" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const commitArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
+      expect(commitArg.categories).toHaveLength(1);
+      expect(commitArg.categories?.[0].name).toBe("Design Polish");
+      expect(commitArg.tasks).toHaveLength(2);
+      expect(
+         commitArg.mutations.map((m) => `${m.entityType}:${m.action}`)
+      ).toEqual(["CATEGORY:CREATE", "TASK:CREATE", "TASK:CREATE"]);
+      expect(commitArg.mutations[0].createdAt).toBeLessThan(
+         commitArg.mutations[1].createdAt
+      );
+      expect(commitArg.mutations[1].createdAt).toBeLessThan(
+         commitArg.mutations[2].createdAt
+      );
+
+      await waitFor(() => {
+         expect(taskSyncService.scheduleSync).toHaveBeenCalledWith("user_1");
+      });
+   });
+});
