@@ -372,6 +372,13 @@ export function CockpitTasksSection({
       }
    }, [addModalType, isBulkMode, taskDrafts.length]);
 
+   useEffect(() => {
+      const el = singleTodoInputRef.current;
+      if (!el || isBulkMode || !addModalType) return;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+   }, [addModalType, isBulkMode, taskDrafts]);
+
    const bulkValidation = useMemo(
       () => validateBulkTaskDrafts(taskDrafts),
       [taskDrafts]
