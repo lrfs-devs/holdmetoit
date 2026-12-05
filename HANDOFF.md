@@ -191,10 +191,10 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - **Pure bulk parser & validator (`features/tasks/domain/task-bulk-parse.ts`):** Added `parseBulkTaskInput` (strips leading `-`, `*`, `+`, `•`, checkboxes, and numbered list markers when 2+ non-empty lines are pasted; preserves single-line hyphenated text verbatim) and `validateBulkTaskDrafts` (255-char per-title guard matching `createTaskSchema`, 50-task batch cap).
 - **Split-field Add Todo UI (`cockpit-tasks-section.tsx`):** Replaced `<Input id="add-todo-content">` with an auto-detecting `<Textarea rows={1}>` that expands into separate editable `<Input>` rows (`Task 1`, `Task 2`, ...) on multi-line paste, supports row editing/removal/adding, collapses back to 1 field at `<= 1` row, and submits all valid tasks in one `commitLocalBatch` + `scheduleSync` batch sharing the selected category, status, date (Daily), and challenge scope (Weekly) with sequential `sortOrder` and `createdAt`.
-- **Tests:** Added `task-bulk-parse.test.ts` (9 tests) and `cockpit-tasks-bulk-add.test.tsx` (4 tests).
-- **Verification:** `typecheck` (0 errors) ✅ · `eslint` (0 errors) ✅ · full web `276 files / 2,898 tests` ✅.
+- **Tests:** Added `task-bulk-parse.test.ts` (9 tests), `cockpit-tasks-bulk-add.test.tsx` (4 tests), and Playwright E2E `e2e/tasks/bulk-add.spec.ts` (2 specs covering desktop Daily 3-task paste + reload/DB persistence and 360px Weekly editing/validation/overflow).
+- **Verification:** `typecheck` (0 errors) ✅ · `eslint` (0 errors) ✅ · full web `276 files / 2,898 tests` ✅ · Playwright `e2e/tasks/bulk-add.spec.ts` `2/2` ✅.
 - **Docs:** Added §8 to `docs/tasks/README.md`.
-- **NEXT STEP:** Open PR from `multiple_task_adding` into `dev` and verify 360px modal layout in browser.
+- **NEXT STEP:** Open PR from `multiple_task_adding` into `dev`.
 
 ### Session 221 — 2026-12-04 (PR #304 review fixes on `fix/previous-challenge-weekly-todos`)
 
