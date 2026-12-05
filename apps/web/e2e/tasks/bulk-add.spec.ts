@@ -20,12 +20,39 @@ async function pasteTextInto(locator: Locator, text: string): Promise<void> {
    }, text);
 }
 
-async function waitForTasksSyncOk(page: Page, trigger: () => Promise<void>) {
-   const syncResponsePromise = page.waitForResponse(
-      (res) =>
-         res.url().includes("/api/tasks/sync") &&
-         res.request().method() === "POST"
-   );
+async function fillNewCategory(
+   dialog: Locator,
+   categoryName: string,
+   createOptionLabel: string
+): Promise<void> {
+   const selectTrigger = dialog.getByTestId("todo-category-select");
+   if ((await selectTrigger.count()) > 0) {
+      await selectTrigger.click();
+      await dialog
+         .page()
+         .getByRole("option", { name: createOptionLabel })
+         .click();
+   }
+   await dialog.getByPlaceholder(/category name/i).fill(categoryName);
+}
+
+async function waitForTasksSyncOk(
+   page: Page,
+   expectedMinMutations: number,
+   trigger: () => Promise<void>
+) {
+   const syncResponsePromise = page.waitForResponse((res) => {
+      if (
+         !res.url().includes("/api/tasks/sync") ||
+         res.request().method() !== "POST"
+      ) {
+         return false;
+      }
+      const body = res.request().postDataJSON() as {
+         mutations?: unknown[];
+      } | null;
+      return (body?.mutations?.length ?? 0) >= expectedMinMutations;
+   });
    await trigger();
    const syncResponse = await syncResponsePromise;
    expect(syncResponse.ok()).toBe(true);
@@ -88,15 +115,18 @@ test.describe.serial("multi-task split-field paste", () => {
          dialog.getByRole("textbox", { name: "Task 3", exact: true })
       ).toHaveValue("themes");
 
-      const categoryInput = dialog.getByPlaceholder(/category name/i);
-      await categoryInput.fill("E2E Bulk Auth");
+      await fillNewCategory(
+         dialog,
+         "E2E Bulk Auth",
+         "+ Create Independent Category..."
+      );
 
       await dialog.getByRole("button", { name: "In Progress" }).click();
 
       const submitBtn = dialog.getByRole("button", { name: "Add 3 Tasks" });
       await expect(submitBtn).toBeEnabled();
 
-      await waitForTasksSyncOk(page, () => submitBtn.click());
+      await waitForTasksSyncOk(page, 4, () => submitBtn.click());
       await expect(dialog).toHaveCount(0);
 
       const dailyBoard = page.getByTestId("daily-tasks-board");
@@ -196,10 +226,14 @@ test.describe.serial("multi-task split-field paste", () => {
          "2 tasks"
       );
 
-      await dialog.getByPlaceholder(/category name/i).fill("E2E Weekly Batch");
+      await fillNewCategory(
+         dialog,
+         "E2E Weekly Batch",
+         "+ Create New Category..."
+      );
       await dialog.getByRole("button", { name: "Completed" }).click();
 
-      await waitForTasksSyncOk(page, () =>
+      await waitForTasksSyncOk(page, 3, () =>
          dialog.getByRole("button", { name: "Add 2 Tasks" }).click()
       );
       await expect(dialog).toHaveCount(0);
