@@ -178,10 +178,12 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       const submitBtn = screen.getByRole("button", { name: "Add 3 Tasks" });
       fireEvent.click(submitBtn);
 
-      // All 3 tasks appear in the DOM
-      expect(
-         screen.getByText("relogin button when session fails")
-      ).toBeTruthy();
+      // All 3 tasks appear in the DOM after commitLocalBatch resolves
+      await waitFor(() => {
+         expect(
+            screen.getByText("relogin button when session fails")
+         ).toBeTruthy();
+      });
       expect(screen.getByText("login screen redesign")).toBeTruthy();
       expect(screen.getByText("themes")).toBeTruthy();
 
@@ -346,6 +348,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       expect(commitArg.mutations[1].createdAt).toBeLessThan(
          commitArg.mutations[2].createdAt
       );
+      expect(commitArg.mutations[2].createdAt).toBeLessThanOrEqual(Date.now());
 
       await waitFor(() => {
          expect(taskSyncService.scheduleSync).toHaveBeenCalledWith("user_1");
@@ -467,6 +470,15 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
             "Failed to save tasks locally. Please try again."
          );
       });
+      // Modal and entered drafts remain open on failure so the user can retry
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect((screen.getByLabelText("Task 1") as HTMLInputElement).value).toBe(
+         "item a"
+      );
+      expect((screen.getByLabelText("Task 2") as HTMLInputElement).value).toBe(
+         "item b"
+      );
+      expect(screen.queryByText("item a")).toBeNull();
    });
 
    it("cleans degenerate multiline single/empty inputs and merges paste at cursor selection", () => {
@@ -528,7 +540,7 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       );
    });
 
-   it("scopes Weekly custom categories away from Daily categories and prefers exact case matches", () => {
+   it("scopes Weekly custom categories away from Daily categories and prefers exact case matches", async () => {
       const mixedTasks: UserCategorizedTasks = {
          categories: [
             {
@@ -621,6 +633,10 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
          weeklyArg.categories?.[0].id
       );
 
+      await waitFor(() => {
+         expect(screen.queryByRole("dialog")).toBeNull();
+      });
+
       // In Daily mode, selecting exact inherited Weekly "Work" resolves to cat_weekly_work rather than Daily "work"
       vi.clearAllMocks();
       fireEvent.click(
@@ -637,5 +653,107 @@ describe("CockpitTasksSection - Multi-Task Split-Field Paste", () => {
       expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
       const dailyArg = vi.mocked(taskIdb.commitLocalBatch).mock.calls[0][0];
       expect(dailyArg.tasks?.[0].categoryId).toBe("cat_weekly_work");
+
+      await waitFor(() => {
+         expect(screen.queryByRole("dialog")).toBeNull();
+      });
+
+      // In Daily mode, typing exact custom "Work" prefers exact Weekly "Work" over case-insensitive Daily "work"
+      vi.clearAllMocks();
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+      fireEvent.click(screen.getByTestId("todo-category-select"));
+      fireEvent.click(
+         screen.getByRole("option", {
+            name: "+ Create Independent Category...",
+         })
+      );
+      fireEvent.change(
+         screen.getByPlaceholderText(/Independent category name/i),
+         { target: { value: "Work" } }
+      );
+      fireEvent.change(
+         screen.getByPlaceholderText(/What needs to get done\?/i),
+         { target: { value: "Custom exact Work" } }
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      expect(taskIdb.commitLocalBatch).toHaveBeenCalledTimes(1);
+      const exactCustomArg = vi.mocked(taskIdb.commitLocalBatch).mock
+         .calls[0][0];
+      expect(exactCustomArg.categories).toEqual([]);
+      expect(exactCustomArg.tasks?.[0].categoryId).toBe("cat_weekly_work");
+   });
+
+   it("preserves single-field drafts across Escape dismiss and preserves guest sortOrder on status toggle", async () => {
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: false,
+            userId: null,
+            userTasks: sampleTasks,
+            todayDate,
+         })
+      );
+
+      // Single-field draft persists across Escape dismissal (including after Back to 1 field)
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+      const textarea = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      ) as HTMLTextAreaElement;
+      fireEvent.change(textarea, {
+         target: { value: "- guest step 1\n- guest step 2\n- guest step 3" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Back to 1 field" }));
+      expect(
+         (
+            screen.getByPlaceholderText(
+               /What needs to get done\?/i
+            ) as HTMLTextAreaElement
+         ).value
+      ).toBe("guest step 1\nguest step 2\nguest step 3");
+
+      // Dismiss dialog via Escape
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+      await waitFor(() => {
+         expect(screen.queryByRole("dialog")).toBeNull();
+      });
+
+      // Reopen and verify single-field joined text is preserved
+      fireEvent.click(
+         screen.getByRole("button", { name: /\+ Add (first|more) todos? for/i })
+      );
+      const reopenedTextarea = screen.getByPlaceholderText(
+         /What needs to get done\?/i
+      ) as HTMLTextAreaElement;
+      expect(reopenedTextarea.value).toBe(
+         "guest step 1\nguest step 2\nguest step 3"
+      );
+
+      // Expand and submit all 3 tasks in guest mode
+      fireEvent.change(reopenedTextarea, {
+         target: { value: "- guest step 1\n- guest step 2\n- guest step 3" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Add 3 Tasks" }));
+
+      await waitFor(() => {
+         expect(screen.queryByRole("dialog")).toBeNull();
+      });
+
+      // Toggle the 3rd guest task and verify putLocalTask preserves its sortOrder (2 in Sprint Goals)
+      const thirdTaskRow = screen
+         .getByText("guest step 3")
+         .closest("div.group")!
+         .querySelector("button")!;
+      fireEvent.click(thirdTaskRow);
+
+      expect(taskIdb.putLocalTask).toHaveBeenCalledWith(
+         expect.objectContaining({
+            title: "guest step 3",
+            sortOrder: 2,
+         })
+      );
    });
 });

@@ -316,12 +316,13 @@ export function CockpitTasksSection({
    const [isCreatingCategory, setIsCreatingCategory] = useState(false);
    const [newTodoStatus, setNewTodoStatus] = useState<TaskStatus>("TODO");
    const [addTodoDateKey, setAddTodoDateKey] = useState<string>("");
+   const [isSubmittingTodo, setIsSubmittingTodo] = useState(false);
    const singleTodoInputRef = useRef<HTMLTextAreaElement>(null);
    const bulkRowInputRefs = useRef<Array<HTMLInputElement | null>>([]);
    const pendingFocusRowIndexRef = useRef<number | null>(null);
    const unsavedBulkDraftRef = useRef<{
-      daily: string[] | null;
-      weekly: string[] | null;
+      daily: { drafts: string[]; isBulkMode: boolean } | null;
+      weekly: { drafts: string[]; isBulkMode: boolean } | null;
    }>({ daily: null, weekly: null });
    const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(
       () => new Set()
@@ -995,9 +996,9 @@ export function CockpitTasksSection({
 
       setAddTodoDateKey(initialDateKey);
       const restoredDaily = unsavedBulkDraftRef.current.daily;
-      if (restoredDaily && restoredDaily.length > 1) {
-         setTaskDrafts(restoredDaily);
-         setIsBulkMode(true);
+      if (restoredDaily) {
+         setTaskDrafts(restoredDaily.drafts);
+         setIsBulkMode(restoredDaily.isBulkMode);
       } else {
          setTaskDrafts([""]);
          setIsBulkMode(false);
@@ -1026,9 +1027,9 @@ export function CockpitTasksSection({
    const openAddWeeklyModal = () => {
       setAddTodoChallengeScope(linkableChallengeId ? "CHALLENGE" : "PERSONAL");
       const restoredWeekly = unsavedBulkDraftRef.current.weekly;
-      if (restoredWeekly && restoredWeekly.length > 1) {
-         setTaskDrafts(restoredWeekly);
-         setIsBulkMode(true);
+      if (restoredWeekly) {
+         setTaskDrafts(restoredWeekly.drafts);
+         setIsBulkMode(restoredWeekly.isBulkMode);
       } else {
          setTaskDrafts([""]);
          setIsBulkMode(false);
@@ -1585,6 +1586,7 @@ export function CockpitTasksSection({
                challengeId: targetTask.challengeId ?? null,
                title: targetTask.text,
                taskType: "DAILY",
+               sortOrder: targetTask.sortOrder,
                isComplete: nextCompleted,
                status: nextStatus,
                dueDate: targetTask.dueDate ?? null,
@@ -1683,6 +1685,7 @@ export function CockpitTasksSection({
                challengeId: targetTask.challengeId ?? null,
                title: targetTask.text,
                taskType: "WEEKLY",
+               sortOrder: targetTask.sortOrder,
                isComplete: nextCompleted,
                status: nextStatus,
                dueDate: targetTask.dueDate ?? null,
@@ -2950,46 +2953,51 @@ export function CockpitTasksSection({
          linkableChallengeId,
       ]
    );
-   const handleAddTodoSubmit = (e: React.FormEvent) => {
+   const handleAddTodoSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
+      if (isSubmittingTodo) return;
       const { validTitles, errors } = validateBulkTaskDrafts(taskDrafts);
       if (validTitles.length === 0 || errors.length > 0) return;
       if (isCreatingCategory && validateCategoryName(customCategory)) return;
 
       const trimmedCustom = customCategory.trim();
       const customLower = trimmedCustom.toLowerCase();
-      // Prefer exact name match before case-insensitive fallback, scoped appropriately by modal type
-      const matchingWeekly = trimmedCustom
-         ? weeklyCategories.find((c) => c.name === trimmedCustom) ||
-           userTasks?.categories?.find(
-              (c) => c.taskType === "WEEKLY" && c.name === trimmedCustom
-           ) ||
-           weeklyCategories.find((c) => c.name.toLowerCase() === customLower) ||
-           userTasks?.categories?.find(
-              (c) =>
-                 c.taskType === "WEEKLY" && c.name.toLowerCase() === customLower
-           )
-         : undefined;
-      const matchingDaily =
-         addModalType === "daily" && trimmedCustom
-            ? dailyCategories.find((c) => c.name === trimmedCustom) ||
-              userTasks?.categories?.find(
-                 (c) => c.taskType === "DAILY" && c.name === trimmedCustom
-              ) ||
-              dailyCategories.find(
-                 (c) => c.name.toLowerCase() === customLower
-              ) ||
-              userTasks?.categories?.find(
-                 (c) =>
-                    c.taskType === "DAILY" &&
-                    c.name.toLowerCase() === customLower
-              )
-            : undefined;
+
+      // Always resolve exact-case matches across all eligible categories before case-insensitive fallbacks.
+      const findCategoryMatch = (name: string, nameLower: string) => {
+         if (addModalType === "daily") {
+            return (
+               dailyCategories.find((c) => c.name === name) ||
+               weeklyCategories.find((c) => c.name === name) ||
+               userTasks?.categories?.find((c) => c.name === name) ||
+               dailyCategories.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               ) ||
+               weeklyCategories.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               ) ||
+               userTasks?.categories?.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               )
+            );
+         }
+         return (
+            weeklyCategories.find((c) => c.name === name) ||
+            userTasks?.categories?.find(
+               (c) => c.taskType === "WEEKLY" && c.name === name
+            ) ||
+            weeklyCategories.find((c) => c.name.toLowerCase() === nameLower) ||
+            userTasks?.categories?.find(
+               (c) =>
+                  c.taskType === "WEEKLY" && c.name.toLowerCase() === nameLower
+            )
+         );
+      };
 
       const existingCustomMatch =
-         addModalType === "daily"
-            ? matchingDaily || matchingWeekly
-            : matchingWeekly;
+         isCreatingCategory && trimmedCustom
+            ? findCategoryMatch(trimmedCustom, customLower)
+            : undefined;
       const isNew = Boolean(
          isCreatingCategory && trimmedCustom && !existingCustomMatch
       );
@@ -3023,81 +3031,24 @@ export function CockpitTasksSection({
       const nowIso = new Date(nowMs).toISOString();
       const nextCompleted = newTodoStatus === "COMPLETED";
 
-      let targetCatId: string | undefined = undefined;
-      let existingCategoryTasks: TaskItem[] = [];
+      const resolvedMatch =
+         existingCustomMatch ||
+         findCategoryMatch(targetCategoryName, targetCategoryLower);
+      const fallbackMapId =
+         addModalType === "daily"
+            ? dailyCategoryNameToId.get(targetCategoryName) ||
+              weeklyCategoryNameToId.get(targetCategoryName)
+            : weeklyCategoryNameToId.get(targetCategoryName);
+      const targetCatId =
+         resolvedMatch?.id ||
+         (isNew ? crypto.randomUUID() : fallbackMapId || crypto.randomUUID());
 
-      if (addModalType === "daily") {
-         const existingInDailyExact = dailyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInWeeklyExact = weeklyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInServerExact = userTasks?.categories?.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInDailyLower = dailyCategories.find(
-            (c) => c.name.toLowerCase() === targetCategoryLower
-         );
-         const existingInWeeklyLower = weeklyCategories.find(
-            (c) => c.name.toLowerCase() === targetCategoryLower
-         );
-         const existingInServerLower = userTasks?.categories?.find(
-            (c) => c.name.toLowerCase() === targetCategoryLower
-         );
-
-         const matchedCategory =
-            existingInDailyExact ||
-            existingInWeeklyExact ||
-            existingInServerExact ||
-            existingInDailyLower ||
-            existingInWeeklyLower ||
-            existingInServerLower;
-
-         existingCategoryTasks =
-            existingInDailyExact?.tasks ??
-            (!existingInWeeklyExact && !existingInServerExact
-               ? existingInDailyLower?.tasks
-               : undefined) ??
-            [];
-         targetCatId =
-            matchedCategory?.id ||
-            (isNew
-               ? crypto.randomUUID()
-               : dailyCategoryNameToId.get(targetCategoryName) ||
-                 weeklyCategoryNameToId.get(targetCategoryName) ||
-                 crypto.randomUUID());
-      } else {
-         const existingInWeeklyExact = weeklyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInServerExact = userTasks?.categories?.find(
-            (c) => c.taskType === "WEEKLY" && c.name === targetCategoryName
-         );
-         const existingInWeeklyLower = weeklyCategories.find(
-            (c) => c.name.toLowerCase() === targetCategoryLower
-         );
-         const existingInServerLower = userTasks?.categories?.find(
-            (c) =>
-               c.taskType === "WEEKLY" &&
-               c.name.toLowerCase() === targetCategoryLower
-         );
-
-         const matchedCategory =
-            existingInWeeklyExact ||
-            existingInServerExact ||
-            existingInWeeklyLower ||
-            existingInServerLower;
-
-         existingCategoryTasks =
-            existingInWeeklyExact?.tasks ?? existingInWeeklyLower?.tasks ?? [];
-         targetCatId =
-            matchedCategory?.id ||
-            (isNew
-               ? crypto.randomUUID()
-               : weeklyCategoryNameToId.get(targetCategoryName) ||
-                 crypto.randomUUID());
-      }
+      const boardCategoriesForSort =
+         addModalType === "daily" ? dailyCategories : weeklyCategories;
+      const existingCategoryTasks =
+         boardCategoriesForSort.find(
+            (c) => c.id === targetCatId || c.name === targetCategoryName
+         )?.tasks ?? [];
 
       const baseTaskSortOrder =
          existingCategoryTasks.reduce(
@@ -3105,6 +3056,7 @@ export function CockpitTasksSection({
             -1
          ) + 1;
 
+      const batchCount = validTitles.length;
       const createdEntries = validTitles.map((title, index) => {
          const id = crypto.randomUUID();
          const sortOrder = baseTaskSortOrder + index;
@@ -3114,7 +3066,8 @@ export function CockpitTasksSection({
             title,
             sortOrder,
             taskCreatedAt,
-            mutationCreatedAt: nowMs + 1 + index,
+            // Offset backward from nowMs so creates are ordered monotonically and never lie in the future.
+            mutationCreatedAt: nowMs - (batchCount - index),
             uiTask: {
                id,
                text: title,
@@ -3158,17 +3111,9 @@ export function CockpitTasksSection({
          ];
       };
 
-      if (addModalType === "daily") {
-         setDailyCategories(appendToCategories);
-      } else {
-         setWeeklyCategories(appendToCategories);
-      }
-
       let initialSortOrder = 0;
       if (isNew && targetCatId) {
-         const boardCategories =
-            addModalType === "daily" ? dailyCategories : weeklyCategories;
-         const highestOrder = boardCategories.reduce(
+         const highestOrder = boardCategoriesForSort.reduce(
             (max, c) => Math.max(max, c.sortOrder ?? 0),
             -1
          );
@@ -3222,7 +3167,7 @@ export function CockpitTasksSection({
                taskType,
                sortOrder: initialSortOrder,
             },
-            createdAt: nowMs,
+            createdAt: nowMs - (batchCount + 1),
             retryCount: 0,
          });
       }
@@ -3248,19 +3193,31 @@ export function CockpitTasksSection({
          });
       }
 
-      commitLocalBatch({
-         categories: localCategories,
-         tasks: localTasks,
-         mutations:
-            isLoggedIn && userId
-               ? mutations.map((mutation) => ({ ...mutation, userId }))
-               : [],
-      })
-         .then(() => scheduleSync(userId))
-         .catch((error) => {
-            logTaskSync("Failed to save tasks locally", error);
-            toast.error("Failed to save tasks locally. Please try again.");
+      setIsSubmittingTodo(true);
+      try {
+         await commitLocalBatch({
+            categories: localCategories,
+            tasks: localTasks,
+            mutations:
+               isLoggedIn && userId
+                  ? mutations.map((mutation) => ({ ...mutation, userId }))
+                  : [],
          });
+      } catch (error) {
+         logTaskSync("Failed to save tasks locally", error);
+         toast.error("Failed to save tasks locally. Please try again.");
+         setIsSubmittingTodo(false);
+         return;
+      }
+      setIsSubmittingTodo(false);
+
+      if (addModalType === "daily") {
+         setDailyCategories(appendToCategories);
+      } else {
+         setWeeklyCategories(appendToCategories);
+      }
+
+      scheduleSync(userId);
 
       if (isLoggedIn && userId) {
          trackLogRocketEvent("TaskCreated", {
@@ -6924,10 +6881,14 @@ export function CockpitTasksSection({
             open={Boolean(addModalType)}
             onOpenChange={(open) => {
                if (!open) {
+                  if (isSubmittingTodo) return;
                   if (addModalType) {
+                     const hasDraftContent = taskDrafts.some(
+                        (t) => t.trim().length > 0
+                     );
                      unsavedBulkDraftRef.current[addModalType] =
-                        isBulkMode && bulkValidation.validTitles.length > 1
-                           ? [...taskDrafts]
+                        isBulkMode || hasDraftContent
+                           ? { drafts: [...taskDrafts], isBulkMode }
                            : null;
                   }
                   setTaskDrafts([""]);
@@ -7657,6 +7618,7 @@ export function CockpitTasksSection({
                      <Button
                         type="submit"
                         disabled={
+                           isSubmittingTodo ||
                            bulkValidation.validTitles.length === 0 ||
                            bulkValidation.errors.length > 0 ||
                            Boolean(categoryNameError) ||
