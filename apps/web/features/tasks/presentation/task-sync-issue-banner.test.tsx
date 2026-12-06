@@ -63,6 +63,7 @@ describe("TaskSyncIssueBanner", () => {
          expect(taskIdb.discardDeadLetterMutation).toHaveBeenCalledWith(
             "mut_1"
          );
+         expect(taskSyncService.scheduleSync).toHaveBeenCalledTimes(2);
       });
    });
 });

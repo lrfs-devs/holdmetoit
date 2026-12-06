@@ -659,6 +659,21 @@ export async function remapLocalCategoryId(
                   ...mutation,
                   payload: { ...payload, categoryId: toId },
                });
+            } else if (
+               mutation.entityType === "CATEGORY" &&
+               mutation.action === "REORDER" &&
+               Array.isArray(payload?.categoryIds) &&
+               payload.categoryIds.includes(fromId)
+            ) {
+               mutationStore.put({
+                  ...mutation,
+                  payload: {
+                     ...payload,
+                     categoryIds: (payload.categoryIds as string[]).map((id) =>
+                        id === fromId ? toId : id
+                     ),
+                  },
+               });
             }
          }
       };

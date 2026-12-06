@@ -54,8 +54,19 @@ import {
    formatFullDayDate,
    type TaskExportStyle,
 } from "@/features/tasks/domain/task-export";
+import {
+   MAX_BULK_ADD_TASKS,
+   MAX_TASK_TITLE_LENGTH,
+   countDuplicateTaskDrafts,
+   deduplicateTaskDrafts,
+   parseBulkTaskInput,
+   validateBulkTaskDrafts,
+   validateCategoryName,
+} from "@/features/tasks/domain/task-bulk-parse";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -149,6 +160,7 @@ export interface TaskItem {
    text: string;
    completed: boolean;
    status?: TaskStatus;
+   sortOrder?: number;
    dueDate?: string | null;
    createdAt?: string;
    challengeId?: string | null;
@@ -297,12 +309,21 @@ export function CockpitTasksSection({
    const [addModalType, setAddModalType] = useState<"daily" | "weekly" | null>(
       null
    );
-   const [newTodoText, setNewTodoText] = useState("");
+   const [taskDrafts, setTaskDrafts] = useState<string[]>([""]);
+   const [isBulkMode, setIsBulkMode] = useState(false);
    const [selectedCategory, setSelectedCategory] = useState("");
    const [customCategory, setCustomCategory] = useState("");
    const [isCreatingCategory, setIsCreatingCategory] = useState(false);
    const [newTodoStatus, setNewTodoStatus] = useState<TaskStatus>("TODO");
    const [addTodoDateKey, setAddTodoDateKey] = useState<string>("");
+   const [isSubmittingTodo, setIsSubmittingTodo] = useState(false);
+   const singleTodoInputRef = useRef<HTMLTextAreaElement>(null);
+   const bulkRowInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+   const pendingFocusRowIndexRef = useRef<number | null>(null);
+   const unsavedBulkDraftRef = useRef<{
+      daily: { drafts: string[]; isBulkMode: boolean } | null;
+      weekly: { drafts: string[]; isBulkMode: boolean } | null;
+   }>({ daily: null, weekly: null });
    const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(
       () => new Set()
    );
@@ -336,6 +357,69 @@ export function CockpitTasksSection({
          return () => clearTimeout(timer);
       }
    }, [isCreatingCategory, addModalType]);
+
+   useEffect(() => {
+      if (
+         addModalType &&
+         isBulkMode &&
+         pendingFocusRowIndexRef.current !== null
+      ) {
+         const targetIndex = pendingFocusRowIndexRef.current;
+         pendingFocusRowIndexRef.current = null;
+         const timer = setTimeout(() => {
+            bulkRowInputRefs.current[targetIndex]?.focus();
+         }, 10);
+         return () => clearTimeout(timer);
+      }
+   }, [addModalType, isBulkMode, taskDrafts.length]);
+
+   useEffect(() => {
+      const el = singleTodoInputRef.current;
+      if (!el || isBulkMode || !addModalType) return;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+   }, [addModalType, isBulkMode, taskDrafts]);
+
+   const bulkValidation = useMemo(
+      () => validateBulkTaskDrafts(taskDrafts),
+      [taskDrafts]
+   );
+
+   const duplicateDraftCount = useMemo(
+      () => (isBulkMode ? countDuplicateTaskDrafts(taskDrafts) : 0),
+      [isBulkMode, taskDrafts]
+   );
+
+   const categoryNameError = useMemo(
+      () => (isCreatingCategory ? validateCategoryName(customCategory) : null),
+      [isCreatingCategory, customCategory]
+   );
+
+   const mergePastedTextAtSelection = (
+      el: HTMLInputElement | HTMLTextAreaElement,
+      pasted: string
+   ) => {
+      const current = el.value;
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
+      return current.slice(0, start) + pasted + current.slice(end);
+   };
+
+   const applySingleTodoInput = (raw: string) => {
+      const parsed = parseBulkTaskInput(raw);
+      if (parsed.isBulk) {
+         setIsBulkMode(true);
+         setTaskDrafts(parsed.titles);
+         pendingFocusRowIndexRef.current = 0;
+         return;
+      }
+      setIsBulkMode(false);
+      if (raw.includes("\n") || raw.includes("\r")) {
+         setTaskDrafts([parsed.titles[0] ?? ""]);
+         return;
+      }
+      setTaskDrafts([raw]);
+   };
 
    // Edit Task Modal State
    const [editTaskModal, setEditTaskModal] = useState<{
@@ -474,6 +558,7 @@ export function CockpitTasksSection({
                         status:
                            (t.status as TaskStatus) ||
                            (t.isComplete ? "COMPLETED" : "TODO"),
+                        sortOrder: t.sortOrder ?? 0,
                         dueDate: t.dueDate ?? null,
                         createdAt: t.createdAt
                            ? new Date(t.createdAt).toISOString()
@@ -518,6 +603,7 @@ export function CockpitTasksSection({
                         status:
                            (t.status as TaskStatus) ||
                            (t.isComplete ? "COMPLETED" : "TODO"),
+                        sortOrder: t.sortOrder ?? 0,
                         dueDate: t.dueDate ?? null,
                         createdAt: t.createdAt
                            ? new Date(t.createdAt).toISOString()
@@ -909,7 +995,14 @@ export function CockpitTasksSection({
          : rawDateKey;
 
       setAddTodoDateKey(initialDateKey);
-      setNewTodoText("");
+      const restoredDaily = unsavedBulkDraftRef.current.daily;
+      if (restoredDaily) {
+         setTaskDrafts(restoredDaily.drafts);
+         setIsBulkMode(restoredDaily.isBulkMode);
+      } else {
+         setTaskDrafts([""]);
+         setIsBulkMode(false);
+      }
       if (dailyCategoryOptions.length > 0) {
          setSelectedCategory(dailyCategoryOptions[0]);
          setIsCreatingCategory(false);
@@ -933,7 +1026,14 @@ export function CockpitTasksSection({
 
    const openAddWeeklyModal = () => {
       setAddTodoChallengeScope(linkableChallengeId ? "CHALLENGE" : "PERSONAL");
-      setNewTodoText("");
+      const restoredWeekly = unsavedBulkDraftRef.current.weekly;
+      if (restoredWeekly) {
+         setTaskDrafts(restoredWeekly.drafts);
+         setIsBulkMode(restoredWeekly.isBulkMode);
+      } else {
+         setTaskDrafts([""]);
+         setIsBulkMode(false);
+      }
       setNewTodoStatus("TODO");
       setCustomCategory("");
       if (weeklyCategoryOptions.length > 0) {
@@ -1204,6 +1304,7 @@ export function CockpitTasksSection({
                               text: t.title,
                               completed: t.isComplete,
                               status: effectiveStatus,
+                              sortOrder: t.sortOrder ?? 0,
                               dueDate: effectiveDueDate,
                               createdAt: t.createdAt,
                               challengeId: t.challengeId ?? null,
@@ -1254,6 +1355,7 @@ export function CockpitTasksSection({
                               text: t.title,
                               completed: t.isComplete,
                               status: effectiveStatus,
+                              sortOrder: t.sortOrder ?? 0,
                               dueDate: effectiveDueDate,
                               createdAt: t.createdAt,
                               challengeId: t.challengeId ?? null,
@@ -1484,6 +1586,7 @@ export function CockpitTasksSection({
                challengeId: targetTask.challengeId ?? null,
                title: targetTask.text,
                taskType: "DAILY",
+               sortOrder: targetTask.sortOrder,
                isComplete: nextCompleted,
                status: nextStatus,
                dueDate: targetTask.dueDate ?? null,
@@ -1582,6 +1685,7 @@ export function CockpitTasksSection({
                challengeId: targetTask.challengeId ?? null,
                title: targetTask.text,
                taskType: "WEEKLY",
+               sortOrder: targetTask.sortOrder,
                isComplete: nextCompleted,
                status: nextStatus,
                dueDate: targetTask.dueDate ?? null,
@@ -1880,6 +1984,7 @@ export function CockpitTasksSection({
          taskType === "daily"
             ? dailyCategories[catIdx]
             : weeklyCategories[catIdx];
+      const existingEditedTask = cat?.tasks.find((t) => t.id === id);
       if (cat?.id) {
          const localTask: LocalTaskRecord = {
             id,
@@ -1891,6 +1996,7 @@ export function CockpitTasksSection({
                   : (editTaskModal.challengeId ?? null),
             title: trimmed,
             taskType: taskType === "daily" ? "DAILY" : "WEEKLY",
+            sortOrder: existingEditedTask?.sortOrder,
             isComplete: nextCompleted,
             status: newStatus,
             dueDate: resolvedDueDate,
@@ -2849,30 +2955,59 @@ export function CockpitTasksSection({
          linkableChallengeId,
       ]
    );
-   const handleAddTodoSubmit = (e: React.FormEvent) => {
+   const handleAddTodoSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!newTodoText.trim()) return;
+      if (isSubmittingTodo) return;
+      const { validTitles, errors } = validateBulkTaskDrafts(taskDrafts);
+      if (validTitles.length === 0 || errors.length > 0) return;
+      if (isCreatingCategory && validateCategoryName(customCategory)) return;
 
       const trimmedCustom = customCategory.trim();
-      // If user typed a custom name that matches an existing weekly category, link to that parent category
-      const matchingWeekly = trimmedCustom
-         ? weeklyCategories.find(
-              (c) => c.name.toLowerCase() === trimmedCustom.toLowerCase()
-           ) ||
-           userTasks?.categories?.find(
-              (c) =>
-                 c.taskType === "WEEKLY" &&
-                 c.name.toLowerCase() === trimmedCustom.toLowerCase()
-           )
-         : undefined;
+      const customLower = trimmedCustom.toLowerCase();
 
+      // Always resolve exact-case matches across all eligible categories before case-insensitive fallbacks.
+      const findCategoryMatch = (name: string, nameLower: string) => {
+         if (addModalType === "daily") {
+            return (
+               dailyCategories.find((c) => c.name === name) ||
+               weeklyCategories.find((c) => c.name === name) ||
+               userTasks?.categories?.find((c) => c.name === name) ||
+               dailyCategories.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               ) ||
+               weeklyCategories.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               ) ||
+               userTasks?.categories?.find(
+                  (c) => c.name.toLowerCase() === nameLower
+               )
+            );
+         }
+         return (
+            weeklyCategories.find((c) => c.name === name) ||
+            userTasks?.categories?.find(
+               (c) => c.taskType === "WEEKLY" && c.name === name
+            ) ||
+            weeklyCategories.find((c) => c.name.toLowerCase() === nameLower) ||
+            userTasks?.categories?.find(
+               (c) =>
+                  c.taskType === "WEEKLY" && c.name.toLowerCase() === nameLower
+            )
+         );
+      };
+
+      const existingCustomMatch =
+         isCreatingCategory && trimmedCustom
+            ? findCategoryMatch(trimmedCustom, customLower)
+            : undefined;
       const isNew = Boolean(
-         isCreatingCategory && trimmedCustom && !matchingWeekly
+         isCreatingCategory && trimmedCustom && !existingCustomMatch
       );
       const targetCategoryName =
          (isCreatingCategory && trimmedCustom
-            ? matchingWeekly?.name || trimmedCustom
+            ? existingCustomMatch?.name || trimmedCustom
             : selectedCategory) || "General";
+      const targetCategoryLower = targetCategoryName.toLowerCase();
       const taskType = addModalType === "daily" ? "DAILY" : "WEEKLY";
       const resolvedDueDate =
          addModalType === "daily"
@@ -2894,119 +3029,93 @@ export function CockpitTasksSection({
                : null
             : null;
 
-      const nowIso = new Date().toISOString();
-      const newTaskId = crypto.randomUUID();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const nextCompleted = newTodoStatus === "COMPLETED";
-      const newTask: TaskItem = {
-         id: newTaskId,
-         text: newTodoText.trim(),
-         completed: nextCompleted,
-         status: newTodoStatus,
-         dueDate: resolvedDueDate,
-         createdAt: nowIso,
-         challengeId: targetChallengeId,
+
+      const resolvedMatch =
+         existingCustomMatch ||
+         findCategoryMatch(targetCategoryName, targetCategoryLower);
+      const fallbackMapId =
+         addModalType === "daily"
+            ? dailyCategoryNameToId.get(targetCategoryName) ||
+              weeklyCategoryNameToId.get(targetCategoryName)
+            : weeklyCategoryNameToId.get(targetCategoryName);
+      const targetCatId =
+         resolvedMatch?.id ||
+         (isNew ? crypto.randomUUID() : fallbackMapId || crypto.randomUUID());
+
+      const boardCategoriesForSort =
+         addModalType === "daily" ? dailyCategories : weeklyCategories;
+      const existingCategoryTasks =
+         boardCategoriesForSort.find(
+            (c) => c.id === targetCatId || c.name === targetCategoryName
+         )?.tasks ?? [];
+
+      const baseTaskSortOrder =
+         existingCategoryTasks.reduce(
+            (max, t, idx) => Math.max(max, t.sortOrder ?? idx),
+            -1
+         ) + 1;
+
+      const batchCount = validTitles.length;
+      const createdEntries = validTitles.map((title, index) => {
+         const id = crypto.randomUUID();
+         const sortOrder = baseTaskSortOrder + index;
+         const taskCreatedAt = new Date(nowMs + index).toISOString();
+         return {
+            id,
+            title,
+            sortOrder,
+            taskCreatedAt,
+            // Offset backward from nowMs so creates are ordered monotonically and never lie in the future.
+            mutationCreatedAt: nowMs - (batchCount - index),
+            uiTask: {
+               id,
+               text: title,
+               completed: nextCompleted,
+               status: newTodoStatus,
+               sortOrder,
+               dueDate: resolvedDueDate,
+               createdAt: taskCreatedAt,
+               challengeId: targetChallengeId,
+            } satisfies TaskItem,
+         };
+      });
+
+      const createdUiTasks = createdEntries.map((entry) => entry.uiTask);
+      const appendToCategories = (prev: CategoryGroup[]): CategoryGroup[] => {
+         const existingIndex = prev.findIndex(
+            (c) =>
+               (targetCatId && c.id === targetCatId) ||
+               c.name === targetCategoryName
+         );
+         if (existingIndex >= 0) {
+            return prev.map((cat, i) =>
+               i === existingIndex
+                  ? {
+                       ...cat,
+                       id: cat.id || targetCatId,
+                       isCollapsed: cat.isCollapsed,
+                       tasks: [...cat.tasks, ...createdUiTasks],
+                    }
+                  : cat
+            );
+         }
+         return [
+            ...prev,
+            {
+               id: targetCatId,
+               name: targetCategoryName,
+               isCollapsed: false,
+               tasks: createdUiTasks,
+            },
+         ];
       };
-
-      let targetCatId: string | undefined = undefined;
-
-      if (addModalType === "daily") {
-         const existingInDaily = dailyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInWeekly = weeklyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInServer = userTasks?.categories?.find(
-            (c) => c.name === targetCategoryName
-         );
-
-         targetCatId =
-            existingInDaily?.id ||
-            existingInWeekly?.id ||
-            existingInServer?.id ||
-            (isNew
-               ? crypto.randomUUID()
-               : dailyCategoryNameToId.get(targetCategoryName) ||
-                 weeklyCategoryNameToId.get(targetCategoryName) ||
-                 crypto.randomUUID());
-
-         setDailyCategories((prev) => {
-            const existingIndex = prev.findIndex(
-               (c) => c.name === targetCategoryName
-            );
-            if (existingIndex >= 0) {
-               return prev.map((cat, i) =>
-                  i === existingIndex
-                     ? {
-                          ...cat,
-                          id: cat.id || targetCatId,
-                          isCollapsed: cat.isCollapsed,
-                          tasks: [...cat.tasks, newTask],
-                       }
-                     : cat
-               );
-            } else {
-               return [
-                  ...prev,
-                  {
-                     id: targetCatId,
-                     name: targetCategoryName,
-                     isCollapsed: false,
-                     tasks: [newTask],
-                  },
-               ];
-            }
-         });
-      } else {
-         const existingInWeekly = weeklyCategories.find(
-            (c) => c.name === targetCategoryName
-         );
-         const existingInServer = userTasks?.categories?.find(
-            (c) => c.name === targetCategoryName
-         );
-
-         targetCatId =
-            existingInWeekly?.id ||
-            existingInServer?.id ||
-            (isNew
-               ? crypto.randomUUID()
-               : weeklyCategoryNameToId.get(targetCategoryName) ||
-                 crypto.randomUUID());
-
-         setWeeklyCategories((prev) => {
-            const existingIndex = prev.findIndex(
-               (c) => c.name === targetCategoryName
-            );
-            if (existingIndex >= 0) {
-               return prev.map((cat, i) =>
-                  i === existingIndex
-                     ? {
-                          ...cat,
-                          id: cat.id || targetCatId,
-                          isCollapsed: cat.isCollapsed,
-                          tasks: [...cat.tasks, newTask],
-                       }
-                     : cat
-               );
-            } else {
-               return [
-                  ...prev,
-                  {
-                     id: targetCatId,
-                     name: targetCategoryName,
-                     isCollapsed: false,
-                     tasks: [newTask],
-                  },
-               ];
-            }
-         });
-      }
 
       let initialSortOrder = 0;
       if (isNew && targetCatId) {
-         const boardCategories =
-            addModalType === "daily" ? dailyCategories : weeklyCategories;
-         const highestOrder = boardCategories.reduce(
+         const highestOrder = boardCategoriesForSort.reduce(
             (max, c) => Math.max(max, c.sortOrder ?? 0),
             -1
          );
@@ -3020,7 +3129,7 @@ export function CockpitTasksSection({
                     id: targetCatId,
                     userId: userId ?? null,
                     name: targetCategoryName,
-                    taskType: addModalType === "daily" ? "DAILY" : "WEEKLY",
+                    taskType,
                     sortOrder: initialSortOrder,
                     createdAt: nowIso,
                     updatedAt: nowIso,
@@ -3030,23 +3139,22 @@ export function CockpitTasksSection({
             : [];
 
       const localTasks: LocalTaskRecord[] = targetCatId
-         ? [
-              {
-                 id: newTaskId,
-                 userId: userId ?? null,
-                 categoryId: targetCatId,
-                 challengeId: targetChallengeId,
-                 title: newTodoText.trim(),
-                 taskType,
-                 isComplete: nextCompleted,
-                 status: newTodoStatus,
-                 dueDate: resolvedDueDate,
-                 createdAt: nowIso,
-                 updatedAt: nowIso,
-                 completedAt: nextCompleted ? nowIso : null,
-                 syncState: "pending",
-              },
-           ]
+         ? createdEntries.map((entry) => ({
+              id: entry.id,
+              userId: userId ?? null,
+              categoryId: targetCatId,
+              challengeId: targetChallengeId,
+              title: entry.title,
+              taskType,
+              sortOrder: entry.sortOrder,
+              isComplete: nextCompleted,
+              status: newTodoStatus,
+              dueDate: resolvedDueDate,
+              createdAt: entry.taskCreatedAt,
+              updatedAt: entry.taskCreatedAt,
+              completedAt: nextCompleted ? entry.taskCreatedAt : null,
+              syncState: "pending",
+           }))
          : [];
 
       const mutations: Array<Omit<QueuedMutation, "userId">> = [];
@@ -3058,57 +3166,83 @@ export function CockpitTasksSection({
             payload: {
                id: targetCatId,
                name: targetCategoryName,
-               taskType: addModalType === "daily" ? "DAILY" : "WEEKLY",
+               taskType,
                sortOrder: initialSortOrder,
             },
-            createdAt: Date.now(),
+            createdAt: nowMs - (batchCount + 1),
             retryCount: 0,
          });
       }
 
-      mutations.push({
-         id: crypto.randomUUID(),
-         entityType: "TASK",
-         action: "CREATE",
-         payload: {
-            id: newTaskId,
-            categoryId: targetCatId,
-            challengeId: targetChallengeId,
-            title: newTodoText.trim(),
-            taskType,
-            isComplete: nextCompleted,
-            status: newTodoStatus,
-            dueDate: resolvedDueDate,
-         },
-         createdAt: Date.now() + 1,
-         retryCount: 0,
-      });
+      for (const entry of createdEntries) {
+         mutations.push({
+            id: crypto.randomUUID(),
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: entry.id,
+               categoryId: targetCatId,
+               challengeId: targetChallengeId,
+               title: entry.title,
+               taskType,
+               sortOrder: entry.sortOrder,
+               isComplete: nextCompleted,
+               status: newTodoStatus,
+               dueDate: resolvedDueDate,
+            },
+            createdAt: entry.mutationCreatedAt,
+            retryCount: 0,
+         });
+      }
 
-      commitLocalBatch({
-         categories: localCategories,
-         tasks: localTasks,
-         mutations:
-            isLoggedIn && userId
-               ? mutations.map((mutation) => ({ ...mutation, userId }))
-               : [],
-      })
-         .then(() => scheduleSync(userId))
-         .catch(() => {});
+      setIsSubmittingTodo(true);
+      try {
+         await commitLocalBatch({
+            categories: localCategories,
+            tasks: localTasks,
+            mutations:
+               isLoggedIn && userId
+                  ? mutations.map((mutation) => ({ ...mutation, userId }))
+                  : [],
+         });
+      } catch (error) {
+         logTaskSync("Failed to save tasks locally", error);
+         toast.error("Failed to save tasks locally. Please try again.");
+         setIsSubmittingTodo(false);
+         return;
+      }
+      setIsSubmittingTodo(false);
+
+      if (addModalType === "daily") {
+         setDailyCategories(appendToCategories);
+      } else {
+         setWeeklyCategories(appendToCategories);
+      }
+
+      scheduleSync(userId);
 
       if (isLoggedIn && userId) {
          trackLogRocketEvent("TaskCreated", {
             taskType,
             isNewCategory: isNew,
+            count: createdEntries.length,
          });
       }
 
-      logTaskSync("Task created", {
-         id: newTaskId,
-         title: newTodoText.trim(),
-         dueDate: resolvedDueDate,
-      });
+      logTaskSync(
+         createdEntries.length > 1 ? "Tasks batch created" : "Task created",
+         {
+            count: createdEntries.length,
+            ids: createdEntries.map((entry) => entry.id),
+            dueDate: resolvedDueDate,
+         }
+      );
 
-      setNewTodoText("");
+      if (addModalType) {
+         unsavedBulkDraftRef.current[addModalType] = null;
+      }
+      setTaskDrafts([""]);
+      setIsBulkMode(false);
       setNewTodoStatus("TODO");
       setCustomCategory("");
       setIsCreatingCategory(false);
@@ -6748,7 +6882,21 @@ export function CockpitTasksSection({
          <Dialog
             open={Boolean(addModalType)}
             onOpenChange={(open) => {
-               if (!open) setAddModalType(null);
+               if (!open) {
+                  if (isSubmittingTodo) return;
+                  if (addModalType) {
+                     const hasDraftContent = taskDrafts.some(
+                        (t) => t.trim().length > 0
+                     );
+                     unsavedBulkDraftRef.current[addModalType] =
+                        isBulkMode || hasDraftContent
+                           ? { drafts: [...taskDrafts], isBulkMode }
+                           : null;
+                  }
+                  setTaskDrafts([""]);
+                  setIsBulkMode(false);
+                  setAddModalType(null);
+               }
             }}
          >
             <DialogContent className="max-w-md rounded-2xl border-border-strong bg-surface-nested p-6 space-y-5">
@@ -6759,23 +6907,317 @@ export function CockpitTasksSection({
                </div>
 
                <form onSubmit={handleAddTodoSubmit} className="space-y-4">
-                  <div>
-                     <Label
-                        htmlFor="add-todo-content"
-                        className="block text-xs font-medium text-text-secondary mb-1.5"
-                     >
-                        Todo Content
-                     </Label>
-                     <Input
-                        id="add-todo-content"
-                        type="text"
-                        placeholder="What needs to get done?"
-                        value={newTodoText}
-                        onChange={(e) => setNewTodoText(e.target.value)}
-                        autoFocus
-                        required
-                        className="h-11 bg-input-bg border-input-border text-text-primary placeholder-text-secondary rounded-xl"
-                     />
+                  <div className="space-y-2">
+                     <div className="flex items-center justify-between gap-2">
+                        <Label
+                           htmlFor={
+                              !isBulkMode ? "add-todo-content" : undefined
+                           }
+                           className="block text-xs font-medium text-text-secondary"
+                        >
+                           {isBulkMode ? "Tasks (Editable)" : "Todo Content"}
+                        </Label>
+                        {isBulkMode && (
+                           <div className="flex items-center gap-2">
+                              <span
+                                 data-testid="bulk-tasks-count"
+                                 className="inline-flex items-center rounded-full bg-surface-elevated border border-border-strong px-2 py-0.5 text-label font-semibold text-text-primary"
+                              >
+                                 {bulkValidation.validTitles.length}{" "}
+                                 {bulkValidation.validTitles.length === 1
+                                    ? "task"
+                                    : "tasks"}
+                              </span>
+                              <button
+                                 type="button"
+                                 onClick={() => {
+                                    const joined = taskDrafts
+                                       .map((t) => t.trim())
+                                       .filter((t) => t.length > 0)
+                                       .join("\n");
+                                    setIsBulkMode(false);
+                                    setTaskDrafts([joined]);
+                                    setTimeout(() => {
+                                       singleTodoInputRef.current?.focus();
+                                    }, 10);
+                                 }}
+                                 className="text-meta text-text-tertiary hover:text-text-primary underline underline-offset-2"
+                              >
+                                 Back to 1 field
+                              </button>
+                           </div>
+                        )}
+                     </div>
+
+                     {!isBulkMode ? (
+                        <Textarea
+                           ref={singleTodoInputRef}
+                           id="add-todo-content"
+                           rows={1}
+                           placeholder="What needs to get done? (Paste a list to split)"
+                           value={taskDrafts[0] ?? ""}
+                           onChange={(e) =>
+                              applySingleTodoInput(e.target.value)
+                           }
+                           onPaste={(e) => {
+                              const pasted = e.clipboardData?.getData("text");
+                              if (!pasted) return;
+                              const merged = mergePastedTextAtSelection(
+                                 e.currentTarget,
+                                 pasted
+                              );
+                              if (
+                                 parseBulkTaskInput(merged).isBulk ||
+                                 pasted.includes("\n") ||
+                                 pasted.includes("\r")
+                              ) {
+                                 e.preventDefault();
+                                 applySingleTodoInput(merged);
+                              }
+                           }}
+                           onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                 e.preventDefault();
+                                 e.currentTarget.form?.requestSubmit();
+                              }
+                           }}
+                           autoFocus
+                           required
+                           className="min-h-control-sm max-h-32 overflow-y-auto resize-none bg-input-bg border-input-border text-text-primary placeholder-text-secondary rounded-xl py-2.5"
+                        />
+                     ) : (
+                        <div className="space-y-2">
+                           <div className="space-y-2 max-h-60 overflow-y-auto pr-1 scrollbar-obsidian">
+                              {taskDrafts.map((draft, idx) => {
+                                 const isInvalidRow =
+                                    bulkValidation.invalidIndices.includes(idx);
+                                 return (
+                                    <div
+                                       key={idx}
+                                       className="flex items-center gap-2"
+                                    >
+                                       <span className="w-5 text-right text-xs font-mono tabular-nums text-text-tertiary shrink-0">
+                                          {idx + 1}.
+                                       </span>
+                                       <Input
+                                          ref={(el) => {
+                                             bulkRowInputRefs.current[idx] = el;
+                                          }}
+                                          type="text"
+                                          value={draft}
+                                          placeholder={`Task ${idx + 1}`}
+                                          aria-label={`Task ${idx + 1}`}
+                                          aria-invalid={
+                                             isInvalidRow || undefined
+                                          }
+                                          onChange={(e) => {
+                                             const nextVal = e.target.value;
+                                             const parsed =
+                                                parseBulkTaskInput(nextVal);
+                                             if (parsed.isBulk) {
+                                                setTaskDrafts((prev) => {
+                                                   const copy = [...prev];
+                                                   copy.splice(
+                                                      idx,
+                                                      1,
+                                                      ...parsed.titles
+                                                   );
+                                                   return copy;
+                                                });
+                                                pendingFocusRowIndexRef.current =
+                                                   idx +
+                                                   parsed.titles.length -
+                                                   1;
+                                                return;
+                                             }
+                                             setTaskDrafts((prev) =>
+                                                prev.map((item, i) =>
+                                                   i === idx ? nextVal : item
+                                                )
+                                             );
+                                          }}
+                                          onPaste={(e) => {
+                                             const pasted =
+                                                e.clipboardData?.getData(
+                                                   "text"
+                                                );
+                                             if (!pasted) return;
+                                             const merged =
+                                                mergePastedTextAtSelection(
+                                                   e.currentTarget,
+                                                   pasted
+                                                );
+                                             const parsed =
+                                                parseBulkTaskInput(merged);
+                                             if (
+                                                parsed.isBulk ||
+                                                pasted.includes("\n") ||
+                                                pasted.includes("\r")
+                                             ) {
+                                                e.preventDefault();
+                                                if (parsed.isBulk) {
+                                                   setTaskDrafts((prev) => {
+                                                      const copy = [...prev];
+                                                      copy.splice(
+                                                         idx,
+                                                         1,
+                                                         ...parsed.titles
+                                                      );
+                                                      return copy;
+                                                   });
+                                                   pendingFocusRowIndexRef.current =
+                                                      idx +
+                                                      parsed.titles.length -
+                                                      1;
+                                                } else {
+                                                   setTaskDrafts((prev) =>
+                                                      prev.map((item, i) =>
+                                                         i === idx
+                                                            ? (parsed
+                                                                 .titles[0] ??
+                                                              "")
+                                                            : item
+                                                      )
+                                                   );
+                                                }
+                                             }
+                                          }}
+                                          onKeyDown={(e) => {
+                                             if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                if (e.metaKey || e.ctrlKey) {
+                                                   e.currentTarget.form?.requestSubmit();
+                                                   return;
+                                                }
+                                                if (
+                                                   idx <
+                                                   taskDrafts.length - 1
+                                                ) {
+                                                   bulkRowInputRefs.current[
+                                                      idx + 1
+                                                   ]?.focus();
+                                                } else {
+                                                   setTaskDrafts((prev) => [
+                                                      ...prev,
+                                                      "",
+                                                   ]);
+                                                   pendingFocusRowIndexRef.current =
+                                                      taskDrafts.length;
+                                                }
+                                             }
+                                          }}
+                                          className={cn(
+                                             "h-11 min-w-0 flex-1 bg-input-bg text-text-primary placeholder-text-secondary rounded-xl",
+                                             isInvalidRow
+                                                ? "border-feedback-error focus:border-feedback-error"
+                                                : "border-input-border"
+                                          )}
+                                       />
+                                       <Button
+                                          type="button"
+                                          variant="outline"
+                                          aria-label={`Remove task ${idx + 1}`}
+                                          onClick={() => {
+                                             const remaining =
+                                                taskDrafts.filter(
+                                                   (_, i) => i !== idx
+                                                );
+                                             if (remaining.length <= 1) {
+                                                setIsBulkMode(false);
+                                                setTaskDrafts([
+                                                   remaining[0] ?? "",
+                                                ]);
+                                                setTimeout(() => {
+                                                   singleTodoInputRef.current?.focus();
+                                                }, 10);
+                                                return;
+                                             }
+                                             setTaskDrafts(remaining);
+                                             pendingFocusRowIndexRef.current =
+                                                Math.min(
+                                                   idx,
+                                                   remaining.length - 1
+                                                );
+                                          }}
+                                          className="h-11 w-11 p-0 shrink-0 rounded-xl border-input-border bg-input-bg text-text-tertiary hover:text-feedback-error-text hover:border-feedback-error"
+                                       >
+                                          <X className="h-4 w-4" />
+                                       </Button>
+                                    </div>
+                                 );
+                              })}
+                           </div>
+
+                           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                 <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() => {
+                                       setTaskDrafts((prev) => [...prev, ""]);
+                                       pendingFocusRowIndexRef.current =
+                                          taskDrafts.length;
+                                    }}
+                                    className="h-9 px-3 rounded-lg border border-dashed border-border-strong text-xs text-text-secondary hover:text-text-primary hover:bg-surface-elevated"
+                                 >
+                                    <Plus className="h-3.5 w-3.5 mr-1" />
+                                    Add another task
+                                 </Button>
+                                 {duplicateDraftCount > 0 && (
+                                    <Button
+                                       type="button"
+                                       variant="ghost"
+                                       onClick={() => {
+                                          const deduped =
+                                             deduplicateTaskDrafts(taskDrafts);
+                                          if (deduped.length <= 1) {
+                                             setIsBulkMode(false);
+                                             setTaskDrafts([deduped[0] ?? ""]);
+                                          } else {
+                                             setTaskDrafts(deduped);
+                                          }
+                                       }}
+                                       className="h-9 px-3 rounded-lg border border-border-strong text-xs text-text-secondary hover:text-text-primary hover:bg-surface-elevated"
+                                    >
+                                       Remove {duplicateDraftCount}{" "}
+                                       {duplicateDraftCount === 1
+                                          ? "duplicate"
+                                          : "duplicates"}
+                                    </Button>
+                                 )}
+                              </div>
+                              <span className="text-meta text-text-tertiary truncate">
+                                 Max {MAX_TASK_TITLE_LENGTH} chars per task
+                              </span>
+                           </div>
+                        </div>
+                     )}
+
+                     {bulkValidation.errors.length > 0 && (
+                        <div
+                           role="alert"
+                           className="rounded-xl border border-feedback-error bg-feedback-error-bg px-3 py-2 text-xs text-feedback-error-text flex flex-wrap items-center justify-between gap-2"
+                        >
+                           <span>{bulkValidation.errors[0]}</span>
+                           {bulkValidation.validTitles.length >
+                              MAX_BULK_ADD_TASKS && (
+                              <button
+                                 type="button"
+                                 onClick={() =>
+                                    setTaskDrafts(
+                                       bulkValidation.validTitles.slice(
+                                          0,
+                                          MAX_BULK_ADD_TASKS
+                                       )
+                                    )
+                                 }
+                                 className="font-semibold underline underline-offset-2 shrink-0"
+                              >
+                                 Keep first {MAX_BULK_ADD_TASKS}
+                              </button>
+                           )}
+                        </div>
+                     )}
                   </div>
 
                   <div role="group" aria-labelledby="add-todo-category">
@@ -6869,39 +7311,57 @@ export function CockpitTasksSection({
                            </Select>
                         </div>
                      ) : (
-                        <div className="flex gap-2">
-                           <Input
-                              ref={categoryInputRef}
-                              type="text"
-                              placeholder={
-                                 addModalType === "daily"
-                                    ? "Independent category name (e.g. Unplanned, Urgent)"
-                                    : "Category name"
-                              }
-                              value={customCategory}
-                              onChange={(e) =>
-                                 setCustomCategory(e.target.value)
-                              }
-                              autoFocus
-                              className="h-11 bg-input-bg border-input-border text-text-primary rounded-xl"
-                           />
-                           {(addModalType === "daily"
-                              ? dailyCategoryOptions
-                              : weeklyCategoryOptions
-                           ).length > 0 && (
-                              <Button
-                                 type="button"
-                                 variant="outline"
-                                 onClick={() => {
-                                    setIsCreatingCategory(false);
-                                    setTimeout(() => {
-                                       categorySelectRef.current?.focus();
-                                    }, 50);
-                                 }}
-                                 className="h-11 border-input-border text-xs text-white"
+                        <div className="space-y-1.5">
+                           <div className="flex gap-2">
+                              <Input
+                                 ref={categoryInputRef}
+                                 type="text"
+                                 placeholder={
+                                    addModalType === "daily"
+                                       ? "Independent category name (e.g. Unplanned, Urgent)"
+                                       : "Category name"
+                                 }
+                                 value={customCategory}
+                                 onChange={(e) =>
+                                    setCustomCategory(e.target.value)
+                                 }
+                                 aria-invalid={
+                                    Boolean(categoryNameError) || undefined
+                                 }
+                                 autoFocus
+                                 className={cn(
+                                    "h-11 bg-input-bg text-text-primary rounded-xl",
+                                    categoryNameError
+                                       ? "border-feedback-error focus:border-feedback-error"
+                                       : "border-input-border"
+                                 )}
+                              />
+                              {(addModalType === "daily"
+                                 ? dailyCategoryOptions
+                                 : weeklyCategoryOptions
+                              ).length > 0 && (
+                                 <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                       setIsCreatingCategory(false);
+                                       setTimeout(() => {
+                                          categorySelectRef.current?.focus();
+                                       }, 50);
+                                    }}
+                                    className="h-11 border-input-border text-xs text-white"
+                                 >
+                                    Back
+                                 </Button>
+                              )}
+                           </div>
+                           {categoryNameError && (
+                              <p
+                                 role="alert"
+                                 className="text-xs text-feedback-error-text"
                               >
-                                 Back
-                              </Button>
+                                 {categoryNameError}
+                              </p>
                            )}
                         </div>
                      )}
@@ -7145,16 +7605,34 @@ export function CockpitTasksSection({
                      <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => setAddModalType(null)}
-                        className="h-11 px-5 rounded-xl bg-input-bg text-white hover:bg-input-bg text-xs font-medium"
+                        disabled={isSubmittingTodo}
+                        onClick={() => {
+                           if (isSubmittingTodo) return;
+                           if (addModalType) {
+                              unsavedBulkDraftRef.current[addModalType] = null;
+                           }
+                           setTaskDrafts([""]);
+                           setIsBulkMode(false);
+                           setAddModalType(null);
+                        }}
+                        className="h-11 px-5 rounded-xl bg-input-bg text-white hover:bg-input-bg text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                      >
                         Cancel
                      </Button>
                      <Button
                         type="submit"
-                        className="h-11 px-6 rounded-xl bg-white text-text-inverse hover:bg-white/90 text-xs font-semibold"
+                        disabled={
+                           isSubmittingTodo ||
+                           bulkValidation.validTitles.length === 0 ||
+                           bulkValidation.errors.length > 0 ||
+                           Boolean(categoryNameError) ||
+                           (isCreatingCategory && !customCategory.trim())
+                        }
+                        className="h-11 px-6 rounded-xl bg-white text-text-inverse hover:bg-white/90 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                      >
-                        Submit
+                        {bulkValidation.validTitles.length > 1
+                           ? `Add ${bulkValidation.validTitles.length} Tasks`
+                           : "Submit"}
                      </Button>
                   </div>
                </form>

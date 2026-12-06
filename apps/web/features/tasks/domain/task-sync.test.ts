@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+   MAX_BATCH_SYNC_MUTATIONS,
    batchSyncSchema,
    compactMutationQueue,
    queuedMutationSchema,
@@ -187,5 +188,22 @@ describe("task-sync pure domain logic", () => {
       expect((parsed.data?.payload as { dueDate?: string })?.dueDate).toBe(
          "2026-10-10"
       );
+   });
+
+   it("rejects batch sync payloads exceeding MAX_BATCH_SYNC_MUTATIONS", () => {
+      const mutations = Array.from(
+         { length: MAX_BATCH_SYNC_MUTATIONS + 1 },
+         (_, idx) => ({
+            id: `00000000-0000-4000-8000-${String(idx).padStart(12, "0")}`,
+            entityType: "TASK" as const,
+            action: "CREATE" as const,
+            payload: { title: `Task ${idx}` },
+            createdAt: 1728189600000 + idx,
+            retryCount: 0,
+         })
+      );
+
+      const parsed = batchSyncSchema.safeParse({ mutations });
+      expect(parsed.success).toBe(false);
    });
 });

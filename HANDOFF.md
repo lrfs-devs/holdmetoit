@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-04 (Session 218 — PR #302 review-comment fixes on `feat/platform-feedback`)
+> **Last Updated:** 2026-12-05 (Session 222 — Multi-task split-field paste on `multiple_task_adding`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -186,6 +186,15 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 222 — 2026-12-05 (Multi-task split-field paste on `multiple_task_adding`)
+
+- **Pure bulk parser & validator (`features/tasks/domain/task-bulk-parse.ts`, `task-sync.schema.ts`):** Added `parseBulkTaskInput` (strips zero-width spaces, NBSP, leading `-`, `*`, `+`, `•`, checkboxes, Discord export emojis `⬜`/`⏳`/`✅`/`❌`, and numbered markers when 2+ non-empty lines are pasted; preserves single-line hyphenated text verbatim), `validateBulkTaskDrafts` (255-char per-title guard, 50-task batch cap), `validateCategoryName` (100-char cap), `countDuplicateTaskDrafts`/`deduplicateTaskDrafts`, and `MAX_BATCH_SYNC_MUTATIONS` (`200`) on `batchSyncSchema`.
+- **Split-field Add Todo UI & sync resilience (`cockpit-tasks-section.tsx`, `task-sync.repository.ts`):** Replaced `<Input id="add-todo-content">` with an auto-detecting `<Textarea rows={1}>` that expands into separate editable `<Input>` rows (`Task 1`, `Task 2`, ...) on multi-line paste, supports row splicing/editing/removal/adding, duplicate cleanup, `Keep first 50` recovery, non-destructive `Back to 1 field` newline join, accidental `Escape`/backdrop draft preservation, case-insensitive category matching, `toast.error` surfacing on IndexedDB write failures, and server-side deferral of dependent `TASK:CREATE`s when a sibling `CATEGORY:CREATE` fails transiently.
+- **Tests:** Added `task-bulk-parse.test.ts` (12 tests), `cockpit-tasks-bulk-add.test.tsx` (6 tests), `task-sync.test.ts` (9 tests), `task-sync.repository.test.ts` (39 tests), and Playwright E2E `e2e/tasks/bulk-add.spec.ts` (5 specs covering desktop Daily 3-task paste + reload/DB persistence, 360px Weekly editing/validation/overflow, offline queue → reconnect sync, nested splice + `Escape` draft preservation, and guest mode IndexedDB persistence) + `e2e/prepare.ts` `.next-e2e/dev/cache` reset.
+- **Verification:** `typecheck` (0 errors) ✅ · `eslint` (0 errors) ✅ · full web `276 files / 2,905 tests` ✅ · Playwright `e2e/tasks/{bulk-add,weekly-lock-responsive}.spec.ts` `6/6` ✅.
+- **Docs:** Added §8 to `docs/tasks/README.md`.
+- **NEXT STEP:** Open PR from `multiple_task_adding` into `dev`.
 
 ### Session 221 — 2026-12-04 (PR #304 review fixes on `fix/previous-challenge-weekly-todos`)
 
