@@ -45,6 +45,7 @@ export function TaskSyncIssueBanner({ userId }: { userId?: string | null }) {
 
    const handleDiscard = async (id: string) => {
       await discardDeadLetterMutation(id).catch(() => {});
+      scheduleSync(userId, 0);
       await refresh();
    };
 

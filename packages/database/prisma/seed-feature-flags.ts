@@ -26,28 +26,10 @@ export const SYSTEM_FEATURE_FLAGS = [
          "Gates /leaderboard, trophy awards, and admin trophy adjustments.",
    },
    {
-      key: "challenge_withdrawal_v1",
-      name: "Challenge Withdrawal",
-      description:
-         "Gates participant self-withdrawal, the overview withdraw button, and exclusion from standings.",
-   },
-   {
       key: "logrocket_v1",
       name: "LogRocket Session Replay",
       description:
          "Master switch for LogRocket initialization, session replay, event tracking, and feedback session URLs.",
-   },
-   {
-      key: "platform_username",
-      name: "Platform Usernames",
-      description:
-         "Gates custom platform username claims, availability checks, and handle-based identity.",
-   },
-   {
-      key: "mandatory_feedback_v1",
-      name: "Mandatory Challenge Feedback",
-      description:
-         "Enforces mandatory post-challenge feedback: auto-opens survey until completed, hides bypass and dismissal controls.",
    },
    {
       key: "platform_form",

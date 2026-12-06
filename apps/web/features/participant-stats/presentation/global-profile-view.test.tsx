@@ -160,31 +160,14 @@ describe("GlobalProfileView", () => {
       expect(htmlEnabled).toContain("2450 trophies");
    });
 
-   it("renders pencil icon button only for profile owner when platform_username flag is enabled", () => {
-      const htmlOwnerEnabled = renderToStaticMarkup(
-         <GlobalProfileView
-            profile={mockProfile}
-            isOwnProfile={true}
-            isPlatformUsernameEnabled={true}
-         />
+   it("renders pencil icon button only for profile owner", () => {
+      const htmlOwner = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isOwnProfile={true} />
       );
-      expect(htmlOwnerEnabled).toContain("edit-username-trigger");
-
-      const htmlOwnerDisabled = renderToStaticMarkup(
-         <GlobalProfileView
-            profile={mockProfile}
-            isOwnProfile={true}
-            isPlatformUsernameEnabled={false}
-         />
-      );
-      expect(htmlOwnerDisabled).not.toContain("edit-username-trigger");
+      expect(htmlOwner).toContain("edit-username-trigger");
 
       const htmlNonOwner = renderToStaticMarkup(
-         <GlobalProfileView
-            profile={mockProfile}
-            isOwnProfile={false}
-            isPlatformUsernameEnabled={true}
-         />
+         <GlobalProfileView profile={mockProfile} isOwnProfile={false} />
       );
       expect(htmlNonOwner).not.toContain("edit-username-trigger");
    });

@@ -204,35 +204,12 @@ describe("isWrappedPopupDue", () => {
       ).toBe(true);
    });
 
-   it("stops being due once seen when mandatory feedback flag is disabled", () => {
+   it("remains due if seen but feedback is unfilled, and stops once feedback is filled", () => {
       expect(
          isWrappedPopupDue({
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: false,
-            isMandatoryFeedback: false,
-            now: openNow,
-         })
-      ).toBe(false);
-
-      expect(
-         isWrappedPopupDue({
-            resultsLockedAt: LOCKED_AT,
-            isWrappedSeen: true,
-            isFeedbackFilled: true,
-            isMandatoryFeedback: false,
-            now: openNow,
-         })
-      ).toBe(false);
-   });
-
-   it("remains due if seen but feedback is unfilled when mandatory feedback flag is enabled", () => {
-      expect(
-         isWrappedPopupDue({
-            resultsLockedAt: LOCKED_AT,
-            isWrappedSeen: true,
-            isFeedbackFilled: false,
-            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -242,7 +219,6 @@ describe("isWrappedPopupDue", () => {
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: true,
-            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -256,7 +232,6 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: false,
             localFeedback: true,
-            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -268,7 +243,6 @@ describe("isWrappedPopupDue", () => {
             localSeen: false,
             isFeedbackFilled: true,
             localFeedback: false,
-            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -280,7 +254,6 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: true,
             localFeedback: false,
-            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);

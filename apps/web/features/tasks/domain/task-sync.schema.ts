@@ -19,9 +19,16 @@ export const queuedMutationSchema = z.object({
    baseRevision: z.number().int().nonnegative().optional(),
 });
 
+export const MAX_BATCH_SYNC_MUTATIONS = 200;
+
 export const batchSyncSchema = z.object({
    lastSyncTimestamp: z.string().optional(),
-   mutations: z.array(queuedMutationSchema),
+   mutations: z
+      .array(queuedMutationSchema)
+      .max(
+         MAX_BATCH_SYNC_MUTATIONS,
+         `Batch sync cannot exceed ${MAX_BATCH_SYNC_MUTATIONS} mutations.`
+      ),
 });
 
 export type BatchSyncInput = z.infer<typeof batchSyncSchema>;

@@ -29,16 +29,10 @@ interface ChallengeViewProps {
    initialRosterSearch?: string;
    initialRosterTeamFilter?: string;
    initialRosterPage?: number;
-   /** Server-evaluated `challenge_wrapped_v1`. Gates the Summary tab and the wrapped story popup. */
-   isWrappedEnabled?: boolean;
    /** Server-evaluated `betting_system_v1`. Gates the overview betting card. */
    isBettingEnabled?: boolean;
-   /** Server-evaluated `challenge_withdrawal_v1`. Gates the overview withdraw button. */
-   isWithdrawalEnabled?: boolean;
    /** Server-evaluated `global_leaderboard_v1`. Gates trophy rank badges in standings. */
    isGlobalLeaderboardEnabled?: boolean;
-   /** Server-evaluated `mandatory_feedback_v1`. Gates non-dismissable post-event feedback enforcement. */
-   isMandatoryFeedback?: boolean;
 }
 
 /** Renders the challenge shell and coordinates its active tab. */
@@ -51,14 +45,10 @@ export function ChallengeView({
    initialRosterSearch = "",
    initialRosterTeamFilter = "ALL",
    initialRosterPage = 1,
-   isWrappedEnabled = true,
    isBettingEnabled = true,
-   isWithdrawalEnabled = false,
    isGlobalLeaderboardEnabled = false,
-   isMandatoryFeedback = false,
 }: ChallengeViewProps) {
-   const isSummaryVisible =
-      isWrappedEnabled && Boolean(challenge.resultsLockedAt);
+   const isSummaryVisible = Boolean(challenge.resultsLockedAt);
    const resolvedLeaderboardViewMode =
       initialLeaderboardViewMode ??
       resolveLeaderboardViewMode(null, challenge.format);
@@ -177,7 +167,6 @@ export function ChallengeView({
                challenge={challenge}
                isAdmin={isAdmin}
                isBettingEnabled={isBettingEnabled}
-               isWithdrawalEnabled={isWithdrawalEnabled}
             />
          )}
 
@@ -214,10 +203,7 @@ export function ChallengeView({
          )}
 
          {isSummaryVisible && challenge.currentUser.isEnrolled && (
-            <ChallengeWrappedModal
-               challenge={challenge}
-               isMandatoryFeedback={isMandatoryFeedback}
-            />
+            <ChallengeWrappedModal challenge={challenge} />
          )}
       </div>
    );

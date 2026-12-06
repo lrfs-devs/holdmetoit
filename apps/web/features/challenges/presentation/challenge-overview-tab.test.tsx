@@ -145,15 +145,14 @@ describe("ChallengeOverviewTab", () => {
       expect(html).toContain("Honey Bees");
       expect(html).toContain("Active");
       expect(html).not.toContain("Edit hr");
-      expect(html).not.toContain("Withdraw");
+      expect(html).toContain("Withdraw");
    });
 
-   it("shows the withdraw button for an enrolled participant when the flag is on", () => {
+   it("shows the withdraw button for an enrolled active participant", () => {
       const html = renderToStaticMarkup(
          createElement(ChallengeOverviewTab, {
             challenge: mockChallenge,
             isAdmin: false,
-            isWithdrawalEnabled: true,
          })
       );
 
@@ -171,7 +170,6 @@ describe("ChallengeOverviewTab", () => {
                },
             },
             isAdmin: false,
-            isWithdrawalEnabled: true,
          })
       );
       expect(withdrawnHtml).not.toContain(">Withdraw<");
@@ -183,7 +181,6 @@ describe("ChallengeOverviewTab", () => {
                resultsLockedAt: "2026-10-08T00:00:00.000Z",
             },
             isAdmin: false,
-            isWithdrawalEnabled: true,
          })
       );
       expect(lockedHtml).not.toContain(">Withdraw<");

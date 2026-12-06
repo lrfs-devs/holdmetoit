@@ -223,7 +223,7 @@ describe("CockpitTasksSection", () => {
       expect(html).not.toContain("Incomplete");
    });
 
-   it("hides weekly tasks bound to a completed challenge while keeping daily and other weekly tasks", () => {
+   it("renders results-locked previous-challenge weekly tasks read-only while keeping daily and other weekly tasks", () => {
       const completedChallengeTasks: UserCategorizedTasks = {
          ...mockTasks,
          dailyCategories: [
@@ -325,10 +325,12 @@ describe("CockpitTasksSection", () => {
       );
 
       expect(html).toContain("Old Challenge Daily Completed");
-      expect(html).not.toContain("Old Challenge Weekly Todo");
-      expect(html).not.toContain("Old Challenge Weekly Completed");
+      expect(html).toContain("Old Challenge Weekly Todo");
+      expect(html).toContain("Old Challenge Weekly Completed");
+      expect(html).toContain('data-testid="weekly-task-lock-badge"');
       expect(html).toContain("Personal Weekly Completed");
       expect(html).toContain("Active Weekly Completed");
+      expect(html).not.toContain("No weekly todos for this week");
    });
 
    it("shows weekly challenge tasks when no completed challenge ids are provided", () => {

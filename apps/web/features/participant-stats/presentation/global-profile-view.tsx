@@ -58,7 +58,6 @@ export interface GlobalProfileViewProps {
    viewerRole?: string | null;
    initialYptId?: string | null;
    isGlobalLeaderboardEnabled?: boolean;
-   isPlatformUsernameEnabled?: boolean;
 }
 
 export function GlobalProfileView({
@@ -69,7 +68,6 @@ export function GlobalProfileView({
    isOwnProfile = false,
    initialYptId,
    isGlobalLeaderboardEnabled = true,
-   isPlatformUsernameEnabled = true,
 }: GlobalProfileViewProps) {
    const router = useRouter();
    const searchParams = useSearchParams();
@@ -182,7 +180,7 @@ export function GlobalProfileView({
                      <div className="flex items-center gap-2.5 flex-wrap">
                         <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight truncate flex items-center gap-2">
                            <span>{currentUsername || user.displayName}</span>
-                           {isOwnProfile && isPlatformUsernameEnabled && (
+                           {isOwnProfile && (
                               <EditUsernameDialog
                                  currentUsername={currentUsername}
                                  usernameChangedAt={user.usernameChangedAt}

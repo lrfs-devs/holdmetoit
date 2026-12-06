@@ -58,7 +58,6 @@ export interface HomeCockpitViewProps {
    profileUrl?: string;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
-   isMandatoryFeedback?: boolean;
    studyLimits?: CockpitViewModel["studyLimits"];
 }
 
@@ -76,7 +75,6 @@ export function HomeCockpitView({
    profileUrl,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
-   isMandatoryFeedback = false,
    studyLimits,
 }: HomeCockpitViewProps) {
    const effectiveIsAdmin = isAdmin ?? hasAdminPrivileges(user?.role);
@@ -313,12 +311,7 @@ export function HomeCockpitView({
             />
          )}
 
-         {wrappedChallenge && (
-            <DashboardWrapped
-               challenge={wrappedChallenge}
-               isMandatoryFeedback={isMandatoryFeedback}
-            />
-         )}
+         {wrappedChallenge && <DashboardWrapped challenge={wrappedChallenge} />}
       </div>
    );
 }

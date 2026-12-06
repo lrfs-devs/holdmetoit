@@ -10,7 +10,6 @@
    },
    "scripts": {
       "start": "node src/server.js",
-      "build": "echo \"ypt-bot: no build step\"",
       "test": "LOG_SILENT=true node --test"
    },
    "dependencies": {

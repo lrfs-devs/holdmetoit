@@ -8,8 +8,6 @@ import { createLogger, logEvents } from "@/core/observability/logger";
 import { requireSessionUser } from "@/features/auth/api/require-session";
 import { withdrawParticipant } from "@/features/challenges/data/participant.repository";
 import { toClientError } from "@/core/errors";
-import { isFeatureEnabled } from "@/features/feature-flags/api/server";
-import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 
 const logger = createLogger("challenge.withdraw");
 
@@ -25,17 +23,6 @@ export async function withdrawFromChallengeAction(
    input: z.infer<typeof withdrawSchema>
 ): Promise<WithdrawActionResult> {
    try {
-      const withdrawalEnabled = await isFeatureEnabled(
-         FEATURE_FLAG_KEYS.withdrawal
-      );
-      if (!withdrawalEnabled) {
-         return {
-            ok: false,
-            code: "FEATURE_DISABLED",
-            message: "Withdrawal is currently unavailable.",
-         };
-      }
-
       const user = await requireSessionUser();
       const parsed = withdrawSchema.safeParse(input);
 

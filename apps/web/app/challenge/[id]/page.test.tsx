@@ -34,7 +34,6 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterSearch,
       initialRosterTeamFilter,
       initialRosterPage,
-      isWrappedEnabled,
       isGlobalLeaderboardEnabled,
    }: {
       initialTab: string;
@@ -43,7 +42,6 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterSearch?: string;
       initialRosterTeamFilter?: string;
       initialRosterPage?: number;
-      isWrappedEnabled?: boolean;
       isGlobalLeaderboardEnabled?: boolean;
    }) =>
       createElement(
@@ -56,7 +54,6 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
             "data-roster-search": initialRosterSearch,
             "data-roster-team": initialRosterTeamFilter,
             "data-roster-page": String(initialRosterPage),
-            "data-is-wrapped-enabled": String(isWrappedEnabled),
             "data-is-global-leaderboard-enabled": String(
                isGlobalLeaderboardEnabled
             ),
@@ -287,12 +284,11 @@ describe("ChallengePage (Server Component)", () => {
       expect(html).toContain("Could not load scoreboard");
    });
 
-   it("keeps ?tab=summary when the wrapped flag is on and results are locked", async () => {
+   it("keeps ?tab=summary when results are locked", async () => {
       vi.mocked(getChallengeScoreboard).mockResolvedValue({
          ...mockScoreboard,
          resultsLockedAt: "2026-10-08T00:00:00.000Z",
       } as any);
-      vi.mocked(isFeatureEnabled).mockResolvedValue(true);
 
       const pageJsx = await ChallengePage({
          params: Promise.resolve({ id: "chal-1" }),
@@ -301,15 +297,13 @@ describe("ChallengePage (Server Component)", () => {
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-initial-tab="summary"');
-      expect(html).toContain('data-is-wrapped-enabled="true"');
    });
 
-   it("clamps ?tab=summary to overview when the wrapped flag is off", async () => {
+   it("clamps ?tab=summary to overview when results are not locked", async () => {
       vi.mocked(getChallengeScoreboard).mockResolvedValue({
          ...mockScoreboard,
-         resultsLockedAt: "2026-10-08T00:00:00.000Z",
+         resultsLockedAt: null,
       } as any);
-      vi.mocked(isFeatureEnabled).mockResolvedValue(false);
 
       const pageJsx = await ChallengePage({
          params: Promise.resolve({ id: "chal-1" }),
@@ -318,7 +312,6 @@ describe("ChallengePage (Server Component)", () => {
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-initial-tab="overview"');
-      expect(html).toContain('data-is-wrapped-enabled="false"');
    });
 });
 

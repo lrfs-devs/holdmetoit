@@ -120,6 +120,10 @@ apps/web/
    - Navigating away from the active calendar week reveals a dedicated "This Week" quick snap button (analogous to Daily's "Today" button).
    - The date picker popover highlights the entire active week as a continuous pill and provides a "Jump to This Week" action.
    - Tasks are filtered dynamically to the selected week (`isTaskInWeeklyWeek`) with live week-scoped completion metrics. Tasks stay scoped to the week when they were created (`createdAt`) or their explicit `dueDate`, preventing tasks from sticking across week boundaries when a new week begins.
+- **Remember Last Selected Task Category (Local-Only):**
+   - `cockpit-tasks-storage.ts` persists the last category used to add a task in `localStorage` under `holdmetoit:last_task_category:<userId|guest>` as `{ daily?: string; weekly?: string }` (strictly local-only; never written to cookies or synced to the server).
+   - Opening the Add Daily or Add Weekly Todo modal resolves the initial dropdown value via `resolveInitialTaskCategory` (exact match $\rightarrow$ case-insensitive match $\rightarrow$ first available category option).
+   - Only successful task submission (`commitLocalBatch`) updates the stored category (capturing both existing dropdown selections and newly created custom categories), while cancelling or failed saves leave it untouched. Renaming or deleting a category keeps the stored preference synchronized.
 
 ---
 

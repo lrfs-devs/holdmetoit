@@ -12,9 +12,6 @@ import {
 } from "@/features/challenges/data/challenge.repository";
 import { getChallengeScoreboard } from "@/features/leaderboard/data/leaderboard-data";
 import { getUserCategorizedTasks } from "@/features/tasks/data/task.repository";
-import { isFeatureEnabled } from "@/features/feature-flags/api/server";
-import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
-import { WRAPPED_FEATURE_FLAG_KEY } from "@/features/wrapped/api/wrapped-flag";
 import {
    COLLAPSED_CATEGORIES_COOKIE,
    ROLLOVER_SNOOZE_COOKIE,
@@ -77,8 +74,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       fetchedUserTasks,
       fetchedUpcomingChallenge,
       eligibleWrapped,
-      isWrappedEnabled,
-      isMandatoryFeedbackEnabled,
       platformSettings,
    ] = await Promise.all([
       userId
@@ -91,12 +86,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       userId
          ? findLatestCompletedChallengeForWrapped(userId).catch(() => null)
          : Promise.resolve(null),
-      userId
-         ? isFeatureEnabled(WRAPPED_FEATURE_FLAG_KEY)
-         : Promise.resolve(false),
-      userId
-         ? isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback)
-         : Promise.resolve(false),
       getEffectiveYptSettings(),
    ]);
 
@@ -107,7 +96,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          : null;
 
    let wrappedChallenge = null;
-   if (eligibleWrapped && userId && isWrappedEnabled) {
+   if (eligibleWrapped && userId) {
       try {
          wrappedChallenge = await getChallengeScoreboard(
             eligibleWrapped.id,
@@ -176,7 +165,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
-               isMandatoryFeedback={isMandatoryFeedbackEnabled}
                studyLimits={{
                   maxCountedDailyStudySeconds:
                      platformSettings.maxCountedDailyStudySeconds,

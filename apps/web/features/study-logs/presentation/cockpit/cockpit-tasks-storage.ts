@@ -9,15 +9,17 @@ export const COLLAPSED_CATEGORIES_COOKIE = "holdmetoit_collapsed_categories";
 
 const STORAGE_KEY_PREFIX = "holdmetoit:collapsed_categories:";
 
+function normalizeUserScope(userId?: string | null): string {
+   return userId && userId.trim().length > 0 ? userId.trim() : "guest";
+}
+
 /**
  * Returns the localStorage key for collapsed categories, scoped to a specific user or guest.
  */
 export function getCollapsedCategoriesStorageKey(
    userId?: string | null
 ): string {
-   const normalizedUser =
-      userId && userId.trim().length > 0 ? userId.trim() : "guest";
-   return `${STORAGE_KEY_PREFIX}${normalizedUser}`;
+   return `${STORAGE_KEY_PREFIX}${normalizeUserScope(userId)}`;
 }
 
 function readCookiePayload(): Record<string, string[]> {
@@ -409,4 +411,190 @@ export function cleanupExpiredRolloverSnooze(
    } catch {
       // Gracefully ignore
    }
+}
+
+export const LAST_TASK_CATEGORY_STORAGE_PREFIX =
+   "holdmetoit:last_task_category:";
+
+type LastTaskCategoryMap = Partial<Record<TaskCategoryType, string>>;
+
+/**
+ * Returns the localStorage key for remembering the last selected task category,
+ * scoped to a specific user or guest.
+ */
+export function getLastTaskCategoryStorageKey(userId?: string | null): string {
+   return `${LAST_TASK_CATEGORY_STORAGE_PREFIX}${normalizeUserScope(userId)}`;
+}
+
+function readLastTaskCategoryMap(userId?: string | null): LastTaskCategoryMap {
+   if (typeof window === "undefined") {
+      return {};
+   }
+   try {
+      if (!window.localStorage) {
+         return {};
+      }
+      const raw = window.localStorage.getItem(
+         getLastTaskCategoryStorageKey(userId)
+      );
+      if (!raw) {
+         return {};
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+         return {};
+      }
+      const record = parsed as Record<string, unknown>;
+      const result: LastTaskCategoryMap = {};
+      if (typeof record.daily === "string" && record.daily.trim().length > 0) {
+         result.daily = record.daily.trim();
+      }
+      if (
+         typeof record.weekly === "string" &&
+         record.weekly.trim().length > 0
+      ) {
+         result.weekly = record.weekly.trim();
+      }
+      return result;
+   } catch {
+      return {};
+   }
+}
+
+function writeLastTaskCategoryMap(
+   userId: string | null | undefined,
+   map: LastTaskCategoryMap
+): void {
+   if (typeof window === "undefined") {
+      return;
+   }
+   try {
+      if (!window.localStorage) {
+         return;
+      }
+      const key = getLastTaskCategoryStorageKey(userId);
+      if (!map.daily && !map.weekly) {
+         window.localStorage.removeItem(key);
+         return;
+      }
+      window.localStorage.setItem(key, JSON.stringify(map));
+   } catch {
+      // Gracefully ignore storage quota or private browsing errors
+   }
+}
+
+/**
+ * Reads the locally remembered task category name for the given user and board type.
+ */
+export function readLastTaskCategory(
+   userId: string | null | undefined,
+   boardType: TaskCategoryType
+): string | null {
+   const map = readLastTaskCategoryMap(userId);
+   return map[boardType] ?? null;
+}
+
+/**
+ * Persists the last task category name locally for the given user and board type.
+ */
+export function writeLastTaskCategory(
+   userId: string | null | undefined,
+   boardType: TaskCategoryType,
+   categoryName: string
+): void {
+   const trimmed = categoryName.trim();
+   if (!trimmed) {
+      return;
+   }
+   const map = readLastTaskCategoryMap(userId);
+   if (map[boardType] === trimmed) {
+      return;
+   }
+   writeLastTaskCategoryMap(userId, {
+      ...map,
+      [boardType]: trimmed,
+   });
+}
+
+/**
+ * Updates the locally remembered category name when a category is renamed.
+ */
+export function renameLastTaskCategory(
+   userId: string | null | undefined,
+   oldName: string,
+   newName: string,
+   boardTypes: readonly TaskCategoryType[]
+): void {
+   const trimmedOld = oldName.trim();
+   const trimmedNew = newName.trim();
+   if (!trimmedOld || !trimmedNew || trimmedOld === trimmedNew) {
+      return;
+   }
+   const map = readLastTaskCategoryMap(userId);
+   let changed = false;
+   const next: LastTaskCategoryMap = { ...map };
+   for (const boardType of boardTypes) {
+      if (next[boardType] === trimmedOld) {
+         next[boardType] = trimmedNew;
+         changed = true;
+      }
+   }
+   if (changed) {
+      writeLastTaskCategoryMap(userId, next);
+   }
+}
+
+/**
+ * Clears the locally remembered category name if it matches a deleted category.
+ */
+export function clearLastTaskCategoryIfMatches(
+   userId: string | null | undefined,
+   categoryName: string,
+   boardTypes: readonly TaskCategoryType[]
+): void {
+   const trimmed = categoryName.trim();
+   if (!trimmed) {
+      return;
+   }
+   const map = readLastTaskCategoryMap(userId);
+   let changed = false;
+   const next: LastTaskCategoryMap = { ...map };
+   for (const boardType of boardTypes) {
+      if (next[boardType] === trimmed) {
+         delete next[boardType];
+         changed = true;
+      }
+   }
+   if (changed) {
+      writeLastTaskCategoryMap(userId, next);
+   }
+}
+
+/**
+ * Resolves the initial category to select when opening the Add Todo modal:
+ * prefers an exact match for the remembered category, then a case-insensitive match,
+ * and falls back to the first available category option.
+ */
+export function resolveInitialTaskCategory(
+   options: readonly string[],
+   savedCategory: string | null
+): string {
+   if (options.length === 0) {
+      return "";
+   }
+   const trimmedSaved = savedCategory?.trim();
+   if (trimmedSaved) {
+      const exactMatch = options.find((opt) => opt === trimmedSaved);
+      if (exactMatch) {
+         return exactMatch;
+      }
+      const lowerSaved = trimmedSaved.toLowerCase();
+      const caseInsensitiveMatch = options.find(
+         (opt) => opt.toLowerCase() === lowerSaved
+      );
+      if (caseInsensitiveMatch) {
+         return caseInsensitiveMatch;
+      }
+   }
+   return options[0] ?? "";
 }

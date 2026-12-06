@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
    ContextMenu,
    ContextMenuTrigger,
@@ -24,6 +24,25 @@ import { Input } from "./input";
 afterEach(cleanup);
 
 describe("ContextMenu & DropdownMenu Component Tokens", () => {
+   it("renders ContextMenuContent children inside the open portal on contextmenu", () => {
+      render(
+         <ContextMenu modal={false}>
+            <ContextMenuTrigger>Right click target</ContextMenuTrigger>
+            <ContextMenuContent>
+               <ContextMenuLabel>Actions</ContextMenuLabel>
+               <ContextMenuItem>Copy Task</ContextMenuItem>
+               <ContextMenuItem>Edit Task</ContextMenuItem>
+            </ContextMenuContent>
+         </ContextMenu>
+      );
+
+      fireEvent.contextMenu(screen.getByText("Right click target"));
+
+      expect(screen.getByText("Actions")).toBeTruthy();
+      expect(screen.getByText("Copy Task")).toBeTruthy();
+      expect(screen.getByText("Edit Task")).toBeTruthy();
+   });
+
    it("renders ContextMenu elements with Obsidian Dark palette tokens", () => {
       const html = renderToStaticMarkup(
          createElement(

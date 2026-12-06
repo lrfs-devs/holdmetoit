@@ -166,11 +166,9 @@ export default async function ScholarProfilePage({
       }
    }
 
-   const [isGlobalLeaderboardEnabled, isPlatformUsernameEnabled] =
-      await Promise.all([
-         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
-         isFeatureEnabled(FEATURE_FLAG_KEYS.platformUsername),
-      ]);
+   const isGlobalLeaderboardEnabled = await isFeatureEnabled(
+      FEATURE_FLAG_KEYS.globalLeaderboard
+   );
 
    return (
       <GlobalProfileView
@@ -182,7 +180,6 @@ export default async function ScholarProfilePage({
          viewerRole={session.user.role}
          initialYptId={isOwnProfile ? profile.user.yptId : undefined}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
-         isPlatformUsernameEnabled={isPlatformUsernameEnabled}
       />
    );
 }

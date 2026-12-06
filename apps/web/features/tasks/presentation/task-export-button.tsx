@@ -12,6 +12,7 @@ import {
    DropdownMenuSeparator,
    DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import type { TaskExportStyle } from "@/features/tasks/domain/task-export";
 
@@ -57,25 +58,7 @@ export function TaskExportButton({
                return;
             }
 
-            if (navigator?.clipboard?.writeText) {
-               await navigator.clipboard.writeText(text);
-            } else {
-               // Fallback for non-secure contexts
-               const textArea = document.createElement("textarea");
-               textArea.value = text;
-               textArea.style.position = "fixed";
-               textArea.style.opacity = "0";
-               document.body.appendChild(textArea);
-               try {
-                  textArea.select();
-                  const success = document.execCommand("copy");
-                  if (!success) {
-                     throw new Error("execCommand copy failed");
-                  }
-               } finally {
-                  document.body.removeChild(textArea);
-               }
-            }
+            await copyTextToClipboard(text);
 
             // Save preference
             try {

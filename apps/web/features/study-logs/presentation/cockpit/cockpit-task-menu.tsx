@@ -3,6 +3,7 @@
 import React from "react";
 import {
    Check,
+   Copy,
    RotateCcw,
    Calendar,
    ArrowRight,
@@ -28,10 +29,12 @@ interface TaskMenuItemsProps {
    dayOptions: ChallengeDayOption[];
    selectedDateKey: string;
    isChallengeActive?: boolean;
+   isReadOnly?: boolean;
    linkableChallengeId?: string | null;
    onToggleChallengeScope?: (newChallengeId: string | null) => void;
    onSetStatus: (status: TaskStatus) => void;
    onMoveToDay: (targetDateKey: string) => void;
+   onCopyTask?: () => void;
    onEditTask: () => void;
    onDeleteTask: () => void;
    Item: React.ElementType;
@@ -45,16 +48,42 @@ export function TaskMenuItems({
    effectiveTodayDate,
    dayOptions,
    isChallengeActive = true,
+   isReadOnly = false,
    linkableChallengeId,
    onToggleChallengeScope,
    onSetStatus,
    onMoveToDay,
+   onCopyTask,
    onEditTask,
    onDeleteTask,
    Item,
    Separator,
    Label,
 }: TaskMenuItemsProps) {
+   const didTriggerCopyRef = React.useRef(false);
+   const handleCopyAction = () => {
+      if (!onCopyTask || didTriggerCopyRef.current) return;
+      didTriggerCopyRef.current = true;
+      queueMicrotask(() => {
+         didTriggerCopyRef.current = false;
+      });
+      onCopyTask();
+   };
+
+   const copyMenuItem = onCopyTask ? (
+      <Item
+         onSelect={handleCopyAction}
+         onClick={handleCopyAction}
+         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-text-primary rounded-lg hover:bg-surface-nested transition-colors text-left"
+      >
+         <Copy className="h-3.5 w-3.5 text-text-tertiary" />
+         <span>Copy Task</span>
+      </Item>
+   ) : null;
+
+   if (isReadOnly) {
+      return copyMenuItem;
+   }
    const status: TaskStatus =
       task.status || (task.completed ? "COMPLETED" : "TODO");
 
@@ -302,6 +331,8 @@ export function TaskMenuItems({
 
          <Separator />
 
+         {copyMenuItem}
+
          <Item
             onSelect={onEditTask}
             onClick={onEditTask}
@@ -347,6 +378,7 @@ interface CategoryMenuItemsProps {
    effectiveTodayDate: string;
    dayOptions: ChallengeDayOption[];
    isChallengeActive?: boolean;
+   hasResultsLockedTasks?: boolean;
    onMoveCategoryToDay: (targetDateKey: string) => void;
    onRenameCategory: () => void;
    onDeleteCategory: () => void;
@@ -364,6 +396,7 @@ export function CategoryMenuItems({
    effectiveTodayDate,
    dayOptions,
    isChallengeActive = true,
+   hasResultsLockedTasks = false,
    onMoveCategoryToDay,
    onRenameCategory,
    onDeleteCategory,
@@ -393,8 +426,10 @@ export function CategoryMenuItems({
       )
    );
 
+   const hasLockedTasks = hasGraceLockedTasks || hasResultsLockedTasks;
+
    const eligibleDays =
-      catIdx === -1 || (!isDaily && hasGraceLockedTasks)
+      catIdx === -1 || (!isDaily && hasLockedTasks)
          ? []
          : dayOptions.filter((opt) => {
               if (isDaily) {
@@ -483,12 +518,12 @@ export function CategoryMenuItems({
             <span>Rename Category</span>
          </Item>
 
-         {hasPastTasks || hasGraceLockedTasks ? (
+         {hasPastTasks || hasLockedTasks ? (
             <Item
                disabled
                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-text-tertiary cursor-not-allowed text-left opacity-50"
                title={
-                  hasGraceLockedTasks
+                  hasLockedTasks
                      ? "Categories containing locked weekly goals cannot be deleted"
                      : "Categories containing tasks on past challenge days cannot be deleted"
                }
