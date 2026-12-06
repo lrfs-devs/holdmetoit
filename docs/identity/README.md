@@ -2,7 +2,6 @@
 
 > **Authority:** `AGENTS.md` Law L1 (Single Entity & Mathematical Unity), Law L4 (Discord Identity Primacy), Law L7 (Pure Domain Isolation), Law L9 (Zero-State & Error Resilience)  
 > **Feature Specifications:** `FEATURES.md` (Scholar Profiles, Scoreboards)  
-> **Feature Flag:** `platform_username` (`FEATURE_FLAG_KEYS.platformUsername`)  
 > **Database Migration:** `20261105000000_user_username_ci_unique`  
 > **Primary Layers:** `packages/database/`, `apps/web/features/auth/`, `apps/web/features/participant-stats/`, `apps/web/features/leaderboard/`, `apps/web/features/trophies/`, `apps/web/features/study-logs/`, `apps/web/components/ui/`
 
@@ -16,9 +15,8 @@ The **Platform Username** feature introduces unified, editable platform username
 
 1. **Case-Preserving Storage with Case-Insensitive Uniqueness:** Stored exactly as typed by the scholar, but enforced globally unique via a PostgreSQL expression index `LOWER(username)`.
 2. **7-Day Cooldown Protection:** Scholars can edit their platform username once every 7 days (`usernameChangedAt DateTime?`), preventing impersonation churn.
-3. **Safe Rollout behind Feature Flag:** All username editing and availability checking is guarded behind the `platform_username` feature flag.
-4. **Complete UI Identity Unification:** Eliminates duplicate display names and separate `@username` sub-lines across User Profiles, Challenge Leaderboards, Trophy Leaderboards, Home Cockpit Welcome banners, and Global Header Capsules.
-5. **Trophy Badge Gating:** Gated the profile `Recruit (0 trophies)` badge behind the `global_leaderboard` feature flag.
+3. **Complete UI Identity Unification:** Eliminates duplicate display names and separate `@username` sub-lines across User Profiles, Challenge Leaderboards, Trophy Leaderboards, Home Cockpit Welcome banners, and Global Header Capsules.
+4. **Trophy Badge Gating:** Gated the profile `Recruit (0 trophies)` badge behind the `global_leaderboard_v1` feature flag.
 
 ---
 
@@ -28,12 +26,10 @@ The **Platform Username** feature introduces unified, editable platform username
 flowchart TD
     User([User in Profile]) -->|Clicks Pencil Icon| Dialog[EditUsernameDialog]
     Dialog -->|Debounced Check| ActionCheck[checkUsernameAvailabilityAction]
-    ActionCheck -->|Flag & Syntax Check| DomainValidation[features/auth/domain/username.ts]
+    ActionCheck -->|Syntax Check| DomainValidation[features/auth/domain/username.ts]
     ActionCheck -->|DB Query| RepoAvailability[user.repository.ts#isUsernameAvailable]
     Dialog -->|Submits New Name| ActionUpdate[updateUsernameAction]
-    ActionUpdate -->|Feature Flag Gate| FlagCheck{platform_username Enabled?}
-    FlagCheck -- No --> RejectFlag[Error: Feature Disabled]
-    FlagCheck -- Yes --> AuthCheck{Session Authenticated?}
+    ActionUpdate -->|Auth Check| AuthCheck{Session Authenticated?}
     AuthCheck -- No --> RejectAuth[Error: Authentication Required]
     AuthCheck -- Yes --> CooldownCheck{7-Day Cooldown Active?}
     CooldownCheck -- Yes --> RejectCooldown[Error: Cooldown Active]
@@ -116,7 +112,6 @@ For existing databases with legacy conflicting Discord handles, a dry-run/apply 
 
 - Returns `Promise<ServerActionResult<CheckUsernameResult>>`.
 - `CheckUsernameResult`: `{ available: boolean, candidate: string, canonical: string, reason?: string }`.
-- Gated behind `FEATURE_FLAG_KEYS.platformUsername`.
 - Returns `{ ok: true, data: { available: false, ..., reason: validation.message } }` on syntax validation errors.
 - Returns `available: true` if the candidate matches the caller's own current username.
 
@@ -125,7 +120,6 @@ For existing databases with legacy conflicting Discord handles, a dry-run/apply 
 - Returns `Promise<ServerActionResult<UpdateUsernameResult>>`.
 - `UpdateUsernameResult`: `{ username: string, usernameChangedAt: string }`.
 - Enforces authentication (`requireSessionUser()`).
-- Evaluates `platform_username` feature flag.
 - Validates syntax and reserved word blacklist via `validateUsername()`.
 - Asserts 7-day cooldown via `isUsernameChangeAllowed()`.
 - Atomically updates `username` and sets `usernameChangedAt = new Date()`.
@@ -139,7 +133,7 @@ For existing databases with legacy conflicting Discord handles, a dry-run/apply 
 ### 5.1 Profile Header (`features/participant-stats/presentation/global-profile-view.tsx`)
 
 - **Single Unified Scholar Name:** Line 1 displays `currentUsername || user.displayName`.
-- **Pencil Edit Trigger:** `<EditUsernameDialog currentUsername={...} usernameChangedAt={...} />` renders adjacent to the username only when `isOwnProfile && isPlatformUsernameEnabled`.
+- **Pencil Edit Trigger:** `<EditUsernameDialog currentUsername={...} usernameChangedAt={...} />` renders adjacent to the username only when `isOwnProfile`.
 - **Trophy Rank Gating:** The `Recruit (0 trophies)` badge (`TrophyRoleBadge`) is wrapped in `{isGlobalLeaderboardEnabled && (...) }`, preventing clutter until competitive trophies rollout.
 - **Removed Duplicate Handle:** Obsolete separate `<p className="...">@{user.username}</p>` sub-line removed.
 

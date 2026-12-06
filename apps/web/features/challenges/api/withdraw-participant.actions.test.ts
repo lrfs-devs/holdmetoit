@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withdrawFromChallengeAction } from "./withdraw-participant.actions";
 import * as requireSessionModule from "@/features/auth/api/require-session";
 import * as participantRepo from "@/features/challenges/data/participant.repository";
-import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { invalidateTags } from "@/core/cache";
 import { revalidatePath } from "next/cache";
 
@@ -27,10 +26,6 @@ vi.mock("@/core/observability/logger", () => ({
    },
 }));
 
-vi.mock("@/features/feature-flags/api/server", () => ({
-   isFeatureEnabled: vi.fn(),
-}));
-
 vi.mock("@/features/auth/api/require-session", () => ({
    requireSessionUser: vi.fn(),
 }));
@@ -42,7 +37,6 @@ vi.mock("@/features/challenges/data/participant.repository", () => ({
 describe("withdrawFromChallengeAction", () => {
    beforeEach(() => {
       vi.clearAllMocks();
-      vi.mocked(isFeatureEnabled).mockResolvedValue(true);
       vi.mocked(requireSessionModule.requireSessionUser).mockResolvedValue({
          id: "usr_1",
       } as never);
@@ -50,22 +44,6 @@ describe("withdrawFromChallengeAction", () => {
          participantId: "part_1",
          withdrawalAt: new Date(),
       });
-   });
-
-   it("returns FEATURE_DISABLED when the withdrawal flag is off", async () => {
-      vi.mocked(isFeatureEnabled).mockResolvedValue(false);
-
-      const result = await withdrawFromChallengeAction({
-         challengeId: "chal_1",
-      });
-
-      expect(result).toEqual({
-         ok: false,
-         code: "FEATURE_DISABLED",
-         message: "Withdrawal is currently unavailable.",
-      });
-      expect(requireSessionModule.requireSessionUser).not.toHaveBeenCalled();
-      expect(participantRepo.withdrawParticipant).not.toHaveBeenCalled();
    });
 
    it("withdraws the current participant and revalidates caches", async () => {
