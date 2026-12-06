@@ -113,6 +113,7 @@ import {
 import { TaskMenuItems, CategoryMenuItems } from "./cockpit-task-menu";
 import { CockpitWeekNavigator } from "./cockpit-date-picker-popover";
 import { cn } from "@/lib/utils";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { triggerTaskConfetti } from "@/lib/confetti";
 import { playCompletionAudio } from "@/features/preferences/presentation/audio-service";
 import { trackLogRocketEvent } from "@/core/observability/logrocket";
@@ -1793,6 +1794,19 @@ export function CockpitTasksSection({
          currentStatus === "COMPLETED" ? "TODO" : "COMPLETED";
       setTaskStatus(catIndex, taskId, "weekly", nextStatus, clickOrigin);
    };
+
+   const handleCopyTask = useCallback(async (task: TaskItem) => {
+      if (!task.text || !task.text.trim()) {
+         toast.error("Nothing to copy.");
+         return;
+      }
+      try {
+         await copyTextToClipboard(task.text);
+         toast.success("Task copied to clipboard.");
+      } catch {
+         toast.error("Failed to copy task to clipboard.");
+      }
+   }, []);
 
    const handleDeleteTask = (
       catIndex: number,
@@ -5825,6 +5839,11 @@ export function CockpitTasksSection({
                                                                            "daily"
                                                                         )
                                                                      }
+                                                                     onCopyTask={() =>
+                                                                        void handleCopyTask(
+                                                                           task
+                                                                        )
+                                                                     }
                                                                      onEditTask={() => {
                                                                         setEditTaskModal(
                                                                            {
@@ -5933,6 +5952,11 @@ export function CockpitTasksSection({
                                                                   targetDateKey,
                                                                   catIdx,
                                                                   "daily"
+                                                               )
+                                                            }
+                                                            onCopyTask={() =>
+                                                               void handleCopyTask(
+                                                                  task
                                                                )
                                                             }
                                                             onEditTask={() => {
@@ -6809,6 +6833,11 @@ export function CockpitTasksSection({
                                                                               "weekly"
                                                                            )
                                                                         }
+                                                                        onCopyTask={() =>
+                                                                           void handleCopyTask(
+                                                                              task
+                                                                           )
+                                                                        }
                                                                         onEditTask={() => {
                                                                            setEditTaskModal(
                                                                               {
@@ -6872,115 +6901,121 @@ export function CockpitTasksSection({
                                                             )}
                                                          </div>
                                                       </ContextMenuTrigger>
-                                                      {!isLocked && (
-                                                         <ContextMenuContent className="min-w-dropdown-min">
-                                                            <TaskMenuItems
-                                                               isChallengeActive={
-                                                                  hasChallengeContext
-                                                               }
-                                                               task={task}
-                                                               catIdx={catIdx}
-                                                               taskType="weekly"
-                                                               effectiveTodayDate={
-                                                                  effectiveTodayDate
-                                                               }
-                                                               dayOptions={
-                                                                  dayOptions
-                                                               }
-                                                               linkableChallengeId={
-                                                                  linkableChallengeId
-                                                               }
-                                                               onToggleChallengeScope={(
+                                                      <ContextMenuContent className="min-w-dropdown-min">
+                                                         <TaskMenuItems
+                                                            isChallengeActive={
+                                                               hasChallengeContext
+                                                            }
+                                                            isReadOnly={
+                                                               isLocked
+                                                            }
+                                                            task={task}
+                                                            catIdx={catIdx}
+                                                            taskType="weekly"
+                                                            effectiveTodayDate={
+                                                               effectiveTodayDate
+                                                            }
+                                                            dayOptions={
+                                                               dayOptions
+                                                            }
+                                                            linkableChallengeId={
+                                                               linkableChallengeId
+                                                            }
+                                                            onToggleChallengeScope={(
+                                                               newScope
+                                                            ) =>
+                                                               toggleTaskChallengeScope(
+                                                                  task.id,
                                                                   newScope
-                                                               ) =>
-                                                                  toggleTaskChallengeScope(
-                                                                     task.id,
-                                                                     newScope
-                                                                  )
-                                                               }
-                                                               selectedDateKey={
-                                                                  selectedDateKey
-                                                               }
-                                                               onSetStatus={(
+                                                               )
+                                                            }
+                                                            selectedDateKey={
+                                                               selectedDateKey
+                                                            }
+                                                            onSetStatus={(
+                                                               status
+                                                            ) =>
+                                                               setTaskStatus(
+                                                                  catIdx,
+                                                                  task.id,
+                                                                  "weekly",
                                                                   status
-                                                               ) =>
-                                                                  setTaskStatus(
+                                                               )
+                                                            }
+                                                            onMoveToDay={(
+                                                               targetDateKey
+                                                            ) =>
+                                                               moveTaskToDay(
+                                                                  task.id,
+                                                                  targetDateKey,
+                                                                  catIdx,
+                                                                  "weekly"
+                                                               )
+                                                            }
+                                                            onCopyTask={() =>
+                                                               void handleCopyTask(
+                                                                  task
+                                                               )
+                                                            }
+                                                            onEditTask={() => {
+                                                               setEditTaskModal(
+                                                                  {
+                                                                     id: task.id,
+                                                                     text: task.text,
+                                                                     completed:
+                                                                        task.completed,
+                                                                     status:
+                                                                        getTaskStatus(
+                                                                           task
+                                                                        ),
+                                                                     dueDate:
+                                                                        task.dueDate ??
+                                                                        null,
+                                                                     createdAt:
+                                                                        task.createdAt,
+                                                                     challengeId:
+                                                                        task.challengeId ??
+                                                                        null,
                                                                      catIdx,
-                                                                     task.id,
-                                                                     "weekly",
-                                                                     status
+                                                                     taskType:
+                                                                        "weekly",
+                                                                  }
+                                                               );
+                                                               setEditTaskInputChallengeId(
+                                                                  task.challengeId ??
+                                                                     null
+                                                               );
+                                                               setEditTaskInputText(
+                                                                  task.text
+                                                               );
+                                                               setEditTaskInputStatus(
+                                                                  getTaskStatus(
+                                                                     task
                                                                   )
-                                                               }
-                                                               onMoveToDay={(
-                                                                  targetDateKey
-                                                               ) =>
-                                                                  moveTaskToDay(
-                                                                     task.id,
-                                                                     targetDateKey,
-                                                                     catIdx,
-                                                                     "weekly"
-                                                                  )
-                                                               }
-                                                               onEditTask={() => {
-                                                                  setEditTaskModal(
-                                                                     {
-                                                                        id: task.id,
-                                                                        text: task.text,
-                                                                        completed:
-                                                                           task.completed,
-                                                                        status:
-                                                                           getTaskStatus(
-                                                                              task
-                                                                           ),
-                                                                        dueDate:
-                                                                           task.dueDate ??
-                                                                           null,
-                                                                        createdAt:
-                                                                           task.createdAt,
-                                                                        challengeId:
-                                                                           task.challengeId ??
-                                                                           null,
-                                                                        catIdx,
-                                                                        taskType:
-                                                                           "weekly",
-                                                                     }
-                                                                  );
-                                                                  setEditTaskInputChallengeId(
-                                                                     task.challengeId ??
-                                                                        null
-                                                                  );
-                                                                  setEditTaskInputText(
-                                                                     task.text
-                                                                  );
-                                                                  setEditTaskInputStatus(
-                                                                     getTaskStatus(
-                                                                        task
-                                                                     )
-                                                                  );
-                                                                  setEditTaskInputDueDate(
-                                                                     task.dueDate ??
-                                                                        ""
-                                                                  );
-                                                               }}
-                                                               onDeleteTask={() =>
-                                                                  handleDeleteTask(
-                                                                     catIdx,
-                                                                     task.id,
-                                                                     "weekly"
-                                                                  )
-                                                               }
-                                                               Item={
-                                                                  ContextMenuItem
-                                                               }
-                                                               Separator={
-                                                                  ContextMenuSeparator
-                                                               }
-                                                               Label={
-                                                                  ContextMenuLabel
-                                                               }
-                                                            />
-                                                         </ContextMenuContent>
-                                                      )}
+                                                               );
+                                                               setEditTaskInputDueDate(
+                                                                  task.dueDate ??
+                                                                     ""
+                                                               );
+                                                            }}
+                                                            onDeleteTask={() =>
+                                                               handleDeleteTask(
+                                                                  catIdx,
+                                                                  task.id,
+                                                                  "weekly"
+                                                               )
+                                                            }
+                                                            Item={
+                                                               ContextMenuItem
+                                                            }
+                                                            Separator={
+                                                               ContextMenuSeparator
+                                                            }
+                                                            Label={
+                                                               ContextMenuLabel
+                                                            }
+                                                         />
+                                                      </ContextMenuContent>
                                                    </ContextMenu>
                                                 );
                                              })

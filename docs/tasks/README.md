@@ -181,8 +181,12 @@ The daily board shows every daily task, including `COMPLETED` and `CROSSED_OUT` 
 The weekly board shows every weekly task in its calendar week, including tasks linked to a
 challenge whose results are finalized (`Challenge.resultsLockedAt != null`). Those rows
 render **read-only**: a `Locked` pill (`data-testid="weekly-task-lock-badge"`), no drag
-handle, `aria-disabled` checkbox, and no status/delete/scope menu affordances. Writes remain
-blocked server-side by `assertChallengeWritable` and `assertWeeklyTaskEditable`;
+handle, `aria-disabled` checkbox, no 3-dots row options button, and no status/delete/scope
+mutating affordances (right-clicking a locked row opens a read-only context menu with
+`Copy Task` only). On both Daily and Weekly boards, unlocked task menus (right-click
+`ContextMenu` and 3-dots `DropdownMenu`) also include `Copy Task` for copying individual
+todo text to the clipboard. Writes remain blocked server-side by `assertChallengeWritable`
+and `assertWeeklyTaskEditable`;
 `completedChallengeIds` (computed server-side from the task's challenge relation and passed
 to the cockpit) is only used to decide that read-only presentation state — the client never
 infers it from task status.
