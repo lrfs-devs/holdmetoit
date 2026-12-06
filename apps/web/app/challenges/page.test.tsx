@@ -150,7 +150,7 @@ describe("ChallengesDirectoryPage", () => {
       const html = await render();
 
       expect(html).toContain("Create Challenge");
-      expect(html).toContain("Change Accent Color");
+      expect(html).not.toContain("Change Accent Color");
       expect(html).toContain('href="/admin/challenges/new"');
    });
 

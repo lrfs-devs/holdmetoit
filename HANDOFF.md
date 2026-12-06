@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-05 (Session 222 — Multi-task split-field paste on `multiple_task_adding`)
+> **Last Updated:** 2026-12-06 (Session 223 — Local-only auto-selection of last task category on `remember_last_task_category`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -186,6 +186,14 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 223 — 2026-12-06 (Local-only last task category auto-selection on `remember_last_task_category`)
+
+- **Local-only storage helpers (`cockpit-tasks-storage.ts`):** Added `getLastTaskCategoryStorageKey`, `readLastTaskCategory`, `writeLastTaskCategory`, `renameLastTaskCategory`, `clearLastTaskCategoryIfMatches`, and `resolveInitialTaskCategory` under `holdmetoit:last_task_category:<userId|guest>` storing `{ daily?: string; weekly?: string }` in `localStorage` only (no cookies, no server/DB sync).
+- **Add Todo auto-selection & lifecycle sync (`cockpit-tasks-section.tsx`):** Updated `openAddDailyModal` and `openAddWeeklyModal` to resolve the last used category (exact match → case-insensitive fallback → `options[0]`), persisted `targetCategoryName` after `commitLocalBatch` succeeds in `handleAddTodoSubmit` (capturing both dropdown picks and newly created custom categories, while leaving cancelled/failed submits untouched), and kept stored names synced in `handleSaveEditCategory` / `handleConfirmDeleteCategory`.
+- **Tests & Docs:** Expanded `cockpit-tasks-storage.test.ts` (31 tests total), added `cockpit-tasks-last-category.test.tsx` (6 component tests), and documented the behavior in `docs/cockpit/README.md`.
+- **Verification:** `typecheck:web` (0 errors) ✅ · `lint:web` (0 errors) ✅ · `test:web` (277 files / 2,933 tests) ✅.
+- **NEXT STEP:** Commit and open PR from `remember_last_task_category` into `dev`.
 
 ### Session 222 — 2026-12-05 (Multi-task split-field paste on `multiple_task_adding`)
 
