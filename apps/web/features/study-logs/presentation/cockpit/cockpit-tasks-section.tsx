@@ -46,6 +46,11 @@ import {
    cleanupExpiredRolloverSnooze,
    ROLLOVER_SNOOZE_COOKIE,
    ROLLOVER_SNOOZE_STORAGE_PREFIX,
+   readLastTaskCategory,
+   writeLastTaskCategory,
+   renameLastTaskCategory,
+   clearLastTaskCategoryIfMatches,
+   resolveInitialTaskCategory,
 } from "./cockpit-tasks-storage";
 import { TaskExportButton } from "@/features/tasks/presentation/task-export-button";
 import {
@@ -1004,7 +1009,12 @@ export function CockpitTasksSection({
          setIsBulkMode(false);
       }
       if (dailyCategoryOptions.length > 0) {
-         setSelectedCategory(dailyCategoryOptions[0]);
+         setSelectedCategory(
+            resolveInitialTaskCategory(
+               dailyCategoryOptions,
+               readLastTaskCategory(userId, "daily")
+            )
+         );
          setIsCreatingCategory(false);
       } else {
          setSelectedCategory("");
@@ -1037,7 +1047,12 @@ export function CockpitTasksSection({
       setNewTodoStatus("TODO");
       setCustomCategory("");
       if (weeklyCategoryOptions.length > 0) {
-         setSelectedCategory(weeklyCategoryOptions[0]);
+         setSelectedCategory(
+            resolveInitialTaskCategory(
+               weeklyCategoryOptions,
+               readLastTaskCategory(userId, "weekly")
+            )
+         );
          setIsCreatingCategory(false);
       } else {
          setSelectedCategory("");
@@ -2714,6 +2729,18 @@ export function CockpitTasksSection({
             .catch(() => {});
       }
 
+      const renamedAffectsWeekly =
+         catType === "weekly" ||
+         weeklyCategories.some(
+            (c) => (catId && c.id === catId) || c.name === oldName
+         );
+      renameLastTaskCategory(
+         userId,
+         oldName,
+         trimmed,
+         renamedAffectsWeekly ? ["weekly", "daily"] : ["daily"]
+      );
+
       logTaskSync("Category updated", { categoryId: catId, name: trimmed });
       setEditCategoryModal(null);
    };
@@ -2814,6 +2841,12 @@ export function CockpitTasksSection({
             return next;
          });
       }
+
+      clearLastTaskCategoryIfMatches(
+         userId,
+         targetName,
+         catType === "weekly" ? ["weekly", "daily"] : ["daily"]
+      );
 
       logTaskSync("Category deleted", { categoryId: catId, name: targetName });
       setDeleteCategoryModal(null);
@@ -3212,6 +3245,10 @@ export function CockpitTasksSection({
          return;
       }
       setIsSubmittingTodo(false);
+
+      if (addModalType) {
+         writeLastTaskCategory(userId, addModalType, targetCategoryName);
+      }
 
       if (addModalType === "daily") {
          setDailyCategories(appendToCategories);
