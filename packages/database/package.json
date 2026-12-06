@@ -20,9 +20,7 @@
       "db:migrate": "prisma migrate deploy",
       "db:migrate:dev": "prisma migrate dev",
       "db:migrate:status": "prisma migrate status",
-      "db:seed": "prisma db seed",
-      "db:seed:flags": "tsx --env-file=.env prisma/run-seed-feature-flags.ts",
-      "db:seed:platform-form": "tsx --env-file=.env prisma/run-seed-platform-form-flag.ts"
+      "db:seed": "prisma db seed"
    },
    "dependencies": {
       "@prisma/adapter-pg": "7.10.1",

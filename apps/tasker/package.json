@@ -10,11 +10,9 @@
    "scripts": {
       "dev": "tsx watch src/index.ts",
       "start": "tsx src/index.ts",
-      "build": "echo \"tasker: no build step\"",
       "typecheck": "tsc --noEmit",
       "test": "vitest run",
-      "deploy:commands": "tsx src/scripts/deploy-commands.ts",
-      "backfill": "tsx src/scripts/backfill-tasker-data.ts"
+      "deploy:commands": "tsx src/scripts/deploy-commands.ts"
    },
    "dependencies": {
       "@google/genai": "^3.0.0",

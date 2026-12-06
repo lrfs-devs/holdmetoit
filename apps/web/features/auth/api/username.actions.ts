@@ -17,8 +17,6 @@ import {
    isUsernameChangeAllowed,
    validateUsername,
 } from "@/features/auth/domain/username";
-import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
-import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 import { createLogger, logEvents } from "@/core/observability/logger";
 import { toClientError } from "@/core/errors";
@@ -43,23 +41,11 @@ export interface UpdateUsernameResult {
 
 /**
  * Checks whether a candidate username is valid and available.
- * Gated behind the platform_username feature flag.
  */
 export async function checkUsernameAvailabilityAction(
    candidate: string
 ): Promise<ServerActionResult<CheckUsernameResult>> {
    try {
-      const enabled = await isFeatureEnabled(
-         FEATURE_FLAG_KEYS.platformUsername
-      );
-      if (!enabled) {
-         return {
-            ok: false,
-            code: "FEATURE_DISABLED",
-            message: "Platform usernames are currently disabled.",
-         };
-      }
-
       const validation = validateUsername(candidate);
       if (!validation.ok) {
          return {
@@ -114,23 +100,11 @@ export async function checkUsernameAvailabilityAction(
 /**
  * Updates the authenticated user's platform username, enforcing validation,
  * 7-day cooldown, and logging an immutable audit record.
- * Gated behind the platform_username feature flag.
  */
 export async function updateUsernameAction(
    newUsername: string
 ): Promise<ServerActionResult<UpdateUsernameResult>> {
    try {
-      const enabled = await isFeatureEnabled(
-         FEATURE_FLAG_KEYS.platformUsername
-      );
-      if (!enabled) {
-         return {
-            ok: false,
-            code: "FEATURE_DISABLED",
-            message: "Platform usernames are currently disabled.",
-         };
-      }
-
       const sessionUser = await requireSessionUser();
 
       const validation = validateUsername(newUsername);

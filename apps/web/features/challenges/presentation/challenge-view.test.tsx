@@ -478,18 +478,17 @@ describe("ChallengeView", () => {
       });
    });
 
-   describe("Challenge Wrapped flag gating", () => {
+   describe("Challenge Wrapped summary gating", () => {
       const lockedChallenge: ChallengeScoreboardViewModel = {
          ...mockChallenge,
          resultsLockedAt: "2026-10-08T00:00:00.000Z",
       };
 
-      it("shows the Summary tab and story popup when the flag is on and results are locked", () => {
+      it("shows the Summary tab and story popup when results are locked", () => {
          const html = renderToStaticMarkup(
             createElement(ChallengeView, {
                challenge: lockedChallenge,
                isAdmin: false,
-               isWrappedEnabled: true,
             })
          );
 
@@ -497,12 +496,11 @@ describe("ChallengeView", () => {
          expect(html).toContain("Wrapped Modal");
       });
 
-      it("hides the Summary tab and story popup when the flag is off", () => {
+      it("hides the Summary tab and story popup when results are not locked", () => {
          const html = renderToStaticMarkup(
             createElement(ChallengeView, {
-               challenge: lockedChallenge,
+               challenge: mockChallenge,
                isAdmin: false,
-               isWrappedEnabled: false,
             })
          );
 
@@ -510,13 +508,12 @@ describe("ChallengeView", () => {
          expect(html).not.toContain("Wrapped Modal");
       });
 
-      it("clamps a deep-linked summary tab to overview when the flag is off", () => {
+      it("clamps a deep-linked summary tab to overview when results are not locked", () => {
          const html = renderToStaticMarkup(
             createElement(ChallengeView, {
-               challenge: lockedChallenge,
+               challenge: mockChallenge,
                initialTab: "summary",
                isAdmin: false,
-               isWrappedEnabled: false,
             })
          );
 

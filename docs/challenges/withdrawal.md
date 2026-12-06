@@ -6,7 +6,7 @@ Enrolled participants can withdraw themselves from a challenge from the Overview
 tab. Withdrawal is a soft state: the `ChallengeParticipant` row and study logs
 are preserved, but the participant is excluded from public/competitive surfaces.
 
-- Feature flag: `challenge_withdrawal_v1` (seeded `DISABLED`).
+- Availability: always enabled for enrolled participants on `UPCOMING` and `ACTIVE` challenges until results are locked.
 - Button: red **Withdraw** below the Participants card, visible only while the
   current user is enrolled and results are not locked.
 - Confirmation: `AlertDialog` (no reason field).
@@ -46,7 +46,7 @@ const result = await withdrawFromChallengeAction({ challengeId });
 // { ok: true } | { ok: false, code, message }
 ```
 
-The action checks the feature flag first, requires a session, delegates to
+The action requires a session, delegates to
 `withdrawParticipant`, invalidates scoreboard/cockpit caches, revalidates the
 challenge/challenges/admin/home paths, and logs `challenge.participant_withdrew`.
 
@@ -79,7 +79,7 @@ Per GH-#210, a participant's departure mid-event must not unfairly penalize thei
 The Manage tab’s **Remove Participant** flow now uses the same soft-withdrawal
 state instead of deleting rows:
 
-- Requires admin access, a reason (min 3 chars), and `challenge_withdrawal_v1`.
+- Requires admin access and a reason (min 3 chars).
 - Sets `isWithdrawn` + `withdrawalAt` on the participant.
 - Preserves the participant row, `DailyStudyLog` rows, and `PunishmentRecord`
   rows for a future restore.
@@ -88,9 +88,6 @@ state instead of deleting rows:
 - Blocks when the challenge is completed/results-locked or the participant is
   already withdrawn.
 - Re-enrollment reactivates the same row (see below).
-
-Because the flag is seeded `DISABLED`, admin removal is unavailable until
-`challenge_withdrawal_v1` is enabled.
 
 ---
 

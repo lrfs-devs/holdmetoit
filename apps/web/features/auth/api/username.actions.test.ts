@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/core/auth";
-import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import {
    findUserById,
    isUsernameAvailable,
@@ -20,10 +19,6 @@ vi.mock("next/cache", () => ({
 
 vi.mock("@/core/auth", () => ({
    auth: vi.fn(),
-}));
-
-vi.mock("@/features/feature-flags/api/server", () => ({
-   isFeatureEnabled: vi.fn(),
 }));
 
 vi.mock("@/features/auth/data/user.repository", () => ({
@@ -46,21 +41,9 @@ vi.mock("@/features/audit/data/audit-log.repository", () => ({
 describe("username.actions", () => {
    beforeEach(() => {
       vi.clearAllMocks();
-      // Default: flag enabled
-      vi.mocked(isFeatureEnabled).mockResolvedValue(true);
    });
 
    describe("checkUsernameAvailabilityAction", () => {
-      it("returns FEATURE_DISABLED when platform_username flag is off", async () => {
-         vi.mocked(isFeatureEnabled).mockResolvedValue(false);
-
-         const result = await checkUsernameAvailabilityAction("ValidUser");
-         expect(result.ok).toBe(false);
-         if (!result.ok) {
-            expect(result.code).toBe("FEATURE_DISABLED");
-         }
-      });
-
       it("returns available: false with reason for syntactically invalid input", async () => {
          const result = await checkUsernameAvailabilityAction("ab"); // too short
          expect(result.ok).toBe(true);
@@ -96,16 +79,6 @@ describe("username.actions", () => {
    });
 
    describe("updateUsernameAction", () => {
-      it("returns FEATURE_DISABLED when platform_username flag is off", async () => {
-         vi.mocked(isFeatureEnabled).mockResolvedValue(false);
-
-         const result = await updateUsernameAction("NewUser");
-         expect(result.ok).toBe(false);
-         if (!result.ok) {
-            expect(result.code).toBe("FEATURE_DISABLED");
-         }
-      });
-
       it("rejects unauthenticated requests", async () => {
          vi.mocked(auth).mockResolvedValue(null as never);
 

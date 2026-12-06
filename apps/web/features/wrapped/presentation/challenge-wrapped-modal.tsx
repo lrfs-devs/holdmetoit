@@ -101,7 +101,6 @@ interface ChallengeWrappedModalProps {
    isOpen?: boolean;
    onClose?: () => void;
    mascotVariantOverride?: WrappedMascotVariant;
-   isMandatoryFeedback?: boolean;
 }
 
 /**
@@ -115,7 +114,6 @@ export function ChallengeWrappedModal({
    isOpen: controlledIsOpen,
    onClose,
    mascotVariantOverride,
-   isMandatoryFeedback = false,
 }: ChallengeWrappedModalProps) {
    const { variant: mascotVariant } = useWrappedMascotPreference(
       mascotVariantOverride
@@ -253,11 +251,10 @@ export function ChallengeWrappedModal({
          isFeedbackFilled,
          localSeen: currentSeen,
          localFeedback: currentFeedback,
-         isMandatoryFeedback,
       });
 
       if (due) {
-         if (isMandatoryFeedback && currentSeen && !currentFeedback) {
+         if (currentSeen && !currentFeedback) {
             setIsFeedbackDialogOpen(true);
          } else {
             lastFocusRef.current = document.activeElement as HTMLElement | null;
@@ -279,7 +276,6 @@ export function ChallengeWrappedModal({
       isFeedbackFilled,
       dismissedThisVisit,
       isOpen,
-      isMandatoryFeedback,
    ]);
 
    // Reaching the feedback slide counts as "seen" (localStorage + server).
@@ -501,7 +497,7 @@ export function ChallengeWrappedModal({
 
       const onKeyDown = (event: KeyboardEvent) => {
          if (event.key === "Escape") {
-            if (!isMandatoryFeedback || effectiveFeedback) {
+            if (effectiveFeedback) {
                event.preventDefault();
                close();
             }
@@ -551,7 +547,7 @@ export function ChallengeWrappedModal({
 
       document.addEventListener("keydown", onKeyDown);
       return () => document.removeEventListener("keydown", onKeyDown);
-   }, [isOpen, close, go, slideIndex, effectiveFeedback, isMandatoryFeedback]);
+   }, [isOpen, close, go, slideIndex, effectiveFeedback]);
 
    // Touch swipe between slides.
    const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -711,7 +707,7 @@ export function ChallengeWrappedModal({
                aria-label="Your challenge wrapped"
                onPointerDown={(event) => {
                   if (
-                     (!isMandatoryFeedback || effectiveFeedback) &&
+                     effectiveFeedback &&
                      event.target === event.currentTarget
                   ) {
                      close();
@@ -800,7 +796,7 @@ export function ChallengeWrappedModal({
                   onPointerUp={onCardPointerUp}
                >
                   <div className="absolute z-10 top-0 inset-x-0 flex items-center gap-3 pt-4 px-4 md:pt-4 md:px-6">
-                     {(!isMandatoryFeedback || effectiveFeedback) && (
+                     {effectiveFeedback && (
                         <button
                            type="button"
                            className="w-[38px] h-[38px] rounded-xl border border-border-default bg-surface-elevated text-text-tertiary hover:text-text-primary hover:border-border-strong cursor-pointer grid place-items-center p-0 shrink-0 transition-colors"
@@ -1560,7 +1556,7 @@ export function ChallengeWrappedModal({
                            >
                               <ArrowLeftIcon className="w-4 h-4 shrink-0" />
                            </button>
-                           {(!isMandatoryFeedback || effectiveFeedback) && (
+                           {effectiveFeedback && (
                               <button
                                  type="button"
                                  className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
@@ -1598,7 +1594,7 @@ export function ChallengeWrappedModal({
             isOpen={isFeedbackDialogOpen}
             challengeId={challenge.id}
             challengeTitle={challenge.title}
-            mandatory={Boolean(isMandatoryFeedback && !effectiveFeedback)}
+            mandatory={!effectiveFeedback}
             onClose={() => setIsFeedbackDialogOpen(false)}
             onSuccess={() => {
                setEffectiveFeedback(true);
