@@ -449,4 +449,302 @@ describe("CockpitTasksSection - Remember Last Task Category (Local-Only)", () =>
       expect(readLastTaskCategory(undefined, "daily")).toBe("Errands");
       expect(readLastTaskCategory("user_1", "daily")).toBeNull();
    });
+
+   it("preserves weekly preference when renaming or deleting a separate same-named daily record, and preserves daily when a same-named daily record survives", async () => {
+      const sameNameTasks: UserCategorizedTasks = {
+         categories: [
+            {
+               id: "cat_weekly_work",
+               userId: "user_1",
+               name: "Work",
+               taskType: "WEEKLY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+            {
+               id: "cat_daily_work",
+               userId: "user_1",
+               name: "Work",
+               taskType: "DAILY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+         ],
+         dailyCategories: [
+            {
+               id: "cat_daily_work",
+               name: "Work",
+               taskType: "DAILY",
+               isCollapsed: false,
+               tasks: [
+                  {
+                     id: "t_daily_work",
+                     userId: "user_1",
+                     categoryId: "cat_daily_work",
+                     title: "Daily Work Item",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     status: "TODO",
+                     dueDate: todayDate,
+                     createdAt: new Date(`${todayDate}T08:00:00Z`),
+                     updatedAt: new Date(`${todayDate}T08:00:00Z`),
+                     completedAt: null,
+                  },
+               ],
+            },
+         ],
+         weeklyCategories: [
+            {
+               id: "cat_weekly_work",
+               name: "Work",
+               taskType: "WEEKLY",
+               isCollapsed: false,
+               tasks: [
+                  {
+                     id: "t_weekly_work",
+                     userId: "user_1",
+                     categoryId: "cat_weekly_work",
+                     title: "Weekly Work Item",
+                     taskType: "WEEKLY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     status: "TODO",
+                     dueDate: null,
+                     createdAt: new Date(`${todayDate}T08:00:00Z`),
+                     updatedAt: new Date(`${todayDate}T08:00:00Z`),
+                     completedAt: null,
+                  },
+               ],
+            },
+         ],
+         totalDailyTasks: 1,
+         completedDailyTasks: 0,
+         totalWeeklyTasks: 1,
+         completedWeeklyTasks: 0,
+      };
+
+      window.localStorage.setItem(
+         getLastTaskCategoryStorageKey("user_1"),
+         JSON.stringify({ daily: "Work", weekly: "Work" })
+      );
+
+      const user = userEvent.setup();
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sameNameTasks,
+            todayDate,
+         })
+      );
+
+      const menuTriggers = screen.getAllByRole("button", {
+         name: "Options for category Work",
+      });
+      // First trigger is Daily ("cat_daily_work"), second is Weekly ("cat_weekly_work")
+      await user.click(menuTriggers[0]);
+      await user.click(
+         await screen.findByRole("menuitem", { name: /Rename Category/i })
+      );
+      fireEvent.change(screen.getByDisplayValue("Work"), {
+         target: { value: "Daily Work" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      await waitFor(() => {
+         expect(readLastTaskCategory("user_1", "daily")).toBe("Daily Work");
+      });
+      // Weekly "Work" preference must remain untouched
+      expect(readLastTaskCategory("user_1", "weekly")).toBe("Work");
+
+      // Now test weekly delete while a separate same-named Daily record survives
+      cleanup();
+      window.localStorage.setItem(
+         getLastTaskCategoryStorageKey("user_1"),
+         JSON.stringify({ daily: "Work", weekly: "Work" })
+      );
+
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sameNameTasks,
+            todayDate,
+         })
+      );
+
+      const secondTriggers = screen.getAllByRole("button", {
+         name: "Options for category Work",
+      });
+      await user.click(secondTriggers[1]);
+      await user.click(
+         await screen.findByRole("menuitem", { name: /Delete Category/i })
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete Category" }));
+
+      await waitFor(() => {
+         expect(readLastTaskCategory("user_1", "weekly")).toBeNull();
+      });
+      // Surviving Daily "Work" category keeps its preference
+      expect(readLastTaskCategory("user_1", "daily")).toBe("Work");
+   });
+
+   it("clears both preferences when deleting a shared weekly category from Daily, and preserves preferences when rename/delete persistence rejects", async () => {
+      const sharedTasks: UserCategorizedTasks = {
+         categories: [
+            {
+               id: "cat_shared_1",
+               userId: "user_1",
+               name: "Shared Math",
+               taskType: "WEEKLY",
+               createdAt: new Date(`${todayDate}T08:00:00Z`),
+               updatedAt: new Date(`${todayDate}T08:00:00Z`),
+            },
+         ],
+         dailyCategories: [
+            {
+               id: "cat_shared_1",
+               name: "Shared Math",
+               taskType: "DAILY",
+               isCollapsed: false,
+               tasks: [
+                  {
+                     id: "t_shared_daily",
+                     userId: "user_1",
+                     categoryId: "cat_shared_1",
+                     title: "Daily Shared Task",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     status: "TODO",
+                     dueDate: todayDate,
+                     createdAt: new Date(`${todayDate}T08:00:00Z`),
+                     updatedAt: new Date(`${todayDate}T08:00:00Z`),
+                     completedAt: null,
+                  },
+               ],
+            },
+         ],
+         weeklyCategories: [
+            {
+               id: "cat_shared_1",
+               name: "Shared Math",
+               taskType: "WEEKLY",
+               isCollapsed: false,
+               tasks: [
+                  {
+                     id: "t_shared_weekly",
+                     userId: "user_1",
+                     categoryId: "cat_shared_1",
+                     title: "Weekly Shared Task",
+                     taskType: "WEEKLY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     status: "TODO",
+                     dueDate: null,
+                     createdAt: new Date(`${todayDate}T08:00:00Z`),
+                     updatedAt: new Date(`${todayDate}T08:00:00Z`),
+                     completedAt: null,
+                  },
+               ],
+            },
+         ],
+         totalDailyTasks: 1,
+         completedDailyTasks: 0,
+         totalWeeklyTasks: 1,
+         completedWeeklyTasks: 0,
+      };
+
+      window.localStorage.setItem(
+         getLastTaskCategoryStorageKey("user_1"),
+         JSON.stringify({ daily: "Shared Math", weekly: "Shared Math" })
+      );
+
+      const user = userEvent.setup();
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sharedTasks,
+            todayDate,
+         })
+      );
+
+      // Rename rejection must preserve stored preference
+      vi.mocked(taskIdb.commitCategoryMutation).mockRejectedValueOnce(
+         new Error("IDB rename failure")
+      );
+      const triggers = screen.getAllByRole("button", {
+         name: "Options for category Shared Math",
+      });
+      await user.click(triggers[0]);
+      await user.click(
+         await screen.findByRole("menuitem", { name: /Rename Category/i })
+      );
+      fireEvent.change(screen.getByDisplayValue("Shared Math"), {
+         target: { value: "Renamed Math" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      await waitFor(() => {
+         expect(taskIdb.commitCategoryMutation).toHaveBeenCalledTimes(1);
+      });
+      expect(readLastTaskCategory("user_1", "daily")).toBe("Shared Math");
+      expect(readLastTaskCategory("user_1", "weekly")).toBe("Shared Math");
+
+      // Re-render fresh and test delete rejection preserves stored preference
+      cleanup();
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sharedTasks,
+            todayDate,
+         })
+      );
+
+      vi.mocked(taskIdb.commitCategoryMutation).mockRejectedValueOnce(
+         new Error("IDB delete failure")
+      );
+      const triggersAfter = screen.getAllByRole("button", {
+         name: "Options for category Shared Math",
+      });
+      await user.click(triggersAfter[0]);
+      await user.click(
+         await screen.findByRole("menuitem", { name: /Delete Category/i })
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete Category" }));
+
+      await waitFor(() => {
+         expect(taskIdb.commitCategoryMutation).toHaveBeenCalledTimes(2);
+      });
+      expect(readLastTaskCategory("user_1", "daily")).toBe("Shared Math");
+      expect(readLastTaskCategory("user_1", "weekly")).toBe("Shared Math");
+
+      // Successful delete from Daily of shared weekly category clears BOTH daily and weekly
+      cleanup();
+      render(
+         createElement(CockpitTasksSection, {
+            isLoggedIn: true,
+            userId: "user_1",
+            userTasks: sharedTasks,
+            todayDate,
+         })
+      );
+
+      const triggersSuccess = screen.getAllByRole("button", {
+         name: "Options for category Shared Math",
+      });
+      await user.click(triggersSuccess[0]);
+      await user.click(
+         await screen.findByRole("menuitem", { name: /Delete Category/i })
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete Category" }));
+
+      await waitFor(() => {
+         expect(readLastTaskCategory("user_1", "daily")).toBeNull();
+         expect(readLastTaskCategory("user_1", "weekly")).toBeNull();
+      });
+   });
 });

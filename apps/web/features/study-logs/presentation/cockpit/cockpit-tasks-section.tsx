@@ -51,6 +51,7 @@ import {
    renameLastTaskCategory,
    clearLastTaskCategoryIfMatches,
    resolveInitialTaskCategory,
+   type TaskCategoryType,
 } from "./cockpit-tasks-storage";
 import { TaskExportButton } from "@/features/tasks/presentation/task-export-button";
 import {
@@ -2705,6 +2706,41 @@ export function CockpitTasksSection({
          )
       );
 
+      const renameAffectsWeekly = catId
+         ? catType === "weekly" ||
+           weeklyCategories.some((c) => c.id === catId) ||
+           Boolean(
+              userTasks?.categories?.some(
+                 (c) => c.id === catId && c.taskType === "WEEKLY"
+              )
+           )
+         : catType === "weekly";
+
+      const hasSeparateDailyWithOldName =
+         dailyCategories.some(
+            (c) => c.name === oldName && Boolean(catId && c.id !== catId)
+         ) ||
+         Boolean(
+            userTasks?.categories?.some(
+               (c) =>
+                  c.taskType === "DAILY" &&
+                  c.name === oldName &&
+                  Boolean(catId && c.id !== catId)
+            )
+         );
+
+      const renameAffectsDaily =
+         catType === "daily" ||
+         (catId
+            ? dailyCategories.some((c) => c.id === catId) ||
+              !hasSeparateDailyWithOldName
+            : !dailyCategories.some((c) => c.name === oldName));
+
+      const renameBoards: TaskCategoryType[] = [
+         ...(renameAffectsWeekly ? (["weekly"] as const) : []),
+         ...(renameAffectsDaily ? (["daily"] as const) : []),
+      ];
+
       if (catId) {
          persistCategory(
             {
@@ -2725,21 +2761,21 @@ export function CockpitTasksSection({
                retryCount: 0,
             }
          )
-            .then(() => scheduleSync(userId))
+            .then(() => {
+               if (renameBoards.length > 0) {
+                  renameLastTaskCategory(
+                     userId,
+                     oldName,
+                     trimmed,
+                     renameBoards
+                  );
+               }
+               scheduleSync(userId);
+            })
             .catch(() => {});
+      } else if (renameBoards.length > 0) {
+         renameLastTaskCategory(userId, oldName, trimmed, renameBoards);
       }
-
-      const renamedAffectsWeekly =
-         catType === "weekly" ||
-         weeklyCategories.some(
-            (c) => (catId && c.id === catId) || c.name === oldName
-         );
-      renameLastTaskCategory(
-         userId,
-         oldName,
-         trimmed,
-         renamedAffectsWeekly ? ["weekly", "daily"] : ["daily"]
-      );
 
       logTaskSync("Category updated", { categoryId: catId, name: trimmed });
       setEditCategoryModal(null);
@@ -2810,6 +2846,55 @@ export function CockpitTasksSection({
          );
       }
 
+      const deletesWeekly =
+         catType === "weekly" ||
+         Boolean(
+            catId &&
+            (weeklyCategories.some((c) => c.id === catId) ||
+               userTasks?.categories?.some(
+                  (c) => c.id === catId && c.taskType === "WEEKLY"
+               ))
+         );
+
+      const matchesDeletedCategory = (c: {
+         id?: string | null;
+         name: string;
+      }) => (catId ? c.id === catId : c.name === targetName);
+
+      const survivesInWeekly =
+         catType !== "weekly" &&
+         (weeklyCategories.some(
+            (c) => c.name === targetName && !matchesDeletedCategory(c)
+         ) ||
+            Boolean(
+               userTasks?.categories?.some(
+                  (c) =>
+                     c.taskType === "WEEKLY" &&
+                     c.name === targetName &&
+                     !matchesDeletedCategory(c)
+               )
+            ));
+
+      const survivesInDaily =
+         dailyCategories.some(
+            (c) => c.name === targetName && !matchesDeletedCategory(c)
+         ) ||
+         Boolean(
+            userTasks?.categories?.some(
+               (c) =>
+                  c.taskType === "DAILY" &&
+                  c.name === targetName &&
+                  !matchesDeletedCategory(c)
+            )
+         );
+
+      const removesDailyOption = !survivesInWeekly && !survivesInDaily;
+
+      const deletionBoardsToClear: TaskCategoryType[] = [
+         ...(deletesWeekly ? (["weekly"] as const) : []),
+         ...(removesDailyOption ? (["daily"] as const) : []),
+      ];
+
       if (catId) {
          deleteCategoryWithMutation(catId, {
             id: crypto.randomUUID(),
@@ -2819,8 +2904,23 @@ export function CockpitTasksSection({
             createdAt: Date.now(),
             retryCount: 0,
          })
-            .then(() => scheduleSync(userId))
+            .then(() => {
+               if (deletionBoardsToClear.length > 0) {
+                  clearLastTaskCategoryIfMatches(
+                     userId,
+                     targetName,
+                     deletionBoardsToClear
+                  );
+               }
+               scheduleSync(userId);
+            })
             .catch(() => {});
+      } else if (deletionBoardsToClear.length > 0) {
+         clearLastTaskCategoryIfMatches(
+            userId,
+            targetName,
+            deletionBoardsToClear
+         );
       }
 
       if (catId || targetName) {
@@ -2841,12 +2941,6 @@ export function CockpitTasksSection({
             return next;
          });
       }
-
-      clearLastTaskCategoryIfMatches(
-         userId,
-         targetName,
-         catType === "weekly" ? ["weekly", "daily"] : ["daily"]
-      );
 
       logTaskSync("Category deleted", { categoryId: catId, name: targetName });
       setDeleteCategoryModal(null);
