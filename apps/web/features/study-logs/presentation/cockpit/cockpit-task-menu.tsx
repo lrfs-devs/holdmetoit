@@ -3,6 +3,7 @@
 import React from "react";
 import {
    Check,
+   Copy,
    RotateCcw,
    Calendar,
    ArrowRight,
@@ -28,10 +29,12 @@ interface TaskMenuItemsProps {
    dayOptions: ChallengeDayOption[];
    selectedDateKey: string;
    isChallengeActive?: boolean;
+   isReadOnly?: boolean;
    linkableChallengeId?: string | null;
    onToggleChallengeScope?: (newChallengeId: string | null) => void;
    onSetStatus: (status: TaskStatus) => void;
    onMoveToDay: (targetDateKey: string) => void;
+   onCopyTask?: () => void;
    onEditTask: () => void;
    onDeleteTask: () => void;
    Item: React.ElementType;
@@ -45,16 +48,42 @@ export function TaskMenuItems({
    effectiveTodayDate,
    dayOptions,
    isChallengeActive = true,
+   isReadOnly = false,
    linkableChallengeId,
    onToggleChallengeScope,
    onSetStatus,
    onMoveToDay,
+   onCopyTask,
    onEditTask,
    onDeleteTask,
    Item,
    Separator,
    Label,
 }: TaskMenuItemsProps) {
+   const didTriggerCopyRef = React.useRef(false);
+   const handleCopyAction = () => {
+      if (!onCopyTask || didTriggerCopyRef.current) return;
+      didTriggerCopyRef.current = true;
+      queueMicrotask(() => {
+         didTriggerCopyRef.current = false;
+      });
+      onCopyTask();
+   };
+
+   const copyMenuItem = onCopyTask ? (
+      <Item
+         onSelect={handleCopyAction}
+         onClick={handleCopyAction}
+         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-text-primary rounded-lg hover:bg-surface-nested transition-colors text-left"
+      >
+         <Copy className="h-3.5 w-3.5 text-text-tertiary" />
+         <span>Copy Task</span>
+      </Item>
+   ) : null;
+
+   if (isReadOnly) {
+      return copyMenuItem;
+   }
    const status: TaskStatus =
       task.status || (task.completed ? "COMPLETED" : "TODO");
 
@@ -301,6 +330,8 @@ export function TaskMenuItems({
             )}
 
          <Separator />
+
+         {copyMenuItem}
 
          <Item
             onSelect={onEditTask}
