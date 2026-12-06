@@ -128,14 +128,6 @@ export function ChallengesListView({
                   <Plus className="h-4 w-4 stroke-[2.5]" />
                   <span>Create Challenge</span>
                </Link>
-
-               <button
-                  type="button"
-                  className="flex h-control-lg w-full sm:w-[253px] items-center justify-center gap-3 rounded-[20px] bg-surface-elevated hover:bg-surface-nested border border-border-strong text-white text-body font-medium transition-all shadow-sm"
-               >
-                  <span className="h-4 w-4 rounded-full bg-feedback-error shrink-0" />
-                  <span>Change Accent Color</span>
-               </button>
             </div>
          )}
 
