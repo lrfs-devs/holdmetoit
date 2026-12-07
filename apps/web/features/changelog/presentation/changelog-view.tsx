@@ -1,25 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { History, Sparkles, Wrench, Layers } from "lucide-react";
 
 import { EmptyState } from "@/components/state/empty-state";
+import { markChangelogRevisionsSeen } from "@/features/changelog/data/changelog-storage";
 import {
    countAudienceEntries,
    formatEntryDate,
+   getChangelogRevisions,
    selectVisibleGroups,
    type ChangelogAudienceFilter,
    type ChangelogGroup,
+   type ChangelogRevisions,
 } from "@/features/changelog/domain/changelog";
 
 export function ChangelogView({
    groups,
    isAdmin,
+   revisions,
 }: {
    groups: readonly ChangelogGroup[];
    isAdmin: boolean;
+   revisions?: ChangelogRevisions;
 }) {
    const [filter, setFilter] = useState<ChangelogAudienceFilter>("all");
+
+   const resolvedRevisions = useMemo(
+      () => revisions ?? getChangelogRevisions(groups),
+      [revisions, groups]
+   );
+
+   useEffect(() => {
+      if (isAdmin) {
+         markChangelogRevisionsSeen({
+            user: resolvedRevisions.user,
+            all: resolvedRevisions.all,
+         });
+         return;
+      }
+
+      markChangelogRevisionsSeen({
+         user: resolvedRevisions.user,
+      });
+   }, [isAdmin, resolvedRevisions.all, resolvedRevisions.user]);
 
    const counts = countAudienceEntries(groups);
    const orderedGroups = selectVisibleGroups(groups, isAdmin, filter);

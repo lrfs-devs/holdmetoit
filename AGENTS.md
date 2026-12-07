@@ -57,6 +57,7 @@ A vertical slice or work unit is only complete when:
 4. **Mobile Verified:** Layout renders cleanly without horizontal overflow or clipped buttons on a 360px viewport.
 5. **Feature Documented (Rule §9.4):** Comprehensive architecture and developer usage documentation written in `docs/<feature>/README.md`.
 6. **Handoff Documented & Pruned (Rule §9.3):** Session changes, status transitions, and the exact next step are recorded in `HANDOFF.md`, and any obsolete/superseded content is actively pruned.
+7. **Changelog Updated (Rule §9.5):** User-facing features/fixes (`[user]`) and notable internal changes (`[internal]` or untagged) are recorded in `CHANGELOG.md`.
 
 ---
 
@@ -352,3 +353,13 @@ Once active codebase implementation begins and `HANDOFF.md` is instantiated at r
    5. **Security & Authorization Rules:** Explicit RBAC validation rules (`isDevRole`, `hasAdminPrivileges`), authenticated actor integrity, and data access boundary rules.
    6. **Feature Lifecycle & Decommissioning:** Release lifecycle stages (Dormant Deploy $\rightarrow$ Targeted Beta $\rightarrow$ Global GA $\rightarrow$ Decommission & Prune).
 - **Quality Gate Invariant:** A feature slice is incomplete and fails the Definition of Done (DoD §2.2) if its corresponding `docs/<feature>/README.md` is omitted.
+
+### 9.5 Changelog Maintenance Mandate (`CHANGELOG.md`)
+
+- **Mandate:** For every user-facing feature, notable bugfix, or significant architectural/tooling change, the contributing agent or engineer MUST update root `CHANGELOG.md` before wrapping up the slice or submitting a PR.
+- **Formatting & Audience Tagging Rules:**
+   - Group entries newest-first under ISO date headings (`## YYYY-MM-DD`) with no version numbers.
+   - Tag user-visible features and fixes with `[user]` (`### <Title> [user]`) so they appear on the public `/changelog` view and trigger the unread changelog indicator for participants.
+   - Leave internal engineering, database, CI, or admin-only entries untagged or tagged `[internal]` (`### <Title> [internal]`) so they remain visible only to admins and only trigger the admin unread revision.
+   - Keep descriptions concise and grounded in shipped behavior.
+- **Quality Gate Invariant:** A feature or notable change slice is incomplete and fails the Definition of Done (DoD §2.2) if `CHANGELOG.md` is not updated to reflect it.
