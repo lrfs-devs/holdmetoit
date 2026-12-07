@@ -5,6 +5,24 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-07
+
+### Weekly target cap on challenge leaderboards [user]
+
+Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your true uncapped hours inside Challenge Wrapped.
+
+### Clearer punishment verdicts in Challenge Wrapped & Summary [user]
+
+Punished verdicts now highlight cleared target hours in green when you met your hours goal and display explicit reason badges (`Missed target hours`, `Incomplete weekly tasks`, `Team finished behind`) on both the Wrapped verdict slide and the Summary tab.
+
+### Platform Settings toggle & lock snapshots for weekly target cap [internal]
+
+Added `capChallengeHoursAtTarget` (default enabled) to `YptCronSettings` and the DevBoard Platform Settings console with scoreboard cache invalidation and immutable `Challenge.lockedCapChallengeHoursAtTarget` snapshots at challenge lock.
+
+### Restored mandatory challenge feedback feature flag [internal]
+
+Re-introduced `mandatory_feedback_v1` in the feature flag registry, seed, and migrations to toggle whether post-challenge Wrapped feedback enforces submission before closing.
+
 ## 2026-11-02
 
 ### Preferences hub & completion sound effect [user]

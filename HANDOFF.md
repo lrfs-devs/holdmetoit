@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-06 (Session 224 — Feature flag cleanup: decommission stabilized flags on `chore/scripts-and-feature-flag-cleanup`)
+> **Last Updated:** 2026-12-07 (Session 225 — Cap leaderboard challenge hours at weekly target via Platform Settings on `leaderboard_challenge_hours_cap`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -3327,3 +3327,31 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
       - `npm run test:web`: ✅ 276 test files (2,922 tests) passing.
       - `npm run build:web`: ✅ Production build clean.
 - **NEXT STEP:** Apply migration `20261206000000_decommission_stabilized_feature_flags` (`npm run db:migrate`) against target databases and open PR from `chore/scripts-and-feature-flag-cleanup` to `dev`.
+
+### Session 225 — 2026-12-07 (feat(leaderboard): cap challenge hours at weekly target via Platform Settings — on `leaderboard_challenge_hours_cap`)
+
+- **Context & Objectives:** Cap each participant's counted challenge study hours at their declared weekly `targetSeconds` (`max / max` instead of `max+x / max`) across Overall Rank, View by Team, mobile cards, team totals, and challenge lock evaluation, controlled by a new `DEV`-only toggle in DevBoard → Platform Settings (`capChallengeHoursAtTarget`, default `true`).
+- **Changes Completed:**
+   1. **Prisma Schema & Migration (`packages/database`):**
+      - Added `YptCronSettings.capChallengeHoursAtTarget Boolean?` and `Challenge.lockedCapChallengeHoursAtTarget Boolean?` in `packages/database/prisma/schema.prisma`.
+      - Added migration `packages/database/prisma/migrations/20261207000000_add_cap_challenge_hours_at_target/migration.sql`.
+      - **DB Apply Step:** Run `npm run db:migrate` (or `prisma db push` / `prisma db execute` on push-managed databases) to add `lockedCapChallengeHoursAtTarget` to `"Challenge"` and `capChallengeHoursAtTarget` to `"YptCronSettings"`.
+   2. **Pure Domain Helper (`apps/web/features/study-logs/domain/duration.ts`):**
+      - Added `capChallengeTargetSeconds(totalSeconds, targetSeconds, capAtTarget = true)` with unit tests in `duration.test.ts`.
+   3. **Platform Settings (`apps/web/features/ypt-settings/`):**
+      - Added `capChallengeHoursAtTarget` (default `true`) across `ypt-settings.types.ts`, `ypt-settings.schema.ts`, `ypt-settings.domain.ts`, `ypt-settings.repository.ts`, `ypt-settings.actions.ts` (invalidating all challenge scoreboards on update/reset), and `ypt-settings-panel.tsx` (Switch toggle + Reset in Economy & Weekly Targets).
+   4. **Leaderboard & Lock Settlement (`apps/web/features/leaderboard/`, `apps/web/features/challenges/`):**
+      - Applied `capChallengeTargetSeconds` in `buildScoreboardViewModel` (`leaderboard-data.ts`) for both `scoringLogEntries` (team totals) and `participantRows` (standings/rank/`totalLoggedClock`), while keeping raw `dailyLogs`, `rawTotalLoggedSeconds` (used by Challenge Wrapped `wrapped.ts` so participants see their real uncapped hours), and `todayLoggedSeconds` preserved.
+      - Updated `getChallengeScoreboard` to respect `lockedCapChallengeHoursAtTarget` on locked challenges (falling back to `false` for legacy locked challenges where the snapshot is `null`).
+      - Updated `lockChallengeResults` and `unlockChallengeResults` (`challenge-admin.repository.ts`) to snapshot/clear `lockedCapChallengeHoursAtTarget` and evaluate `teamTotals` and `evaluateLockOutcome` with the capped hours.
+   5. **Mandatory Feedback Flag Restored (`mandatory_feedback_v1`):**
+      - Restored `FEATURE_FLAG_KEYS.mandatoryFeedback` (`feature-flag-keys.ts`), `SYSTEM_FEATURE_FLAGS` entry (`packages/database/prisma/seed-feature-flags.ts`), and idempotent restore migration (`packages/database/prisma/migrations/20261207010000_restore_mandatory_feedback_flag/migration.sql`).
+      - Restored `isMandatoryFeedback` gating across `app/page.tsx`, `app/challenge/[id]/page.tsx`, `HomeCockpitView`, `GuestCockpitView`, `ChallengeView`, `DashboardWrapped`, `isWrappedPopupDue`, and `ChallengeWrappedModal`, plus docs (`docs/feature-flags/README.md`, `docs/feature-flag/README.md`).
+   6. **Docs & Verification:**
+      - Updated `docs/leaderboard/README.md` and `docs/ypt-settings/README.md`.
+      - Updated [punishment.ts](apps/web/features/accountability/domain/punishment.ts), [wrapped-story.ts](apps/web/features/wrapped/domain/wrapped-story.ts), [challenge-wrapped-modal.tsx](apps/web/features/wrapped/presentation/challenge-wrapped-modal.tsx), and [challenge-summary-tab.tsx](apps/web/features/wrapped/presentation/challenge-summary-tab.tsx) with shared `LOCK_REASON_LABELS` and `PunishmentReasonBadges` so punished verdicts clearly display the failed condition(s) (`Missed target hours`, `Incomplete weekly tasks`, `Team finished behind`) and highlight cleared target hours in green even when another condition caused punishment.
+      - `npm run db:validate`: ✅ Schema valid.
+      - `npm run typecheck:web`: ✅ 0 TypeScript errors.
+      - `npm run lint:web`: ✅ 0 errors (11 pre-existing warnings).
+      - `npm run test:web`: ✅ 278 test files (2,942 tests) passing.
+- **NEXT STEP:** Apply migrations `20261207000000_add_cap_challenge_hours_at_target` and `20261207010000_restore_mandatory_feedback_flag` (`npm run db:migrate` / `prisma db push` + `npm run db:seed:flags` if `mandatory_feedback_v1` is not yet in DB) to target databases and open PR from `leaderboard_challenge_hours_cap` to `dev`.

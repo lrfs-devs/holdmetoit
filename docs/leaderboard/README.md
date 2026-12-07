@@ -262,3 +262,22 @@ The challenge page evaluates `isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboa
 passes `isGlobalLeaderboardEnabled` through `ChallengeView` to `ChallengeLeaderboardTab`.
 The prop defaults to `false`, so the badges fail closed when the flag is missing or disabled.
 Trophy balances remain in the view model; only the badge rendering is gated.
+
+## 9. Weekly Target Hours Cap (`capChallengeHoursAtTarget`)
+
+When `YptCronSettings.capChallengeHoursAtTarget` is enabled (default `true`, toggled in
+`/devboard?tab=platform-settings`), each participant's counted challenge study seconds are
+clamped to their declared weekly `targetSeconds` via `capChallengeTargetSeconds` in
+`features/study-logs/domain/duration.ts`:
+
+- **Applied consistently to:** individual leaderboard `totalLoggedSeconds` / `totalLoggedClock`
+  (rendering `max / max` instead of `max+x / max`), standings rank order, team cumulative
+  totals, matchup margins/shares, Challenge Wrapped, and challenge lock evaluation
+  (`lockChallengeResults`).
+- **Preserved raw / daily:** `DailyStudyLog` rows, `dailyLogs` for Admin Hours Override,
+  `rawTotalLoggedSeconds` (consumed by Challenge Wrapped so participants see their real
+  uncapped hours studied), participant daily history, and the `Today's LB` / `Day X` daily
+  leaderboard views remain uncapped by weekly target.
+- **Immutable locked snapshot:** `Challenge.lockedCapChallengeHoursAtTarget` snapshots the
+  setting on lock (and clears on unlock). Legacy locked challenges with a `null` snapshot
+  remain uncapped (`false`) so settled outcomes never shift retroactively.
