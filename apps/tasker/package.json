@@ -15,7 +15,7 @@
       "deploy:commands": "tsx src/scripts/deploy-commands.ts"
    },
    "dependencies": {
-      "@google/genai": "^3.0.0",
+      "@google/genai": "^3.6.1",
       "@holdmetoit/database": "*",
       "@holdmetoit/discord": "*",
       "@prisma/client": "7.10.1",
