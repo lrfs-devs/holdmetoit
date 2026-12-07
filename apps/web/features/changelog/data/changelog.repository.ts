@@ -26,11 +26,13 @@ function readChangelogSnapshot(): {
    ];
 
    for (const filePath of candidatePaths) {
+      let fd: number | undefined;
       try {
-         if (!fs.existsSync(/*turbopackIgnore: true*/ filePath)) continue;
-         const mtimeMs = fs.statSync(
-            /*turbopackIgnore: true*/ filePath
-         ).mtimeMs;
+         fd = fs.openSync(/*turbopackIgnore: true*/ filePath, "r");
+         const stats = fs.fstatSync(fd);
+         if (!stats.isFile()) continue;
+
+         const mtimeMs = stats.mtimeMs;
          if (
             cachedChangelog &&
             cachedChangelog.filePath === filePath &&
@@ -42,14 +44,20 @@ function readChangelogSnapshot(): {
             };
          }
 
-         const groups = parseChangelogMarkdown(
-            fs.readFileSync(/*turbopackIgnore: true*/ filePath, "utf8")
-         );
+         const groups = parseChangelogMarkdown(fs.readFileSync(fd, "utf8"));
          const revisions = getChangelogRevisions(groups);
          cachedChangelog = { filePath, mtimeMs, groups, revisions };
          return { groups, revisions };
       } catch {
          // Continue searching candidate paths
+      } finally {
+         if (fd !== undefined) {
+            try {
+               fs.closeSync(fd);
+            } catch {
+               // Ignore descriptor close errors
+            }
+         }
       }
    }
 
