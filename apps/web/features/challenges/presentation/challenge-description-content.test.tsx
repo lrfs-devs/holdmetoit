@@ -5,7 +5,10 @@ import { ChallengeDescriptionContent } from "./challenge-description-content";
 
 function render(source?: string | null): string {
    return renderToStaticMarkup(
-      createElement(ChallengeDescriptionContent, { source })
+      createElement(ChallengeDescriptionContent, {
+         source,
+         format: "TEAM_VS_TEAM",
+      })
    );
 }
 
@@ -66,9 +69,11 @@ describe("ChallengeDescriptionContent", () => {
    it("renders the default body when the source is empty", () => {
       const html = render("");
 
-      expect(html).toContain("An automated study battle governed by");
+      expect(html).toContain(
+         "Compete in houses ranked by combined study time."
+      );
       expect(html).toContain("How it works");
-      expect(html).toContain("Prizes &amp; Rewards");
+      expect(html).toContain("Results &amp; forfeits");
       expect(html).toContain('href="https://link.yeolpumta.com"');
    });
 });

@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-07
 
+### Challenge description templates by format [user]
+
+Team vs Team, Duos, and Solos challenges now have their own description templates and format badges. Hosts can edit the starting text or restore the recommended template.
+
 ### Unread changelog indicator [user]
 
 Added a subtle unread indicator on the Changelog navigation link when new product updates are published. Your seen revision is stored locally and clears automatically once you visit `/changelog`.

@@ -126,6 +126,49 @@ describe("ChallengeOverviewTab", () => {
       },
    };
 
+   it.each([
+      [
+         "TEAM_VS_TEAM",
+         "Team vs Team · House standings",
+         "highest-scoring house",
+      ],
+      ["DUOS", "Duos · Pair standings", "highest-scoring pair"],
+      [
+         "SOLOS",
+         "Solos · Individual standings",
+         "regardless of your leaderboard rank",
+      ],
+   ] as const)(
+      "shows the %s badge and fallback rules",
+      (format, badge, rule) => {
+         const html = renderToStaticMarkup(
+            createElement(ChallengeOverviewTab, {
+               challenge: { ...mockChallenge, format, description: null },
+            })
+         );
+
+         expect(html).toContain(badge);
+         expect(html).toContain(rule);
+      }
+   );
+
+   it("shows a format badge alongside the saved host description", () => {
+      const html = renderToStaticMarkup(
+         createElement(ChallengeOverviewTab, {
+            challenge: {
+               ...mockChallenge,
+               format: "DUOS",
+               description: "# Host notes\n\nBring a study plan.",
+            },
+         })
+      );
+
+      expect(html).toContain("Duos · Pair standings");
+      expect(html).toContain("Host notes");
+      expect(html).toContain("Bring a study plan.");
+      expect(html).not.toContain("highest-scoring pair");
+   });
+
    it("renders challenge title and enrolled participant name", () => {
       const html = renderToStaticMarkup(
          createElement(ChallengeOverviewTab, {
@@ -136,10 +179,10 @@ describe("ChallengeOverviewTab", () => {
 
       expect(html).toContain("Welcome to the Midterm Sprint!");
       expect(html).toContain(
-         "An automated study battle governed by the HoldMeToIt three-condition accountability system."
+         "Compete in houses ranked by combined study time."
       );
       expect(html).toContain("How it works");
-      expect(html).toContain("Prizes &amp; Rewards");
+      expect(html).toContain("Results &amp; forfeits");
       expect(html).toContain('href="https://link.yeolpumta.com"');
       expect(html).toContain("Alice Scholar");
       expect(html).toContain("Honey Bees");
@@ -206,7 +249,7 @@ describe("ChallengeOverviewTab", () => {
       expect(html).toContain("<hr");
       expect(html).toContain('href="https://link.yeolpumta.com"');
       expect(html).not.toContain(
-         "An automated study battle governed by the HoldMeToIt three-condition accountability system."
+         "Compete in houses ranked by combined study time."
       );
    });
 

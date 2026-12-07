@@ -1,3 +1,30 @@
+import type { ChallengeFormat } from "./challenge-lifecycle";
+
+export const CHALLENGE_FORMAT_DETAILS = {
+   TEAM_VS_TEAM: {
+      badge: "Team vs Team · House standings",
+      summary: "Compete in houses ranked by combined study time.",
+      outcome:
+         "To avoid a forfeit, meet your personal study target, finish your challenge-linked weekly tasks, and finish in a highest-scoring house. Houses tied for first all count as winners.",
+   },
+   DUOS: {
+      badge: "Duos · Pair standings",
+      summary: "Study with a partner and combine your hours to rank as a pair.",
+      outcome:
+         "To avoid a forfeit, meet your own study target, finish your own challenge-linked weekly tasks, and finish in a highest-scoring pair. Pairs tied for first all count as winners.",
+   },
+   SOLOS: {
+      badge: "Solos · Individual standings",
+      summary:
+         "Compete on the individual leaderboard and work toward your own goals.",
+      outcome:
+         "Your forfeit depends on meeting your personal study target and completing your challenge-linked weekly tasks, regardless of your leaderboard rank.",
+   },
+} satisfies Record<
+   ChallengeFormat,
+   { badge: string; summary: string; outcome: string }
+>;
+
 export type DescriptionInline =
    | { type: "text"; value: string }
    | { type: "link"; label: string; href: string };
@@ -7,7 +34,8 @@ export type DescriptionBlock =
    | { type: "paragraph"; lines: DescriptionInline[][] }
    | { type: "divider" };
 
-export const DEFAULT_CHALLENGE_DESCRIPTION = `An automated study battle governed by the HoldMeToIt three-condition accountability system. All scholars declare their individual target hours and weekly milestone intentions before kickoff, commit to daily study sessions, solve their deficits with the catch-up model, and compete for victory.
+// The previous wizard saved this same stock text for every format.
+export const LEGACY_CHALLENGE_DESCRIPTION = `An automated study battle governed by the HoldMeToIt three-condition accountability system. All scholars declare their individual target hours and weekly milestone intentions before kickoff, commit to daily study sessions, solve their deficits with the catch-up model, and compete for victory.
 
 # How it works
 
@@ -21,6 +49,28 @@ export const DEFAULT_CHALLENGE_DESCRIPTION = `An automated study battle governed
 # Prizes & Rewards
 
 The winning house earns special shiny Discord roles and custom highlight badges for top contributors. Scholars who maintain commitments preserve their standard avatar honor.`;
+
+export function getChallengeDescriptionTemplate(
+   format: ChallengeFormat
+): string {
+   const { summary, outcome } = CHALLENGE_FORMAT_DETAILS[format];
+
+   return `${summary}
+
+# How it works
+
+1. Before kickoff, declare your study target and set your challenge-linked weekly tasks.
+2. Track your study time in the [Yeolpumta (YPT) group](https://link.yeolpumta.com).
+3. Follow your catch-up pace to see how much study time you need per remaining day.
+
+---
+
+# Results & forfeits
+
+${outcome}
+
+If the host has set a forfeit profile picture, you can find it on this challenge page.`;
+}
 
 const HEADING_LEVEL_2 = /^##\s+(.+)$/;
 const HEADING_LEVEL_1 = /^#\s+(.+)$/;
@@ -100,7 +150,16 @@ export function parseChallengeDescription(source: string): DescriptionBlock[] {
    return blocks;
 }
 
-export function resolveChallengeDescription(source?: string | null): string {
+export function resolveChallengeDescription(
+   source: string | null | undefined,
+   format: ChallengeFormat
+): string {
    const trimmed = source?.trim();
-   return trimmed ? trimmed : DEFAULT_CHALLENGE_DESCRIPTION;
+   if (
+      trimmed &&
+      trimmed.replace(/\r\n/g, "\n") !== LEGACY_CHALLENGE_DESCRIPTION
+   ) {
+      return trimmed;
+   }
+   return getChallengeDescriptionTemplate(format);
 }
