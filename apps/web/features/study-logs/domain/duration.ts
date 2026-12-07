@@ -1,9 +1,9 @@
-/** Maximum seconds counted toward challenge leaderboard, deficit, and scoring in a single calendar day (12 hours). */
-export const MAX_COUNTED_DAILY_STUDY_SECONDS = 12 * 3_600; // 43,200
+/** Maximum seconds counted toward challenge leaderboard, deficit, and scoring in a single calendar day (14 hours). */
+export const MAX_COUNTED_DAILY_STUDY_SECONDS = 14 * 3_600; // 50,400
 
 /**
  * Maximum seconds accepted for a single day's study log — manual, admin, or YPT sync
- * (Law L8 / FEAT-LOG-02). Raw history may reach 20 hours; scoring still caps at 12.
+ * (Law L8 / FEAT-LOG-02). Raw history may reach 20 hours; scoring still caps at 14.
  */
 export const MAX_DAILY_LOG_SECONDS = 20 * 3_600; // 72,000
 
@@ -163,23 +163,29 @@ export function decomposeSecondsToParts(totalSeconds: number): {
 }
 
 /**
- * Caps a daily study duration to the maximum allowable counted seconds for challenge evaluations (12:00:00).
- * Preserves non-negative integer invariant; values exceeding 12h return 43,200.
+ * Caps a daily study duration to the maximum allowable counted seconds for challenge evaluations (default 14:00:00).
+ * Preserves non-negative integer invariant; values exceeding the cap return the cap.
  */
-export function capDailyStudySeconds(totalSeconds: number): number {
+export function capDailyStudySeconds(
+   totalSeconds: number,
+   maxCountedSeconds: number = MAX_COUNTED_DAILY_STUDY_SECONDS
+): number {
    if (!Number.isInteger(totalSeconds) || totalSeconds < 0) {
       throw new DurationRangeError("Seconds must be a non-negative integer.");
    }
-   return Math.min(totalSeconds, MAX_COUNTED_DAILY_STUDY_SECONDS);
+   return Math.min(totalSeconds, maxCountedSeconds);
 }
 
 /**
- * Clamps a raw daily study duration to the maximum accepted log seconds (20:00:00).
+ * Clamps a raw daily study duration to the maximum accepted log seconds (default 20:00:00).
  * Used by logging paths; scored values must still go through capDailyStudySeconds.
  */
-export function clampDailyLogSeconds(totalSeconds: number): number {
+export function clampDailyLogSeconds(
+   totalSeconds: number,
+   maxLogSeconds: number = MAX_DAILY_LOG_SECONDS
+): number {
    if (!Number.isInteger(totalSeconds) || totalSeconds < 0) {
       throw new DurationRangeError("Seconds must be a non-negative integer.");
    }
-   return Math.min(totalSeconds, MAX_DAILY_LOG_SECONDS);
+   return Math.min(totalSeconds, maxLogSeconds);
 }

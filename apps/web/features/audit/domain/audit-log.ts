@@ -33,7 +33,10 @@ export type AuditEventType =
    | "RANK_CHANGED"
    | "ADMIN_TROPHY_ADJUSTMENT"
    | "USER_ROLE_UPDATED"
-   | "USERNAME_UPDATED";
+   | "USERNAME_UPDATED"
+   | "YPT_SETTINGS_UPDATED"
+   | "YPT_SETTINGS_RESET_ALL"
+   | "YPT_GROUP_JOINED";
 
 export type AuditTargetType =
    | "DAILY_STUDY_LOG"
@@ -43,7 +46,8 @@ export type AuditTargetType =
    | "TEAM"
    | "USER"
    | "YPT_CLAIM"
-   | "TROPHY";
+   | "TROPHY"
+   | "YPT_SETTINGS";
 
 export interface AuditEvent {
    id: string;
@@ -170,6 +174,10 @@ export function formatAuditActionHuman(action: AuditEventType): string {
          return "Participant Removed";
       case "PARTICIPANT_REENROLLED":
          return "Participant Re-enrolled";
+      case "YPT_SETTINGS_UPDATED":
+         return "YPT Settings Updated";
+      case "YPT_GROUP_JOINED":
+         return "YPT Group Joined";
       default:
          return action;
    }

@@ -6,6 +6,7 @@ import { processStudyReward } from "@/features/economy/api/study-reward.service"
 import { ChallengeStateError } from "@/features/challenges/domain/challenge-lifecycle";
 import { upsertDailyStudyLog } from "@/features/study-logs/data/daily-study-log.repository";
 import { clampDailyLogSeconds } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    findActiveParticipantForUserOnDate,
    findExistingLogByExternalId,
@@ -19,7 +20,11 @@ export async function ingestYptActivity(
    payload: YptIngestPayload,
    source: "YPT_BOT" | "YPT_MANUAL" = "YPT_BOT"
 ): Promise<YptIngestResult> {
-   const durationSeconds = clampDailyLogSeconds(payload.durationSeconds);
+   const settings = await getEffectiveYptSettings();
+   const durationSeconds = clampDailyLogSeconds(
+      payload.durationSeconds,
+      settings.maxDailyStudySeconds
+   );
 
    try {
       // 1. Resolve user by YPT ID or Discord ID

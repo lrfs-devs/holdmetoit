@@ -438,11 +438,11 @@ describe("getParticipantDayLoggedSeconds", () => {
       ).toBe(0);
    });
 
-   it("caps seconds at MAX_COUNTED_DAILY_STUDY_SECONDS (43,200s / 12h)", () => {
+   it("caps seconds at MAX_COUNTED_DAILY_STUDY_SECONDS (50,400s / 14h)", () => {
       const entry = {
          dailyLogs: { "2026-10-20": 100_000 },
       };
-      expect(getParticipantDayLoggedSeconds(entry, "2026-10-20")).toBe(43_200);
+      expect(getParticipantDayLoggedSeconds(entry, "2026-10-20")).toBe(50_400);
    });
 });
 

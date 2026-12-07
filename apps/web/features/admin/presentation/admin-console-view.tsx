@@ -10,6 +10,7 @@ import {
    Search,
    Wrench,
    Users,
+   MessageSquareText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,13 @@ import { TrophyRoleBadge } from "@/features/trophies/presentation/trophy-role-ba
  * Host console for competitive trophy management and audited adjustments.
  * (YPT identity verification lives in the DEV-only DevBoard.)
  */
-export function AdminConsoleView() {
+interface AdminConsoleViewProps {
+   showPlatformFeedback: boolean;
+}
+
+export function AdminConsoleView({
+   showPlatformFeedback,
+}: AdminConsoleViewProps) {
    // Trophy State
    const [leaderboardEntries, setLeaderboardEntries] = useState<any[]>([]);
    const [selectedAdjustUser, setSelectedAdjustUser] = useState<any | null>(
@@ -68,6 +75,16 @@ export function AdminConsoleView() {
                      <Users className="h-3.5 w-3.5" />
                      <span>User Directory</span>
                   </Link>
+
+                  {showPlatformFeedback ? (
+                     <Link
+                        href="/admin/feedback"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-elevated border border-border-default text-text-secondary hover:text-white transition-colors"
+                     >
+                        <MessageSquareText className="h-3.5 w-3.5" />
+                        <span>Platform Feedback</span>
+                     </Link>
+                  ) : null}
 
                   <Link
                      href="/challenges"

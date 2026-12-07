@@ -90,10 +90,12 @@ export function calculateInclusiveDaysRemaining(
 }
 
 export function sumLoggedSeconds(
-   logs: readonly { durationSeconds: number }[]
+   logs: readonly { durationSeconds: number }[],
+   maxCountedSeconds?: number
 ): number {
    return logs.reduce(
-      (total, log) => total + capDailyStudySeconds(log.durationSeconds),
+      (total, log) =>
+         total + capDailyStudySeconds(log.durationSeconds, maxCountedSeconds),
       0
    );
 }

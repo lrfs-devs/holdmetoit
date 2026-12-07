@@ -328,6 +328,7 @@
    --container-panel-sm: 400px;
    --container-panel-md: 620px;
    --container-panel-lg: 840px;
+   --container-panel-xl: 64rem;
 
    /* Radius */
    --radius-control: var(--primitive-radius-md);
@@ -378,7 +379,7 @@
 
    /* input field (components/ui Input · Textarea · Select trigger) */
    --color-input-field-bg: var(--color-surface-elevated);
-   --color-input-field-border: var(--color-border-default);
+   --color-input-field-border: var(--color-text-tertiary);
    --color-input-field-text: var(--primitive-color-white);
    --color-input-field-placeholder: var(--color-text-tertiary);
    --color-input-field-focus: var(--color-border-focus);
@@ -431,7 +432,7 @@
 
    /* radio */
    --color-radio-bg: var(--color-surface-elevated);
-   --color-radio-border: var(--color-border-strong);
+   --color-radio-border: var(--color-text-tertiary);
    --color-radio-selected: var(--color-brand-1);
 
    /* switch */
@@ -441,7 +442,7 @@
 
    /* checkbox */
    --color-checkbox-bg: var(--color-surface-elevated);
-   --color-checkbox-border: var(--color-border-strong);
+   --color-checkbox-border: var(--color-text-tertiary);
    --color-checkbox-check: var(--color-action-primary);
 }
 

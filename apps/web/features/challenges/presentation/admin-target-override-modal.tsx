@@ -48,6 +48,8 @@ export interface AdminTargetOverrideModalProps {
    onClose: () => void;
    challengeId: string;
    participant: AdminTargetOverrideParticipant | null;
+   minTargetSeconds?: number;
+   maxTargetSeconds?: number;
    onSuccess?: (newTargetSeconds: number) => void;
 }
 
@@ -59,6 +61,8 @@ export function AdminTargetOverrideModal({
    onClose,
    challengeId,
    participant,
+   minTargetSeconds = MIN_WEEKLY_TARGET_SECONDS,
+   maxTargetSeconds = MAX_WEEKLY_TARGET_SECONDS,
    onSuccess,
 }: AdminTargetOverrideModalProps) {
    const router = useRouter();
@@ -105,14 +109,14 @@ export function AdminTargetOverrideModal({
 
    // Validation state
    const validationError = useMemo(() => {
-      if (previewSeconds < MIN_WEEKLY_TARGET_SECONDS) {
-         return "Weekly target must be at least 1 hour (01:00:00).";
+      if (previewSeconds < minTargetSeconds) {
+         return `Weekly target must be at least ${formatSecondsToClock(minTargetSeconds)}.`;
       }
-      if (previewSeconds > MAX_WEEKLY_TARGET_SECONDS) {
-         return "Weekly target cannot exceed 105 hours (105:00:00).";
+      if (previewSeconds > maxTargetSeconds) {
+         return `Weekly target cannot exceed ${formatSecondsToClock(maxTargetSeconds)}.`;
       }
       return null;
-   }, [previewSeconds]);
+   }, [previewSeconds, minTargetSeconds, maxTargetSeconds]);
 
    const currentTargetSeconds = participant?.targetSeconds ?? 0;
    const diffSeconds = previewSeconds - currentTargetSeconds;
@@ -299,12 +303,13 @@ export function AdminTargetOverrideModal({
                   >
                      <div>
                         <span className="text-label text-text-tertiary uppercase font-bold block mb-1">
-                           Hours (1–105)
+                           Hours ({Math.ceil(minTargetSeconds / 3_600)}–
+                           {Math.floor(maxTargetSeconds / 3_600)})
                         </span>
                         <Input
                            type="number"
                            min={0}
-                           max={105}
+                           max={Math.floor(maxTargetSeconds / 3_600)}
                            value={hours}
                            onChange={(e) => {
                               setHours(e.target.value);

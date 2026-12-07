@@ -146,7 +146,9 @@ const ContextMenuContent = React.forwardRef<
                className
             )}
             {...props}
-         />
+         >
+            {children}
+         </ContextMenuPrimitive.Content>
       </ContextMenuPrimitive.Portal>
    );
 });

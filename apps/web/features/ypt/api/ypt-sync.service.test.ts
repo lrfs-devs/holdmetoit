@@ -147,7 +147,7 @@ describe("features/ypt/api/ypt-sync.service", () => {
          participantId: "part-1",
          studyLogId: "log-1",
          durationSeconds: 72_000,
-         coinsCredited: 1_200,
+         coinsCredited: 1_400,
          isDuplicate: false,
       });
 
@@ -167,7 +167,7 @@ describe("features/ypt/api/ypt-sync.service", () => {
          expect.objectContaining({
             data: expect.objectContaining({
                importedDurationSeconds: 72_000,
-               eligibleDurationSeconds: 43_200,
+               eligibleDurationSeconds: 50_400,
             }),
          })
       );

@@ -1,7 +1,11 @@
 import { prisma } from "./client.js";
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
-import { clampDailyStudySeconds } from "../config/limits.js";
+import {
+   capCountedDailyStudySeconds,
+   MAX_COUNTED_DAILY_STUDY_SECONDS,
+} from "../config/limits.js";
+import { getEffectiveSettings } from "../config/settings.js";
 
 export const CHALLENGE_GRACE_WINDOW_MS = 0; // Grace period removed: challenges lock immediately upon ending
 
@@ -64,7 +68,8 @@ export function getChallengeLifecycle(challenge, nowUtc = new Date()) {
  */
 export async function lockExpiredChallengesAfterGrace(
    nowUtc = new Date(),
-   log = logger
+   log = logger,
+   options = {}
 ) {
    const now = new Date(nowUtc);
    const cutoff = now;
@@ -82,7 +87,8 @@ export async function lockExpiredChallengesAfterGrace(
                await reconcileChallengeAccountability(
                   record.challengeId,
                   now,
-                  log
+                  log,
+                  options
                );
                if (prisma.auditLog?.delete) {
                   await prisma.auditLog
@@ -167,7 +173,12 @@ export async function lockExpiredChallengesAfterGrace(
          });
 
          try {
-            await reconcileChallengeAccountability(challenge.id, now, log);
+            await reconcileChallengeAccountability(
+               challenge.id,
+               now,
+               log,
+               options
+            );
          } catch (reconcileErr) {
             log.error(
                "Failed to reconcile challenge accountability during auto-lock:",
@@ -338,11 +349,16 @@ export async function getParticipantMap(challengeId) {
 export async function reconcileChallengeAccountability(
    challengeId,
    now = new Date(),
-   log = logger
+   log = logger,
+   options = {}
 ) {
    if (!prisma.challenge?.findUnique) {
       return;
    }
+
+   const settings = options.settings || (await getEffectiveSettings({ log }));
+   const maxCountedSeconds =
+      settings.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
 
    const challenge = await prisma.challenge.findUnique({
       where: { id: challengeId },
@@ -422,7 +438,11 @@ export async function reconcileChallengeAccountability(
 
          const loggedSeconds = eligibleLogs.reduce(
             (sum, logEntry) =>
-               sum + clampDailyStudySeconds(logEntry.durationSeconds || 0),
+               sum +
+               capCountedDailyStudySeconds(
+                  logEntry.durationSeconds || 0,
+                  maxCountedSeconds
+               ),
             0
          );
          teamTotals.set(p.teamId, teamTotals.get(p.teamId) + loggedSeconds);
@@ -461,7 +481,11 @@ export async function reconcileChallengeAccountability(
 
       const loggedSeconds = (p.dailyStudyLogs || []).reduce(
          (sum, logEntry) =>
-            sum + clampDailyStudySeconds(logEntry.durationSeconds || 0),
+            sum +
+            capCountedDailyStudySeconds(
+               logEntry.durationSeconds || 0,
+               maxCountedSeconds
+            ),
          0
       );
       const hoursMet = loggedSeconds >= (p.targetSeconds || 0);

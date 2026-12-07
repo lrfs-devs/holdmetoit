@@ -94,6 +94,7 @@ function setChallenge(url: string | null) {
          eventBannerUrl: url,
          punishmentPfpUrl: punishmentUrl,
          resultsLockedAt: null,
+         lockedMaxCountedDailyStudySeconds: null,
          rewardCoins: 0,
          isRewardSettled: false,
          rewardSettledAt: null,
@@ -149,7 +150,7 @@ describe("ChallengesDirectoryPage", () => {
       const html = await render();
 
       expect(html).toContain("Create Challenge");
-      expect(html).toContain("Change Accent Color");
+      expect(html).not.toContain("Change Accent Color");
       expect(html).toContain('href="/admin/challenges/new"');
    });
 

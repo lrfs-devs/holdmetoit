@@ -1612,6 +1612,10 @@ export function ChallengeManageTab({
             totalChallengeDays={challenge.totalDays || 7}
             participant={overrideParticipant}
             initialDayNumber={overrideInitialDay}
+            maxCountedDailyStudySeconds={
+               challenge.studyLimits?.maxCountedDailyStudySeconds
+            }
+            maxDailyLogSeconds={challenge.studyLimits?.maxDailyStudySeconds}
             onOpenTargetOverride={() => {
                if (overrideParticipant) {
                   const found = challenge.standings.find(
@@ -1634,6 +1638,8 @@ export function ChallengeManageTab({
             }}
             challengeId={challenge.id}
             participant={targetOverrideParticipant}
+            minTargetSeconds={challenge.studyLimits?.minWeeklyTargetSeconds}
+            maxTargetSeconds={challenge.studyLimits?.maxWeeklyTargetSeconds}
             onSuccess={() => {
                startTransition(() => {
                   router.refresh();

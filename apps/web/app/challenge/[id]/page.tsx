@@ -19,7 +19,6 @@ import { resolveLeaderboardViewMode } from "@/features/leaderboard/domain/leader
 import { logError, logEvents } from "@/core/observability/logger";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
-import { WRAPPED_FEATURE_FLAG_KEY } from "@/features/wrapped/api/wrapped-flag";
 
 interface ChallengePageProps {
    params: Promise<{
@@ -96,17 +95,10 @@ export default async function ChallengePage({
       searchParamAs: query.as,
    });
 
-   const isWrappedEnabled = await isFeatureEnabled(WRAPPED_FEATURE_FLAG_KEY);
-   const isBettingEnabled = await isFeatureEnabled(FEATURE_FLAG_KEYS.betting);
-   const isWithdrawalEnabled = await isFeatureEnabled(
-      FEATURE_FLAG_KEYS.withdrawal
-   );
-   const isGlobalLeaderboardEnabled = await isFeatureEnabled(
-      FEATURE_FLAG_KEYS.globalLeaderboard
-   );
-   const isMandatoryFeedbackEnabled = await isFeatureEnabled(
-      FEATURE_FLAG_KEYS.mandatoryFeedback
-   );
+   const [isBettingEnabled, isGlobalLeaderboardEnabled] = await Promise.all([
+      isFeatureEnabled(FEATURE_FLAG_KEYS.betting),
+      isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+   ]);
 
    let challenge: Awaited<ReturnType<typeof getChallengeScoreboard>> = null;
    try {
@@ -129,8 +121,7 @@ export default async function ChallengePage({
       notFound();
    }
 
-   const isSummaryVisible =
-      Boolean(challenge.resultsLockedAt) && isWrappedEnabled;
+   const isSummaryVisible = Boolean(challenge.resultsLockedAt);
 
    const initialTab: ChallengeTab = resolveAllowedChallengeTab(
       query.tab,
@@ -158,11 +149,8 @@ export default async function ChallengePage({
          initialRosterSearch={initialRosterSearch}
          initialRosterTeamFilter={initialRosterTeamFilter}
          initialRosterPage={initialRosterPage}
-         isWrappedEnabled={isWrappedEnabled}
          isBettingEnabled={isBettingEnabled}
-         isWithdrawalEnabled={isWithdrawalEnabled}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
-         isMandatoryFeedback={isMandatoryFeedbackEnabled}
       />
    );
 }

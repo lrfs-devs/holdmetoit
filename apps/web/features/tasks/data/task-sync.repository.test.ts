@@ -1407,4 +1407,152 @@ describe("processBatchSync (task-sync.repository)", () => {
       );
       expect(prisma.task.updateMany).not.toHaveBeenCalled();
    });
+
+   it("defers dependent TASK CREATE mutations when sibling CATEGORY CREATE fails transiently", async () => {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+         new Error("Transient DB timeout")
+      );
+
+      const res = await processBatchSync(userId, [
+         {
+            id: "mut-cat-err",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_new_1", name: "Auth & UI", taskType: "DAILY" },
+            createdAt: 1000,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-1",
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: "task_1",
+               categoryId: "cat_new_1",
+               title: "relogin button",
+               taskType: "DAILY",
+            },
+            createdAt: 1001,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-2",
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: "task_2",
+               categoryId: "cat_new_1",
+               title: "themes",
+               taskType: "DAILY",
+            },
+            createdAt: 1002,
+            retryCount: 0,
+         },
+      ]);
+
+      expect(res.mutationResults).toEqual([
+         { id: "mut-cat-err", status: "error", reason: "invalid_payload" },
+         { id: "mut-task-1", status: "error" },
+         { id: "mut-task-2", status: "error" },
+      ]);
+      expect(res.processedMutationIds).toEqual([]);
+      expect(prisma.task.create).not.toHaveBeenCalled();
+   });
+
+   it("defers subsequent TOGGLE/UPDATE mutations on tasks whose CREATE was deferred", async () => {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+         new Error("Transient DB timeout")
+      );
+
+      const res = await processBatchSync(userId, [
+         {
+            id: "mut-cat-err",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_new_2", name: "Study", taskType: "DAILY" },
+            createdAt: 1000,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-create",
+            entityType: "TASK",
+            action: "CREATE",
+            payload: {
+               id: "task_deferred",
+               categoryId: "cat_new_2",
+               title: "Read paper",
+               taskType: "DAILY",
+            },
+            createdAt: 1001,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-toggle",
+            entityType: "TASK",
+            action: "TOGGLE",
+            payload: {
+               taskId: "task_deferred",
+               isCompleted: true,
+            },
+            createdAt: 1002,
+            retryCount: 0,
+         },
+      ]);
+
+      expect(res.mutationResults).toEqual([
+         { id: "mut-cat-err", status: "error", reason: "invalid_payload" },
+         { id: "mut-task-create", status: "error" },
+         { id: "mut-task-toggle", status: "error" },
+      ]);
+      expect(res.processedMutationIds).toEqual([]);
+      expect(prisma.task.findUnique).not.toHaveBeenCalled();
+      expect(prisma.task.updateMany).not.toHaveBeenCalled();
+   });
+
+   it("defers subsequent TOGGLE mutations behind a deferred MOVE on an existing task", async () => {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+         new Error("Transient DB timeout")
+      );
+
+      const res = await processBatchSync(userId, [
+         {
+            id: "mut-cat-err",
+            entityType: "CATEGORY",
+            action: "CREATE",
+            payload: { id: "cat_new_3", name: "Focus", taskType: "DAILY" },
+            createdAt: 1000,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-move",
+            entityType: "TASK",
+            action: "MOVE",
+            payload: {
+               taskId: "task_existing_1",
+               categoryId: "cat_new_3",
+            },
+            createdAt: 1001,
+            retryCount: 0,
+         },
+         {
+            id: "mut-task-toggle",
+            entityType: "TASK",
+            action: "TOGGLE",
+            payload: {
+               taskId: "task_existing_1",
+               isComplete: true,
+               status: "COMPLETED",
+            },
+            createdAt: 1002,
+            retryCount: 0,
+         },
+      ]);
+
+      expect(res.mutationResults).toEqual([
+         { id: "mut-cat-err", status: "error", reason: "invalid_payload" },
+         { id: "mut-task-move", status: "error" },
+         { id: "mut-task-toggle", status: "error" },
+      ]);
+      expect(prisma.task.updateMany).not.toHaveBeenCalled();
+   });
 });

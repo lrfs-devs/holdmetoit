@@ -75,6 +75,7 @@ describe("CockpitTaskMenu (KAN-18 / Issue #100)", () => {
             selectedDateKey: "2026-10-02",
             onSetStatus: vi.fn(),
             onMoveToDay: vi.fn(),
+            onCopyTask: vi.fn(),
             onEditTask: vi.fn(),
             onDeleteTask: vi.fn(),
             Item: MockItem,
@@ -90,6 +91,7 @@ describe("CockpitTaskMenu (KAN-18 / Issue #100)", () => {
       expect(html).toContain("Crossed Out");
       expect(html).toContain("Move to Day");
       expect(html).toContain("Move to D3");
+      expect(html).toContain("Copy Task");
       expect(html).toContain("Edit Task");
       expect(html).toContain("Delete Task");
       expect(html).not.toContain("Delete Task (Locked)");
@@ -420,6 +422,100 @@ describe("CockpitTaskMenu (KAN-18 / Issue #100)", () => {
       expect(html).toContain("Delete Category (Locked)");
    });
 
+   it("locks daily category deletion when it shares a record with a results-locked weekly goal", () => {
+      const sharedCatId = "cat_shared_locked";
+      const dailyCat: CategoryGroup = {
+         id: sharedCatId,
+         name: "Locked Sprint",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_daily_today",
+               text: "Today Daily Task",
+               completed: false,
+               dueDate: "2026-10-02",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+      const weeklyCat: CategoryGroup = {
+         id: sharedCatId,
+         name: "Locked Sprint",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_weekly_locked",
+               text: "Results Locked Goal",
+               completed: false,
+               challengeId: "chal-locked",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+
+      const html = renderToStaticMarkup(
+         createElement(CategoryMenuItems, {
+            cat: dailyCat,
+            catType: "daily",
+            dailyCategories: [dailyCat],
+            weeklyCategories: [weeklyCat],
+            selectedDateKey: "2026-10-02",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: mockDayOptions,
+            // Mirrors the caller: the daily menu receives the shared
+            // category's results-lock state.
+            hasResultsLockedTasks: true,
+            onMoveCategoryToDay: vi.fn(),
+            onRenameCategory: vi.fn(),
+            onDeleteCategory: vi.fn(),
+            Item: MockItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      expect(html).toContain("Delete Category (Locked)");
+   });
+
+   it("keeps daily category deletion available when no locked goal is present", () => {
+      const cat: CategoryGroup = {
+         id: "cat_daily_plain",
+         name: "Plain Daily",
+         isCollapsed: false,
+         tasks: [
+            {
+               id: "t_daily_plain",
+               text: "Plain Task",
+               completed: false,
+               dueDate: "2026-10-02",
+               createdAt: "2026-10-02T00:00:00Z",
+            },
+         ],
+      };
+
+      const html = renderToStaticMarkup(
+         createElement(CategoryMenuItems, {
+            cat,
+            catType: "daily",
+            dailyCategories: [cat],
+            weeklyCategories: [cat],
+            selectedDateKey: "2026-10-02",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: mockDayOptions,
+            hasResultsLockedTasks: false,
+            onMoveCategoryToDay: vi.fn(),
+            onRenameCategory: vi.fn(),
+            onDeleteCategory: vi.fn(),
+            Item: MockItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      expect(html).not.toContain("Delete Category (Locked)");
+      expect(html).toContain("Delete Category");
+   });
+
    it("invokes callbacks via onSelect and onClick in TaskMenuItems", () => {
       const capturedProps: any[] = [];
       const RecordingItem = ({
@@ -728,5 +824,89 @@ describe("CockpitTaskMenu weekly goal grace lock (Issue #98)", () => {
       );
 
       expect(html).toContain("Delete Category (Locked)");
+   });
+
+   it("invokes onCopyTask once per interaction and supports read-only mode", async () => {
+      const capturedProps: any[] = [];
+      const RecordingItem = ({
+         children,
+         onSelect,
+         onClick,
+         ...props
+      }: any) => {
+         capturedProps.push({ children, onSelect, onClick });
+         return createElement("button", { onClick, ...props }, children);
+      };
+
+      const onCopyTask = vi.fn();
+
+      renderToStaticMarkup(
+         createElement(TaskMenuItems, {
+            task: {
+               id: "t_copy_1",
+               text: "Review Organic Chemistry",
+               completed: false,
+            },
+            catIdx: 0,
+            taskType: "daily",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: [],
+            selectedDateKey: "2026-10-02",
+            onSetStatus: vi.fn(),
+            onMoveToDay: vi.fn(),
+            onCopyTask,
+            onEditTask: vi.fn(),
+            onDeleteTask: vi.fn(),
+            Item: RecordingItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      const copyItem = capturedProps.find((p) =>
+         String(renderToStaticMarkup(p.children)).includes("Copy Task")
+      );
+      expect(copyItem).toBeDefined();
+      expect(typeof copyItem.onSelect).toBe("function");
+      expect(typeof copyItem.onClick).toBe("function");
+
+      // Simulate pointer click firing both onClick and onSelect in the same tick
+      copyItem.onClick();
+      copyItem.onSelect();
+      expect(onCopyTask).toHaveBeenCalledTimes(1);
+
+      await Promise.resolve();
+      copyItem.onSelect();
+      expect(onCopyTask).toHaveBeenCalledTimes(2);
+
+      const readOnlyHtml = renderToStaticMarkup(
+         createElement(TaskMenuItems, {
+            task: {
+               id: "t_locked_weekly",
+               text: "Locked Weekly Goal",
+               completed: false,
+               challengeId: "chal-locked",
+            },
+            catIdx: 0,
+            taskType: "weekly",
+            effectiveTodayDate: "2026-10-02",
+            dayOptions: [],
+            selectedDateKey: "2026-10-02",
+            isReadOnly: true,
+            onSetStatus: vi.fn(),
+            onMoveToDay: vi.fn(),
+            onCopyTask: vi.fn(),
+            onEditTask: vi.fn(),
+            onDeleteTask: vi.fn(),
+            Item: MockItem,
+            Separator: MockSeparator,
+            Label: MockLabel,
+         })
+      );
+
+      expect(readOnlyHtml).toContain("Copy Task");
+      expect(readOnlyHtml).not.toContain("Mark as Completed");
+      expect(readOnlyHtml).not.toContain("Edit Task");
+      expect(readOnlyHtml).not.toContain("Delete Task");
    });
 });

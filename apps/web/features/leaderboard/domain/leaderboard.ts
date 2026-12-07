@@ -223,7 +223,12 @@ export function getParticipantDayLoggedSeconds<
       dailyLogs?: Record<string, number>;
       todayLoggedSeconds?: number;
    },
->(entry: T, targetDateKey: string, todayDateKey?: string): number {
+>(
+   entry: T,
+   targetDateKey: string,
+   todayDateKey?: string,
+   maxCountedSeconds?: number
+): number {
    let rawSeconds: number | undefined;
 
    if (entry.dailyLogs && entry.dailyLogs[targetDateKey] !== undefined) {
@@ -244,7 +249,7 @@ export function getParticipantDayLoggedSeconds<
    }
 
    const seconds = Math.max(0, Math.floor(rawSeconds ?? 0));
-   return capDailyStudySeconds(seconds);
+   return capDailyStudySeconds(seconds, maxCountedSeconds);
 }
 
 /**
@@ -263,18 +268,20 @@ export function rankByDaySeconds<
 >(
    entries: readonly T[],
    targetDateKey: string,
-   options?: { todayDateKey?: string }
+   options?: { todayDateKey?: string; maxCountedSeconds?: number }
 ): (T & DayRankedEntry)[] {
    const sorted = [...entries].sort((a, b) => {
       const aDaySec = getParticipantDayLoggedSeconds(
          a,
          targetDateKey,
-         options?.todayDateKey
+         options?.todayDateKey,
+         options?.maxCountedSeconds
       );
       const bDaySec = getParticipantDayLoggedSeconds(
          b,
          targetDateKey,
-         options?.todayDateKey
+         options?.todayDateKey,
+         options?.maxCountedSeconds
       );
 
       if (bDaySec !== aDaySec) {
@@ -296,7 +303,8 @@ export function rankByDaySeconds<
       const dayLoggedSeconds = getParticipantDayLoggedSeconds(
          entry,
          targetDateKey,
-         options?.todayDateKey
+         options?.todayDateKey,
+         options?.maxCountedSeconds
       );
       return {
          ...entry,
@@ -529,7 +537,8 @@ export function calculateTeamDayScores<
 >(
    teams: readonly TeamRef[],
    entries: readonly T[],
-   dateKey?: string
+   dateKey?: string,
+   maxCountedSeconds?: number
 ): TeamDayScore[] {
    const totals = new Map<string, number>();
    const activeTeams = teams.filter((t) => !t.isDeleted);
@@ -551,7 +560,11 @@ export function calculateTeamDayScores<
       const current = totals.get(entry.teamId) ?? 0;
       totals.set(
          entry.teamId,
-         current + capDailyStudySeconds(Math.max(0, Math.floor(seconds)))
+         current +
+            capDailyStudySeconds(
+               Math.max(0, Math.floor(seconds)),
+               maxCountedSeconds
+            )
       );
    }
 

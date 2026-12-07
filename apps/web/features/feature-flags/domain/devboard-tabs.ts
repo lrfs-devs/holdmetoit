@@ -1,4 +1,9 @@
-export const DEVBOARD_TABS = ["flags", "ypt", "cron-logs"] as const;
+export const DEVBOARD_TABS = [
+   "flags",
+   "ypt",
+   "cron-logs",
+   "platform-settings",
+] as const;
 
 export type DevBoardTab = (typeof DEVBOARD_TABS)[number];
 

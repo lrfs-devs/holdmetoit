@@ -5,6 +5,7 @@ import {
    MAX_DAILY_STUDY_SECONDS,
    MAX_CONTINUOUS_SESSION_MS,
 } from "../config/limits.js";
+import { getEffectiveSettings } from "../config/settings.js";
 import {
    getActiveChallenge,
    getParticipantMap,
@@ -34,12 +35,20 @@ export async function ingestGroupMembersToDailyStudyLogs(
    groupId,
    members,
    nowUtc = new Date(),
-   log = logger
+   log = logger,
+   options = {}
 ) {
    const startTime = Date.now();
+   const settings = options.settings || (await getEffectiveSettings({ log }));
+   const maxDailyStudySeconds =
+      settings.maxDailyStudySeconds ?? MAX_DAILY_STUDY_SECONDS;
+   const maxContinuousSessionMs =
+      settings.maxContinuousSessionSeconds != null
+         ? settings.maxContinuousSessionSeconds * 1000
+         : MAX_CONTINUOUS_SESSION_MS;
 
    // 0. Auto-lock any challenges whose end time has passed (challenge ended)
-   await lockExpiredChallengesAfterGrace(nowUtc, log);
+   await lockExpiredChallengesAfterGrace(nowUtc, log, { settings });
 
    // 1. Resolve the anchor challenge in UTC. The cron is challenge-window independent:
    //    locked/ended challenges still anchor telemetry via fallback. No challenge at all
@@ -110,10 +119,11 @@ export async function ingestGroupMembersToDailyStudyLogs(
 
       const existing = existingMap.get(participant.participantId);
 
-      // Calculate real-time integer seconds. Continuous sessions capped at 4h before daily 14h clamp.
+      // Calculate real-time integer seconds. Continuous sessions capped before daily clamp.
       const cappedLiveMs = cappedLiveStudyMs(
          member.todayStudyMs,
-         member.sessionElapsedMs
+         member.sessionElapsedMs,
+         maxContinuousSessionMs
       );
       const studyMs = Math.max(
          cappedLiveMs,
@@ -121,9 +131,12 @@ export async function ingestGroupMembersToDailyStudyLogs(
          Number(member.studyMs || 0)
       );
       const rawSeconds = Math.floor(studyMs / 1000);
-      const durationSeconds = clampDailyStudySeconds(rawSeconds);
-      if (rawSeconds > MAX_DAILY_STUDY_SECONDS) cappedCount++;
-      if (Number(member.sessionElapsedMs || 0) > MAX_CONTINUOUS_SESSION_MS)
+      const durationSeconds = clampDailyStudySeconds(
+         rawSeconds,
+         maxDailyStudySeconds
+      );
+      if (rawSeconds > maxDailyStudySeconds) cappedCount++;
+      if (Number(member.sessionElapsedMs || 0) > maxContinuousSessionMs)
          sessionCappedCount++;
       const status = deriveStudyStatus(member);
 

@@ -71,6 +71,9 @@ model User {
   trophyTransactions          TrophyTransaction[]
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
+  yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
+  platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
+  platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -128,6 +131,10 @@ model Challenge {
   eventBannerUrl   String?
   punishmentPfpUrl String?
   resultsLockedAt  DateTime?
+
+  /// Snapshot of maxCountedDailyStudySeconds used when results were locked, so
+  /// settled standings stay stable across later platform-settings changes.
+  lockedMaxCountedDailyStudySeconds Int?
 
   hostId String?
   host   User?   @relation("ChallengeHost", fields: [hostId], references: [id], onDelete: SetNull)
@@ -385,6 +392,107 @@ model FeedbackAttachment {
 
   @@unique([feedbackId, path])
   @@index([feedbackId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// Platform Feedback Forms (Admin-authored, feature-flagged by platform_form)
+// ---------------------------------------------------------------------------
+
+enum PlatformFeedbackStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+enum PlatformFeedbackQuestionType {
+  TEXT
+  CHOICE
+}
+
+model PlatformFeedbackForm {
+  id          String                 @id @default(cuid())
+  title       String                 @db.VarChar(120)
+  description String?                @db.Text
+  /// Strict forms cannot be dismissed (no X / Esc / outside click).
+  isStrict    Boolean                @default(false)
+  status      PlatformFeedbackStatus @default(DRAFT)
+
+  createdById String?
+  createdBy   User?   @relation("PlatformFeedbackAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions PlatformFeedbackQuestion[]
+  responses PlatformFeedbackResponse[]
+
+  @@index([status, createdAt])
+}
+
+model PlatformFeedbackQuestion {
+  id         String                        @id @default(cuid())
+  formId     String
+  form       PlatformFeedbackForm          @relation(fields: [formId], references: [id], onDelete: Cascade)
+  prompt     String                        @db.Text
+  type       PlatformFeedbackQuestionType  @default(TEXT)
+  sortOrder  Int                           @default(0)
+  isRequired Boolean                       @default(true)
+
+  options PlatformFeedbackOption[]
+  answers PlatformFeedbackAnswer[]
+
+  @@index([formId, sortOrder])
+}
+
+model PlatformFeedbackOption {
+  id         String @id @default(cuid())
+  questionId String
+  question   PlatformFeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  label      String @db.VarChar(120)
+  sortOrder  Int    @default(0)
+  createdAt  DateTime @default(now())
+
+  answers PlatformFeedbackAnswer[]
+
+  @@unique([questionId, label])
+  @@index([questionId, sortOrder])
+}
+
+model PlatformFeedbackResponse {
+  id          String   @id @default(cuid())
+  formId      String
+  form        PlatformFeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("PlatformFeedbackRespondent", fields: [userId], references: [id], onDelete: Cascade)
+  /// Set when the user closed a non-strict form; permanently opts them out.
+  dismissedAt DateTime?
+  /// Set when the user submitted; permanently completes the form.
+  submittedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  answers PlatformFeedbackAnswer[]
+
+  @@unique([formId, userId])
+  @@index([formId, submittedAt])
+  @@index([userId])
+}
+
+model PlatformFeedbackAnswer {
+  id         String @id @default(cuid())
+  responseId String
+  response   PlatformFeedbackResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  questionId String
+  question   PlatformFeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Text answers set value; poll answers set optionId. Exactly one is set.
+  value      String? @db.Text
+  optionId   String?
+  option     PlatformFeedbackOption? @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([responseId, questionId])
+  @@index([questionId])
+  @@index([optionId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,6 +1163,30 @@ model CronLog {
   @@index([status, startedAt(sort: Desc)])
   @@index([challengeId, startedAt(sort: Desc)])
   @@index([startedAt])
+}
+
+model YptCronSettings {
+  id                          String   @id @default("default") @db.VarChar(32)
+  ingestEnabled               Boolean?
+  yptGroupIds                 Json?
+  pollIntervalSeconds         Int?
+  maxCountedDailyStudySeconds Int?
+  maxDailyStudySeconds        Int?
+  maxContinuousSessionSeconds Int?
+  cronLogRetentionDays        Int?
+  backupEnabled               Boolean?
+  backupCatchUpEnabled        Boolean?
+  backupCatchUpDelaySeconds   Int?
+  backupRetentionDays         Int?
+  backupPrefix                String?  @db.VarChar(128)
+  coinSecondsPerCoin          Int?
+  minWeeklyTargetSeconds      Int?
+  maxWeeklyTargetSeconds      Int?
+  updatedById                 String?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  updatedBy User? @relation("YptCronSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ---------------------------------------------------------------------------

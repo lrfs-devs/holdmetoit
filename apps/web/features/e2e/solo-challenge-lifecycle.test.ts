@@ -59,6 +59,9 @@ vi.mock("@/core/db", () => ({
       auditLog: {
          create: vi.fn().mockResolvedValue({}),
       },
+      yptCronSettings: {
+         findUnique: vi.fn().mockResolvedValue(null),
+      },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "chal_solo_ffa" }]),
       $transaction: vi.fn((cb) => cb(prisma)),
    },

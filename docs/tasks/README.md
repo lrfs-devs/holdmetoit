@@ -178,16 +178,42 @@ The upgrade only adds the new index/store; existing rows are preserved.
 
 The daily board shows every daily task, including `COMPLETED` and `CROSSED_OUT` rows.
 
-The weekly board hides a task only when it is linked to a challenge whose results are
-finalized (`Challenge.resultsLockedAt != null`). Everything else stays visible and
-editable, including completed/crossed-out weekly tasks that are unlinked or belong to an
-active/upcoming challenge. `completedChallengeIds` is computed server-side from the task's
-challenge relation and passed to the cockpit; the client never infers it from task status.
+The weekly board shows every weekly task in its calendar week, including tasks linked to a
+challenge whose results are finalized (`Challenge.resultsLockedAt != null`). Those rows
+render **read-only**: a `Locked` pill (`data-testid="weekly-task-lock-badge"`), no drag
+handle, `aria-disabled` checkbox, no 3-dots row options button, and no status/delete/scope
+mutating affordances (right-clicking a locked row opens a read-only context menu with
+`Copy Task` only). On both Daily and Weekly boards, unlocked task menus (right-click
+`ContextMenu` and 3-dots `DropdownMenu`) also include `Copy Task` for copying individual
+todo text to the clipboard. Writes remain blocked server-side by `assertChallengeWritable`
+and `assertWeeklyTaskEditable`;
+`completedChallengeIds` (computed server-side from the task's challenge relation and passed
+to the cockpit) is only used to decide that read-only presentation state — the client never
+infers it from task status.
 
-Hiding is presentation-only. Hidden tasks remain in IndexedDB and PostgreSQL so progress
-counts, scoring, and finalized results are unchanged. The filter never queues a delete or
-rewrites a challenge result; weekly write protection remains the server-side
-`resultsLockedAt` guard.
+The `Completed X/Y` counter and the rendered list derive from the same `weeklyCategories`
+set filtered by `isTaskInWeeklyWeek`, so a week can never report counts for rows it does not
+show. The `X/Y Goals` badge deliberately stays challenge-scoped (it is the Law L6 lock metric),
+not week-scoped.
+
+### 2.9 Verifying the weekly board
+
+Layout coverage lives in `apps/web/e2e/tasks/weekly-lock-responsive.spec.ts` (360px: badge
+legibility and contrast, no clipping, inert rows, non-draggable locked category, screenshot
+artifact). It seeds a results-locked challenge via `seedLockedWeeklyTask` and runs as
+**participant 4**, a user no other spec loads: `getUserCategorizedTasks` is wrapped in
+`unstable_cache` (300s) keyed by user, so reusing a participant that another spec visits would
+serve that spec's cached list instead of the freshly seeded rows. `prepare.ts` also clears
+`.next-e2e/cache` for the same reason, since it force-resets the database. Any new spec that
+seeds tasks directly through Prisma must likewise use a participant nobody else visits.
+
+For the design check, scope it to application source. Running it against the repo root walks
+generated `playwright-report/` and `test-results/` HTML, whose third-party CSS reports contrast
+failures that are not ours:
+
+```bash
+node "<design-skill>/scripts/check.mjs" apps/web/app apps/web/components apps/web/features
+```
 
 ---
 
@@ -352,3 +378,19 @@ Enables users to export their Daily and Weekly Todo lists with a single click fr
 2. **High-Contrast Emojis:**
    - Visual emojis for Discord servers: `⬜` (TODO), `✅` (Completed), `⏳` (In Progress), `❌ ~~...~~` (Crossed Out), `🏆` (Challenge Goal).
    - Category headers formatted as `**📂 Category Name**`.
+
+---
+
+## 8. Multi-Task Paste & Split-Field Entry
+
+Enables participants to paste a multi-line or bulleted task list into the Add Daily / Weekly Todo modal and create all tasks together under the same category, status, date (Daily), and challenge scope (Weekly).
+
+### 8.1 Domain Parsing & Validation (`features/tasks/domain/task-bulk-parse.ts`)
+
+- **`parseBulkTaskInput(raw)`:** Normalizes line endings, strips invisible zero-width spaces / BOM (`\u200B`, `\uFEFF` — preserving `\u200C` ZWNJ and `\u200D` ZWJ for compound scripts and emoji), replaces non-breaking spaces, and trims non-empty lines. Single-line inputs (including lines containing internal hyphens like `"Auth - fix relogin"`) undergo whitespace normalization only (`isBulk: false`) and retain list prefixes cleanly, while the single-field draft input preserves raw typing until multiline input is detected. When two or more non-empty lines are present, leading markdown checkboxes (`- [ ]`, `* [x]`), unordered bullets (`-`, `*`, `+`, `•`, `–`, `—`), Discord export emojis (`⬜`, `⏳`, `✅`, `❌`), and ordered prefixes (`1.`, `2)`) are stripped uniformly, skipping bare marker-only lines.
+- **`validateBulkTaskDrafts(drafts)` & `validateCategoryName(name)`:** Filters blank drafts, enforces `MAX_TASK_TITLE_LENGTH` (`255` characters, matching `createTaskSchema`) per task with 1-based error reporting, enforces `MAX_CATEGORY_NAME_LENGTH` (`100` characters) on custom categories, and caps a single batch at `MAX_BULK_ADD_TASKS` (`50`). `countDuplicateTaskDrafts` / `deduplicateTaskDrafts` power 1-click duplicate cleanup.
+
+### 8.2 Cockpit Modal & Fault-Tolerant Sync (`cockpit-tasks-section.tsx`, `task-sync.repository.ts`, `task-sync.service.ts`)
+
+- **Split-Field Expansion & Draft Recovery:** `#add-todo-content` renders as an auto-sizing 1-row `<Textarea>` that expands into individual editable `<Input>` rows (`Task 1`, `Task 2`, ...) as soon as `parseBulkTaskInput` detects multiple items. Users can edit any row, remove rows (reverting to a single field when `<= 1` row remains), append rows via **+ Add another task**, paste a list at any selection range to merge and split without dropping surrounding text, remove duplicates (`Remove N duplicate(s)`), or trim oversized pastes (`Keep first 50`). Clicking **Back to 1 field** joins all non-empty rows with newlines, and accidental `Escape`/backdrop closes preserve both multi-task and single-field drafts until explicit **Cancel** or confirmed local save.
+- **Deterministic Ordering, Scoped Categories & Sync Safety:** Category matching checks exact case matches across eligible pools before case-insensitive fallbacks, and keeps Weekly lookups scoped to `WEEKLY` categories. Submitting awaits one atomic `commitLocalBatch` transaction containing one optional `CATEGORY:CREATE` and `N` `TASK:CREATE` mutations (preserving sequential `sortOrder` and monotonic non-future `createdAt` timestamps) before publishing UI state or closing the modal (retaining drafts and surfacing a `toast.error` if local storage fails). On sync, `task-sync.service.ts` compacts `CREATE`+`DELETE` pairs before chunking into batches of `<= 200` (carrying forward category ID remaps onto payloads, rebased retries, and `task-idb.ts` reorder arrays). Both `processBatchSync` and `runSync` defer dependent `TASK` mutations behind failed/retrying creates, moves, or updates without advancing dependent retry counters; if a parent `CATEGORY:CREATE` dead-letters into `dead_letter_mutations`, dependents remain durably blocked across sync runs until resolved via **Retry** or **Discard** in `TaskSyncIssueBanner`, while dead-lettered IDs are partially pruned from `ROLLOVER`/`REORDER` and accepted chunks reconcile on partial batch failures.

@@ -19,12 +19,10 @@
       "typecheck:web": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run typecheck -w @holdmetoit/web",
       "lint:web": "npm run lint -w @holdmetoit/web",
       "dev:tasker": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run dev -w @holdmetoit/tasker",
-      "build:tasker": "npm run build -w @holdmetoit/tasker",
       "start:tasker": "npm run start -w @holdmetoit/tasker",
       "test:tasker": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run test -w @holdmetoit/tasker",
       "typecheck:tasker": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run typecheck -w @holdmetoit/tasker",
       "deploy:tasker-commands": "npm run deploy:commands -w @holdmetoit/tasker",
-      "build:ypt-bot": "npm run build -w @holdmetoit/ypt-bot",
       "start:ypt-bot": "npm run start -w @holdmetoit/ypt-bot",
       "test:ypt-bot": "npm run build -w @holdmetoit/database && npm run test -w @holdmetoit/ypt-bot",
       "db:generate": "npm run db:generate -w @holdmetoit/database",
@@ -33,24 +31,27 @@
       "db:migrate:dev": "npm run db:migrate:dev -w @holdmetoit/database",
       "db:migrate:status": "npm run db:migrate:status -w @holdmetoit/database",
       "db:seed": "npm run db:seed -w @holdmetoit/database",
-      "db:seed:flags": "npm run db:seed:flags -w @holdmetoit/database",
       "postinstall": "npm run db:generate",
       "format": "prettier --write .",
       "format:check": "prettier --check .",
-      "prepare": "husky || true"
+      "prepare": "husky || true",
+      "test:e2e:web": "npm run build -w @holdmetoit/database && npm run build -w @holdmetoit/discord && npm run test:e2e -w @holdmetoit/web"
    },
    "devDependencies": {
-      "@types/react": "^19.3.0",
+      "@types/react": "^19.3.2",
       "@types/react-dom": "^19.3.0",
       "husky": "^9.1.7",
-      "lint-staged": "^17.6.0",
-      "prettier": "^3.9.10"
+      "lint-staged": "^17.6.2",
+      "prettier": "^3.10.1"
    },
    "overrides": {
       "react": "19.3.1",
       "react-dom": "19.3.1",
       "@typescript-eslint/typescript-estree": {
          "minimatch": "^11.0.1"
+      },
+      "@prisma/config": {
+         "effect": "^3.22.1"
       }
    }
 }

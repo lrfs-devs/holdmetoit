@@ -45,8 +45,6 @@ interface ChallengeOverviewTabProps {
    isAdmin?: boolean;
    /** Server-evaluated `betting_system_v1`. */
    isBettingEnabled?: boolean;
-   /** Server-evaluated `challenge_withdrawal_v1`. */
-   isWithdrawalEnabled?: boolean;
 }
 
 /** Renders challenge overview details and participant actions. */
@@ -54,7 +52,6 @@ export function ChallengeOverviewTab({
    challenge,
    isAdmin = false,
    isBettingEnabled = true,
-   isWithdrawalEnabled = false,
 }: ChallengeOverviewTabProps) {
    const [searchQuery, setSearchQuery] = useState("");
    const [selectedTeamId, setSelectedTeamId] = useState("ALL");
@@ -388,8 +385,7 @@ export function ChallengeOverviewTab({
                />
             </div>
 
-            {isWithdrawalEnabled &&
-               challenge.currentUser.isEnrolled &&
+            {challenge.currentUser.isEnrolled &&
                challenge.status !== "COMPLETED" &&
                !challenge.resultsLockedAt && (
                   <WithdrawChallengeButton
@@ -409,6 +405,10 @@ export function ChallengeOverviewTab({
                totalChallengeDays={challenge.totalDays || 7}
                participant={overrideParticipant}
                initialDayNumber={challenge.currentDayNumber || 1}
+               maxCountedDailyStudySeconds={
+                  challenge.studyLimits?.maxCountedDailyStudySeconds
+               }
+               maxDailyLogSeconds={challenge.studyLimits?.maxDailyStudySeconds}
             />
          )}
       </div>

@@ -32,10 +32,17 @@ export interface DragTaskItem {
    isComplete?: boolean;
    categoryId?: string;
    taskType?: TaskType;
+   sortOrder?: number;
    status?: string;
    dueDate?: string | null;
    createdAt?: string | Date;
    challengeId?: string | null;
+}
+
+function withSequentialSortOrder<TTask extends DragTaskItem>(
+   tasks: TTask[]
+): TTask[] {
+   return tasks.map((task, idx) => ({ ...task, sortOrder: idx }));
 }
 
 export interface DragCategoryGroup<TTask extends DragTaskItem = DragTaskItem> {
@@ -146,7 +153,11 @@ export function moveTaskBetweenCategories<
          targetTaskIndex !== undefined
             ? targetTaskIndex
             : sourceCat.tasks.length - 1;
-      const reordered = reorderArray(sourceCat.tasks, taskIndex, destIdx);
+      const reordered = withSequentialSortOrder(
+         reorderArray(sourceCat.tasks, taskIndex, destIdx)
+      );
+      const reindexedMoved =
+         reordered.find((t) => t.id === taskId) ?? updatedTask;
 
       const updatedGroups = sourceGroups.map((c, i) =>
          i === sourceCategoryIndex ? ({ ...c, tasks: reordered } as TCat) : c
@@ -159,21 +170,28 @@ export function moveTaskBetweenCategories<
          weeklyCategories: (sourceColumn === "weekly"
             ? updatedGroups
             : weeklyCategories) as TCat[],
-         movedTask: updatedTask,
+         movedTask: reindexedMoved,
          targetCategoryId: targetCat.id ?? null,
          targetTaskType,
       };
    }
 
    // Case 2: Different category (same column or cross column)
-   const newSourceTasks = sourceCat.tasks.filter((t) => t.id !== taskId);
-   const newTargetTasks = [...targetCat.tasks];
+   const newSourceTasks = withSequentialSortOrder(
+      sourceCat.tasks.filter((t) => t.id !== taskId)
+   );
+   const rawTargetTasks = [...targetCat.tasks];
    const insertIndex =
       targetTaskIndex !== undefined && targetTaskIndex >= 0
          ? targetTaskIndex
-         : newTargetTasks.length;
+         : rawTargetTasks.length;
 
-   newTargetTasks.splice(insertIndex, 0, updatedTask);
+   rawTargetTasks.splice(insertIndex, 0, updatedTask);
+   const newTargetTasks = withSequentialSortOrder(rawTargetTasks);
+   const reindexedMoved =
+      newTargetTasks[insertIndex] ??
+      newTargetTasks.find((t) => t.id === taskId) ??
+      updatedTask;
 
    if (sourceColumn === targetColumn) {
       const updatedGroups = sourceGroups.map((cat, i) => {
@@ -193,7 +211,7 @@ export function moveTaskBetweenCategories<
          weeklyCategories: (sourceColumn === "weekly"
             ? updatedGroups
             : weeklyCategories) as TCat[],
-         movedTask: updatedTask,
+         movedTask: reindexedMoved,
          targetCategoryId: targetCat.id ?? null,
          targetTaskType,
       };
@@ -231,7 +249,7 @@ export function moveTaskBetweenCategories<
    return {
       dailyCategories: nextDaily,
       weeklyCategories: nextWeekly,
-      movedTask: updatedTask,
+      movedTask: reindexedMoved,
       targetCategoryId: targetCat.id ?? null,
       targetTaskType,
    };

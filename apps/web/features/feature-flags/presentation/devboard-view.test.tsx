@@ -23,6 +23,10 @@ vi.mock("@/features/cron-logs/presentation/cron-logs-panel", () => ({
    CronLogsPanel: () => null,
 }));
 
+vi.mock("@/features/ypt-settings/presentation/ypt-settings-panel", () => ({
+   YptSettingsPanel: () => null,
+}));
+
 describe("DevBoardView Presentation", () => {
    it("renders empty state when there are no feature flags", () => {
       const html = renderToStaticMarkup(

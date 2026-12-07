@@ -7,6 +7,7 @@ import { requireSessionUser } from "@/features/auth/api/require-session";
 import { enrollParticipantInChallenge } from "@/features/challenges/data/participant.repository";
 import { validateWeeklyTargetSeconds } from "@/features/challenges/domain/target-hours.validation";
 import { composeDurationSeconds } from "@/features/study-logs/domain/daily-log.validation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { cacheTags, invalidateTags } from "@/core/cache";
 import { createLogger, logEvents } from "@/core/observability/logger";
 import { toClientError } from "@/core/errors";
@@ -16,7 +17,7 @@ const logger = createLogger("challenge.enroll");
 const enrollParticipantSchema = z.object({
    challengeId: z.string().min(1),
    teamId: z.string().optional(),
-   hours: z.number().int().min(0).max(105).default(35),
+   hours: z.number().int().min(0).max(168).default(35),
    minutes: z.number().int().min(0).max(59).default(0),
    seconds: z.number().int().min(0).max(59).default(0),
    leaveDays: z.number().int().min(0).max(30).optional(),
@@ -47,7 +48,11 @@ export async function enrollInChallengeAction(
          parsed.data.seconds
       );
 
-      const validation = validateWeeklyTargetSeconds(targetSeconds);
+      const settings = await getEffectiveYptSettings();
+      const validation = validateWeeklyTargetSeconds(targetSeconds, {
+         minSeconds: settings.minWeeklyTargetSeconds,
+         maxSeconds: settings.maxWeeklyTargetSeconds,
+      });
       if (!validation.ok) {
          return {
             ok: false,

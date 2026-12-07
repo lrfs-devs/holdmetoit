@@ -8,6 +8,7 @@ import {
    capDailyStudySeconds,
    clampDailyLogSeconds,
 } from "@/features/study-logs/domain/duration";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 const logger = createLogger("ypt.sync-service");
 
@@ -131,8 +132,12 @@ export async function syncUserYptStudy(userId: string): Promise<YptSyncResult> {
       };
    }
 
+   const settings = await getEffectiveYptSettings();
    const studyDate = member.studyDate || new Date().toISOString().slice(0, 10);
-   const durationSeconds = clampDailyLogSeconds(member.todayStudySeconds);
+   const durationSeconds = clampDailyLogSeconds(
+      member.todayStudySeconds,
+      settings.maxDailyStudySeconds
+   );
 
    // 5. Ingest study activity into the daily log and economy reward ledger
    const ingestResult = await ingestYptActivity(
@@ -156,7 +161,10 @@ export async function syncUserYptStudy(userId: string): Promise<YptSyncResult> {
          completedAt: new Date(),
          importedDurationSeconds: durationSeconds,
          eligibleDurationSeconds: ingestResult.ok
-            ? capDailyStudySeconds(ingestResult.durationSeconds)
+            ? capDailyStudySeconds(
+                 ingestResult.durationSeconds,
+                 settings.maxCountedDailyStudySeconds
+              )
             : 0,
          coinsCredited: ingestResult.coinsCredited || 0,
          errorCode: ingestResult.ok

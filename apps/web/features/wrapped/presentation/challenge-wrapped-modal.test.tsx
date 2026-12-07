@@ -303,7 +303,7 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       );
    });
 
-   it("omits Maybe later button and modal close button when mandatory feedback flag is enabled and feedback is unfilled", () => {
+   it("omits Maybe later button and modal close button when feedback is unfilled", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
@@ -312,10 +312,7 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal
-            challenge={challenge}
-            isMandatoryFeedback={true}
-         />
+         <ChallengeWrappedModal challenge={challenge} />
       );
 
       expect(markup).toContain("Give feedback");
@@ -323,19 +320,16 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).not.toContain('aria-label="Close wrapped"');
    });
 
-   it("allows Maybe later and close buttons when mandatory feedback flag is disabled", () => {
+   it("allows Maybe later and close buttons when feedback is already filled", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
          isWrappedSeen: true,
-         isFeedbackFilled: false,
+         isFeedbackFilled: true,
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal
-            challenge={challenge}
-            isMandatoryFeedback={false}
-         />
+         <ChallengeWrappedModal challenge={challenge} />
       );
 
       expect(markup).toContain("Give feedback");

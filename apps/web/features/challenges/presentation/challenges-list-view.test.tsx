@@ -53,6 +53,7 @@ const mockChallenges: ChallengeCatalogItem[] = [
       eventBannerUrl: "https://example.com/banner.png",
       punishmentPfpUrl: null,
       resultsLockedAt: null,
+      lockedMaxCountedDailyStudySeconds: null,
       rewardCoins: 0,
       isRewardSettled: false,
       rewardSettledAt: null,
@@ -85,6 +86,7 @@ const mockChallenges: ChallengeCatalogItem[] = [
       eventBannerUrl: null,
       punishmentPfpUrl: null,
       resultsLockedAt: null,
+      lockedMaxCountedDailyStudySeconds: null,
       rewardCoins: 0,
       isRewardSettled: false,
       rewardSettledAt: null,
@@ -115,7 +117,7 @@ describe("ChallengesListView", () => {
       );
 
       expect(html).toContain("Create Challenge");
-      expect(html).toContain("Change Accent Color");
+      expect(html).not.toContain("Change Accent Color");
       expect(html).toContain('href="/admin/challenges/new"');
       expect(html).toContain('data-testid="admin-challenge-actions"');
    });
@@ -198,6 +200,7 @@ describe("ChallengesListView", () => {
          eventBannerUrl: null,
          punishmentPfpUrl: null,
          resultsLockedAt: null,
+         lockedMaxCountedDailyStudySeconds: null,
          rewardCoins: 0,
          isRewardSettled: false,
          rewardSettledAt: null,
@@ -266,6 +269,7 @@ describe("ChallengesListView", () => {
             eventBannerUrl: null,
             punishmentPfpUrl: null,
             resultsLockedAt: null,
+            lockedMaxCountedDailyStudySeconds: null,
             isDeleted: true,
             deletionTime: new Date(),
             hostId: "admin-1",

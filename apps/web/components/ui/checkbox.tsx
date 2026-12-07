@@ -14,7 +14,7 @@ const Checkbox = React.forwardRef<
    <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-         "grid place-content-center peer h-4 w-4 shrink-0 rounded-sm border border-checkbox-border bg-checkbox-bg shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-checkbox-check data-[state=checked]:text-text-inverse",
+         "grid place-content-center peer h-4 w-4 shrink-0 rounded-sm border border-checkbox-border bg-checkbox-bg shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-checkbox-check data-[state=checked]:text-text-inverse",
          className
       )}
       {...props}

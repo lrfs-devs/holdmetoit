@@ -10,26 +10,24 @@
    "scripts": {
       "dev": "tsx watch src/index.ts",
       "start": "tsx src/index.ts",
-      "build": "echo \"tasker: no build step\"",
       "typecheck": "tsc --noEmit",
       "test": "vitest run",
-      "deploy:commands": "tsx src/scripts/deploy-commands.ts",
-      "backfill": "tsx src/scripts/backfill-tasker-data.ts"
+      "deploy:commands": "tsx src/scripts/deploy-commands.ts"
    },
    "dependencies": {
-      "@google/genai": "^2.32.0",
+      "@google/genai": "^3.0.0",
       "@holdmetoit/database": "*",
       "@holdmetoit/discord": "*",
       "@prisma/client": "7.10.1",
       "chrono-node": "^2.10.1",
-      "discord.js": "^14.26.3",
-      "dotenv": "^17.4.2",
+      "discord.js": "^14.28.1",
+      "dotenv": "^18.0.10",
       "tsx": "^4.23.15",
       "zod": "^4.6.6"
    },
    "devDependencies": {
       "@types/node": "^22.10.0",
       "typescript": "^5.8.3",
-      "vitest": "^5.1.0"
+      "vitest": "^5.1.2"
    }
 }

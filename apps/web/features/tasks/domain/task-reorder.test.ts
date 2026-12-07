@@ -402,5 +402,61 @@ describe("task-reorder domain logic", () => {
          expect(res.dailyCategories[0].tasks[0].dueDate).toBe("2026-10-14");
          expect(res.targetTaskType).toBe("DAILY");
       });
+
+      it("updates sortOrder sequentially on reordered tasks in UI state", () => {
+         const localDailyCats: CategoryGroup[] = [
+            {
+               id: "cat_d1",
+               name: "Cat D1",
+               taskType: "DAILY",
+               isCollapsed: false,
+               tasks: [
+                  {
+                     id: "t1",
+                     userId: "u1",
+                     categoryId: "cat_d1",
+                     title: "Task 1",
+                     taskType: "DAILY",
+                     sortOrder: 0,
+                     isComplete: false,
+                     createdAt: new Date(),
+                     updatedAt: new Date(),
+                     completedAt: null,
+                  },
+                  {
+                     id: "t2",
+                     userId: "u1",
+                     categoryId: "cat_d1",
+                     title: "Task 2",
+                     taskType: "DAILY",
+                     sortOrder: 1,
+                     isComplete: false,
+                     createdAt: new Date(),
+                     updatedAt: new Date(),
+                     completedAt: null,
+                  },
+               ],
+            },
+         ];
+         const res = moveTaskBetweenCategories({
+            taskId: "t2",
+            sourceCategoryIndex: 0,
+            sourceColumn: "daily",
+            targetCategoryIndex: 0,
+            targetColumn: "daily",
+            targetTaskIndex: 0,
+            dailyCategories: localDailyCats,
+            weeklyCategories: [],
+         });
+
+         expect(res.dailyCategories[0].tasks.map((t) => t.id)).toEqual([
+            "t2",
+            "t1",
+         ]);
+         expect(res.dailyCategories[0].tasks.map((t) => t.sortOrder)).toEqual([
+            0, 1,
+         ]);
+         expect(res.movedTask?.sortOrder).toBe(0);
+      });
    });
 });

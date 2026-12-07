@@ -473,7 +473,8 @@ describe("HomeCockpitView", () => {
          })
       );
 
-      expect(html).not.toContain("Old Weekly Goal");
+      expect(html).toContain("Old Weekly Goal");
+      expect(html).toContain('data-testid="weekly-task-lock-badge"');
    });
 
    it("prioritizes platform username for Welcome header link", () => {

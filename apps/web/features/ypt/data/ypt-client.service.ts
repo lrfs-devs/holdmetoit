@@ -2,6 +2,7 @@ import {
    YptJs,
    type Group,
    type GroupMember,
+   type SearchGroupResult,
    type UnifiedMember,
    type YptUser,
 } from "ypt-js";
@@ -127,6 +128,78 @@ export async function getYptJoinedGroups(client: YptJs): Promise<Group[]> {
    } catch (error) {
       logger.error(logEvents.appError, {
          context: { action: "getYptJoinedGroups" },
+         error,
+      });
+      throw error;
+   }
+}
+
+/**
+ * Searches public YPT groups by name/keyword and matches already-joined groups by name or ID.
+ */
+export async function searchYptGroups(
+   client: YptJs,
+   query: string
+): Promise<{
+   joinedMatches: Group[];
+   publicMatches: SearchGroupResult[];
+}> {
+   const trimmed = query.trim();
+   const [joined, publicMatches] = await Promise.all([
+      client.groups.searchJoined(trimmed).catch((error) => {
+         logger.warn(logEvents.appError, {
+            context: { action: "searchYptGroups.searchJoined", query: trimmed },
+            error,
+         });
+         return [] as Group[];
+      }),
+      trimmed.length >= 2
+         ? client.groups.search({ q: trimmed, limit: 25 }).catch((error) => {
+              logger.warn(logEvents.appError, {
+                 context: {
+                    action: "searchYptGroups.search",
+                    query: trimmed,
+                 },
+                 error,
+              });
+              return [] as SearchGroupResult[];
+           })
+         : Promise.resolve([] as SearchGroupResult[]),
+   ]);
+
+   return {
+      joinedMatches: joined,
+      publicMatches,
+   };
+}
+
+/**
+ * Joins an open/PIN-protected group directly or applies to an approval-gated group.
+ */
+export async function joinYptGroup(
+   client: YptJs,
+   params: {
+      groupId: string | number;
+      password?: string;
+      answers?: string[];
+   }
+): Promise<{ mode: "JOINED" | "APPLIED" }> {
+   try {
+      if (params.answers && params.answers.length > 0) {
+         await client.groups.apply(params.groupId, {
+            answers: params.answers,
+         });
+         return { mode: "APPLIED" };
+      }
+
+      await client.groups.join(
+         params.groupId,
+         params.password ? { password: params.password } : undefined
+      );
+      return { mode: "JOINED" };
+   } catch (error) {
+      logger.error(logEvents.appError, {
+         context: { action: "joinYptGroup", groupId: params.groupId },
          error,
       });
       throw error;

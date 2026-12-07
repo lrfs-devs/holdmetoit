@@ -12,6 +12,13 @@ import {
    isRolloverSnoozedForDate,
    setRolloverSnoozedForDate,
    cleanupExpiredRolloverSnooze,
+   LAST_TASK_CATEGORY_STORAGE_PREFIX,
+   getLastTaskCategoryStorageKey,
+   readLastTaskCategory,
+   writeLastTaskCategory,
+   renameLastTaskCategory,
+   clearLastTaskCategoryIfMatches,
+   resolveInitialTaskCategory,
 } from "./cockpit-tasks-storage";
 
 describe("cockpit-tasks-storage", () => {
@@ -421,6 +428,91 @@ describe("cockpit-tasks-storage", () => {
 
          expect(isRolloverSnoozedForDate("user_1", "2026-10-26")).toBe(false);
          expect(isRolloverSnoozedForDate("user_2", "2026-10-28")).toBe(true);
+      });
+   });
+
+   describe("last task category localStorage helpers", () => {
+      it("scopes storage keys to userId or guest", () => {
+         expect(getLastTaskCategoryStorageKey(null)).toBe(
+            `${LAST_TASK_CATEGORY_STORAGE_PREFIX}guest`
+         );
+         expect(getLastTaskCategoryStorageKey("  ")).toBe(
+            `${LAST_TASK_CATEGORY_STORAGE_PREFIX}guest`
+         );
+         expect(getLastTaskCategoryStorageKey("user_42")).toBe(
+            `${LAST_TASK_CATEGORY_STORAGE_PREFIX}user_42`
+         );
+      });
+
+      it("stores and reads daily and weekly categories independently per user without touching cookies", () => {
+         writeLastTaskCategory("user_1", "daily", "Auth & UI");
+         writeLastTaskCategory("user_1", "weekly", "Sprint Goals");
+         writeLastTaskCategory("user_2", "daily", "Biology");
+
+         expect(readLastTaskCategory("user_1", "daily")).toBe("Auth & UI");
+         expect(readLastTaskCategory("user_1", "weekly")).toBe("Sprint Goals");
+         expect(readLastTaskCategory("user_2", "daily")).toBe("Biology");
+         expect(readLastTaskCategory("user_2", "weekly")).toBeNull();
+         expect(readLastTaskCategory(null, "daily")).toBeNull();
+         expect(document.cookie).toBe("");
+      });
+
+      it("ignores blank category names and handles corrupted JSON or storage errors safely", () => {
+         writeLastTaskCategory("user_1", "daily", "   ");
+         expect(readLastTaskCategory("user_1", "daily")).toBeNull();
+
+         window.localStorage.setItem(
+            getLastTaskCategoryStorageKey("user_1"),
+            "{not-json"
+         );
+         expect(readLastTaskCategory("user_1", "daily")).toBeNull();
+
+         vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("SecurityError");
+         });
+         vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+         });
+
+         expect(() =>
+            writeLastTaskCategory("user_1", "daily", "Math")
+         ).not.toThrow();
+         expect(readLastTaskCategory("user_1", "daily")).toBeNull();
+      });
+
+      it("renames and clears matching stored categories per board", () => {
+         writeLastTaskCategory("user_1", "daily", "Sprint Goals");
+         writeLastTaskCategory("user_1", "weekly", "Sprint Goals");
+
+         renameLastTaskCategory("user_1", "Sprint Goals", "Q4 Milestones", [
+            "daily",
+            "weekly",
+         ]);
+         expect(readLastTaskCategory("user_1", "daily")).toBe("Q4 Milestones");
+         expect(readLastTaskCategory("user_1", "weekly")).toBe("Q4 Milestones");
+
+         clearLastTaskCategoryIfMatches("user_1", "Q4 Milestones", ["daily"]);
+         expect(readLastTaskCategory("user_1", "daily")).toBeNull();
+         expect(readLastTaskCategory("user_1", "weekly")).toBe("Q4 Milestones");
+
+         clearLastTaskCategoryIfMatches("user_1", "Q4 Milestones", ["weekly"]);
+         expect(readLastTaskCategory("user_1", "weekly")).toBeNull();
+         expect(
+            window.localStorage.getItem(getLastTaskCategoryStorageKey("user_1"))
+         ).toBeNull();
+      });
+
+      it("resolves exact match, case-insensitive fallback, and first-option fallback", () => {
+         const options = ["General", "Work", "work"];
+
+         expect(resolveInitialTaskCategory(options, "Work")).toBe("Work");
+         expect(resolveInitialTaskCategory(options, "work")).toBe("work");
+         expect(resolveInitialTaskCategory(options, "GENERAL")).toBe("General");
+         expect(resolveInitialTaskCategory(options, "Deleted Cat")).toBe(
+            "General"
+         );
+         expect(resolveInitialTaskCategory(options, null)).toBe("General");
+         expect(resolveInitialTaskCategory([], "Work")).toBe("");
       });
    });
 });

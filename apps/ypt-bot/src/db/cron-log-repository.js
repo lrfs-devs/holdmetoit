@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "./client.js";
-import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
+import { getEffectiveSettings } from "../config/settings.js";
 
 export const CRON_JOBS = {
    YPT_INGEST: "YPT_INGEST",
@@ -175,10 +175,10 @@ export async function pruneCronLogs(deps = {}) {
    const db = deps.db || prisma;
    const log = deps.log || logger;
    const now = deps.now || new Date();
+   const settings = deps.settings || (await getEffectiveSettings({ db, log }));
+   const retentionDays = deps.retentionDays ?? settings.cronLogRetentionDays;
 
-   const runCutoff = new Date(
-      now.getTime() - env.CRON_LOG_RETENTION_DAYS * DAY_MS
-   );
+   const runCutoff = new Date(now.getTime() - retentionDays * DAY_MS);
 
    const runs = await safeWrite(
       db.cronLog.deleteMany({

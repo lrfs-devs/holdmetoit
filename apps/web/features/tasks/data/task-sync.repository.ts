@@ -887,14 +887,99 @@ export async function processBatchSync(
 ): Promise<BatchSyncResponse> {
    const mutations = compactMutationQueue(rawMutations);
    const mutationResults: MutationResult[] = [];
+   const failedCategoryCreateIds = new Set<string>();
+   const deferredTaskIds = new Set<string>();
 
    for (const m of mutations) {
+      const payload = m.payload as {
+         id?: string;
+         taskId?: string;
+         categoryId?: string;
+         taskIds?: string[];
+      };
+      if (
+         m.entityType === "TASK" &&
+         (m.action === "CREATE" ||
+            m.action === "MOVE" ||
+            m.action === "UPDATE") &&
+         typeof payload.categoryId === "string" &&
+         failedCategoryCreateIds.has(payload.categoryId)
+      ) {
+         // Defer dependent task mutations when their sibling category create failed
+         // transiently so tasks are not stranded in "General" or lose their category move.
+         const depTaskId = m.action === "CREATE" ? payload.id : payload.taskId;
+         if (typeof depTaskId === "string") {
+            deferredTaskIds.add(depTaskId);
+         }
+         mutationResults.push({ id: m.id, status: "error" });
+         continue;
+      }
+
+      if (m.entityType === "CATEGORY" && m.action !== "CREATE") {
+         const targetCatId =
+            typeof payload.categoryId === "string"
+               ? payload.categoryId
+               : typeof payload.id === "string"
+                 ? payload.id
+                 : null;
+         const catIds = (payload as { categoryIds?: string[] }).categoryIds;
+         if (
+            (targetCatId !== null &&
+               failedCategoryCreateIds.has(targetCatId)) ||
+            (Array.isArray(catIds) &&
+               catIds.some((id) => failedCategoryCreateIds.has(id)))
+         ) {
+            mutationResults.push({ id: m.id, status: "error" });
+            continue;
+         }
+      }
+
+      if (m.entityType === "TASK" && m.action !== "CREATE") {
+         const targetTaskId =
+            typeof payload.taskId === "string"
+               ? payload.taskId
+               : typeof payload.id === "string"
+                 ? payload.id
+                 : null;
+         const referencesDeferredTask =
+            (targetTaskId !== null && deferredTaskIds.has(targetTaskId)) ||
+            (Array.isArray(payload.taskIds) &&
+               payload.taskIds.some((id) => deferredTaskIds.has(id)));
+         if (referencesDeferredTask) {
+            mutationResults.push({ id: m.id, status: "error" });
+            continue;
+         }
+      }
+
       try {
          const outcome = await prisma.$transaction((tx) =>
             m.entityType === "CATEGORY"
                ? applyCategoryMutation(tx, userId, m)
                : applyTaskMutation(tx, userId, m)
          );
+
+         if (
+            m.entityType === "CATEGORY" &&
+            m.action === "CREATE" &&
+            outcome.status === "error" &&
+            typeof payload.id === "string"
+         ) {
+            failedCategoryCreateIds.add(payload.id);
+         }
+
+         if (
+            m.entityType === "TASK" &&
+            (m.action === "CREATE" ||
+               m.action === "MOVE" ||
+               m.action === "UPDATE") &&
+            outcome.status === "error"
+         ) {
+            const depTaskId =
+               m.action === "CREATE" ? payload.id : payload.taskId;
+            if (typeof depTaskId === "string") {
+               deferredTaskIds.add(depTaskId);
+            }
+         }
 
          mutationResults.push({ id: m.id, ...outcome });
       } catch (err) {
@@ -922,6 +1007,25 @@ export async function processBatchSync(
             context: { userId, mutationId: m.id, action: m.action },
             error: err,
          });
+         if (
+            m.entityType === "CATEGORY" &&
+            m.action === "CREATE" &&
+            typeof payload.id === "string"
+         ) {
+            failedCategoryCreateIds.add(payload.id);
+         }
+         if (
+            m.entityType === "TASK" &&
+            (m.action === "CREATE" ||
+               m.action === "MOVE" ||
+               m.action === "UPDATE")
+         ) {
+            const depTaskId =
+               m.action === "CREATE" ? payload.id : payload.taskId;
+            if (typeof depTaskId === "string") {
+               deferredTaskIds.add(depTaskId);
+            }
+         }
          mutationResults.push({
             id: m.id,
             status: "error",

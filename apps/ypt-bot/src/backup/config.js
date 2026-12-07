@@ -43,16 +43,21 @@ export function parsePostgresUrl(rawUrl) {
    };
 }
 
-export function resolveConfig(overrides = {}) {
+export function resolveConfig(overrides = {}, settings = null) {
    return {
       directUrl: overrides.directUrl ?? env.DIRECT_URL,
       supabaseUrl: overrides.supabaseUrl ?? env.SUPABASE_URL,
       serviceRoleKey: overrides.serviceRoleKey ?? env.SUPABASE_SERVICE_ROLE_KEY,
       bucket: overrides.bucket ?? env.SUPABASE_BACKUP_BUCKET,
-      prefix: overrides.prefix ?? env.DATABASE_BACKUP_PREFIX,
+      prefix:
+         overrides.prefix ??
+         settings?.backupPrefix ??
+         env.DATABASE_BACKUP_PREFIX,
       schemas: overrides.schemas ?? env.DATABASE_BACKUP_SCHEMAS,
       retentionDays:
-         overrides.retentionDays ?? env.DATABASE_BACKUP_RETENTION_DAYS,
+         overrides.retentionDays ??
+         settings?.backupRetentionDays ??
+         env.DATABASE_BACKUP_RETENTION_DAYS,
       pgDump: overrides.pgDump ?? env.PG_DUMP_BIN,
       pgRestore: overrides.pgRestore ?? env.PG_RESTORE_BIN,
       pgPsql: overrides.pgPsql ?? env.PG_PSQL_BIN,

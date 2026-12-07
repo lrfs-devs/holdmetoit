@@ -12,8 +12,11 @@ import {
    getEffectiveAdminState,
    PARTICIPANT_PREVIEW_COOKIE,
 } from "@/features/auth/domain/preview-mode";
+import { getLatestChangelogRevisions } from "@/features/changelog/data/changelog.repository";
+import type { ChangelogRevisions } from "@/features/changelog/domain/changelog";
 import { FeedbackTriggerButton } from "@/features/feedback/presentation/feedback-trigger-button";
 import { getFeatureFlags } from "@/features/feature-flags/api/server";
+import { PlatformFeedbackGate } from "@/features/platform-feedback/presentation/platform-feedback-gate";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 
 import "./globals.css";
@@ -59,7 +62,14 @@ export default async function RootLayout({
       FEATURE_FLAG_KEYS.pokemon,
       FEATURE_FLAG_KEYS.globalLeaderboard,
       FEATURE_FLAG_KEYS.logrocket,
+      FEATURE_FLAG_KEYS.platformForm,
    ]);
+
+   const rawRevisions = getLatestChangelogRevisions();
+   const changelogRevisions: ChangelogRevisions = {
+      user: rawRevisions.user,
+      all: isActualAdmin ? rawRevisions.all : null,
+   };
 
    return (
       <html
@@ -90,9 +100,15 @@ export default async function RootLayout({
                         flags[FEATURE_FLAG_KEYS.globalLeaderboard]
                      }
                      showWalletNav={flags[FEATURE_FLAG_KEYS.globalLeaderboard]}
+                     changelogRevisions={changelogRevisions}
                   />
                </Suspense>
                {children}
+               <Suspense fallback={null}>
+                  <PlatformFeedbackGate
+                     enabled={flags[FEATURE_FLAG_KEYS.platformForm] ?? false}
+                  />
+               </Suspense>
                <FeedbackTriggerButton />
                <Toaster />
             </TooltipProvider>
