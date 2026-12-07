@@ -303,7 +303,7 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       );
    });
 
-   it("omits Maybe later button and modal close button when feedback is unfilled", () => {
+   it("omits Maybe later button and modal close button when mandatory feedback is enabled and unfilled", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
@@ -312,12 +312,35 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            isMandatoryFeedback={true}
+         />
       );
 
       expect(markup).toContain("Give feedback");
       expect(markup).not.toContain("Maybe later");
       expect(markup).not.toContain('aria-label="Close wrapped"');
+   });
+
+   it("allows Maybe later and close buttons when mandatory feedback is disabled even if unfilled", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 4;
+      const challenge = buildChallenge({
+         isWrappedSeen: true,
+         isFeedbackFilled: false,
+      });
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            isMandatoryFeedback={false}
+         />
+      );
+
+      expect(markup).toContain("Give feedback");
+      expect(markup).toContain("Maybe later");
+      expect(markup).toContain('aria-label="Close wrapped"');
    });
 
    it("allows Maybe later and close buttons when feedback is already filled", () => {
@@ -329,7 +352,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            isMandatoryFeedback={true}
+         />
       );
 
       expect(markup).toContain("Give feedback");

@@ -36,6 +36,7 @@ import type {
 } from "@/features/wrapped/domain/wrapped-mascot.types";
 import { WrappedMascot } from "./wrapped-mascot";
 import { useWrappedMascotPreference } from "./wrapped-storage";
+import { PunishmentReasonBadges } from "./punishment-reason-badges";
 
 const FEEDBACK_SLIDE_INDEX = 4;
 const VERDICT_SLIDE_INDEX = 3;
@@ -101,19 +102,22 @@ interface ChallengeWrappedModalProps {
    isOpen?: boolean;
    onClose?: () => void;
    mascotVariantOverride?: WrappedMascotVariant;
+   isMandatoryFeedback?: boolean;
 }
 
 /**
  * Auto-opening story popup shown to enrolled participants once the host locks
  * the results. Visual/motion port of `holdmetoit Wrapped.html` (Obsidian
- * theme). Reappears until the wrapped has been seen AND the feedback is
- * filled, and never after the 3-day window closes (page-load auto-seen).
+ * theme). Reappears until the wrapped has been seen (and when mandatory
+ * feedback is enabled, until feedback is filled), and never after the 3-day
+ * window closes (page-load auto-seen).
  */
 export function ChallengeWrappedModal({
    challenge,
    isOpen: controlledIsOpen,
    onClose,
    mascotVariantOverride,
+   isMandatoryFeedback = false,
 }: ChallengeWrappedModalProps) {
    const { variant: mascotVariant } = useWrappedMascotPreference(
       mascotVariantOverride
@@ -251,10 +255,11 @@ export function ChallengeWrappedModal({
          isFeedbackFilled,
          localSeen: currentSeen,
          localFeedback: currentFeedback,
+         isMandatoryFeedback,
       });
 
       if (due) {
-         if (currentSeen && !currentFeedback) {
+         if (isMandatoryFeedback && currentSeen && !currentFeedback) {
             setIsFeedbackDialogOpen(true);
          } else {
             lastFocusRef.current = document.activeElement as HTMLElement | null;
@@ -276,6 +281,7 @@ export function ChallengeWrappedModal({
       isFeedbackFilled,
       dismissedThisVisit,
       isOpen,
+      isMandatoryFeedback,
    ]);
 
    // Reaching the feedback slide counts as "seen" (localStorage + server).
@@ -497,7 +503,7 @@ export function ChallengeWrappedModal({
 
       const onKeyDown = (event: KeyboardEvent) => {
          if (event.key === "Escape") {
-            if (effectiveFeedback) {
+            if (!isMandatoryFeedback || effectiveFeedback) {
                event.preventDefault();
                close();
             }
@@ -547,7 +553,7 @@ export function ChallengeWrappedModal({
 
       document.addEventListener("keydown", onKeyDown);
       return () => document.removeEventListener("keydown", onKeyDown);
-   }, [isOpen, close, go, slideIndex, effectiveFeedback]);
+   }, [isOpen, close, go, slideIndex, effectiveFeedback, isMandatoryFeedback]);
 
    // Touch swipe between slides.
    const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -707,7 +713,7 @@ export function ChallengeWrappedModal({
                aria-label="Your challenge wrapped"
                onPointerDown={(event) => {
                   if (
-                     effectiveFeedback &&
+                     (!isMandatoryFeedback || effectiveFeedback) &&
                      event.target === event.currentTarget
                   ) {
                      close();
@@ -796,7 +802,7 @@ export function ChallengeWrappedModal({
                   onPointerUp={onCardPointerUp}
                >
                   <div className="absolute z-10 top-0 inset-x-0 flex items-center gap-3 pt-4 px-4 md:pt-4 md:px-6">
-                     {effectiveFeedback && (
+                     {(!isMandatoryFeedback || effectiveFeedback) && (
                         <button
                            type="button"
                            className="w-[38px] h-[38px] rounded-xl border border-border-default bg-surface-elevated text-text-tertiary hover:text-text-primary hover:border-border-strong cursor-pointer grid place-items-center p-0 shrink-0 transition-colors"
@@ -1452,7 +1458,12 @@ export function ChallengeWrappedModal({
                               {revealed ? (
                                  <>
                                     <span
-                                       className={`font-bold ${verdictToneColors.highlight}`}
+                                       className={`font-bold ${
+                                          verdict.tone === "punished" &&
+                                          verdict.isTargetMet
+                                             ? "text-feedback-success"
+                                             : verdictToneColors.highlight
+                                       }`}
                                     >
                                        {verdict.totalHuman}
                                     </span>{" "}
@@ -1462,6 +1473,15 @@ export function ChallengeWrappedModal({
                                  "Press and hold the card until the ring closes."
                               )}
                            </p>
+                           {revealed &&
+                              verdict.tone === "punished" &&
+                              verdict.reasonLabels.length > 0 && (
+                                 <PunishmentReasonBadges
+                                    reasons={verdict.reasonLabels}
+                                    className="pt-0.5"
+                                    testId="wrapped-punishment-reasons"
+                                 />
+                              )}
                            <p className="font-sans text-sm text-text-tertiary m-0 text-pretty font-medium empty:hidden">
                               {revealed ? verdict.note : ""}
                            </p>
@@ -1556,7 +1576,7 @@ export function ChallengeWrappedModal({
                            >
                               <ArrowLeftIcon className="w-4 h-4 shrink-0" />
                            </button>
-                           {effectiveFeedback && (
+                           {(!isMandatoryFeedback || effectiveFeedback) && (
                               <button
                                  type="button"
                                  className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
@@ -1594,7 +1614,7 @@ export function ChallengeWrappedModal({
             isOpen={isFeedbackDialogOpen}
             challengeId={challenge.id}
             challengeTitle={challenge.title}
-            mandatory={!effectiveFeedback}
+            mandatory={Boolean(isMandatoryFeedback && !effectiveFeedback)}
             onClose={() => setIsFeedbackDialogOpen(false)}
             onSuccess={() => {
                setEffectiveFeedback(true);

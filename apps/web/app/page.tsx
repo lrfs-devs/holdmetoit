@@ -18,6 +18,8 @@ import {
 } from "@/features/study-logs/presentation/cockpit/cockpit-tasks-storage";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +76,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       fetchedUserTasks,
       fetchedUpcomingChallenge,
       eligibleWrapped,
+      isMandatoryFeedbackEnabled,
       platformSettings,
    ] = await Promise.all([
       userId
@@ -86,6 +89,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       userId
          ? findLatestCompletedChallengeForWrapped(userId).catch(() => null)
          : Promise.resolve(null),
+      userId
+         ? isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback)
+         : Promise.resolve(false),
       getEffectiveYptSettings(),
    ]);
 
@@ -165,6 +171,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+               isMandatoryFeedback={isMandatoryFeedbackEnabled}
                studyLimits={{
                   maxCountedDailyStudySeconds:
                      platformSettings.maxCountedDailyStudySeconds,
