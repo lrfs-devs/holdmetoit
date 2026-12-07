@@ -784,6 +784,66 @@ describe("buildScoreboardViewModel", () => {
          expect(result.standings[0].totalLoggedSeconds).toBe(50_400);
          expect(result.standings[0].dailyLogs?.["2026-10-05"]).toBe(57_600);
       });
+
+      it("caps participant and team totals at targetSeconds when capChallengeHoursAtTarget is enabled (max/max)", () => {
+         const overTargetChallenge: RawChallengePayload = {
+            ...mockChallenge,
+            participants: [
+               {
+                  ...mockChallenge.participants[0],
+                  targetSeconds: 302_400, // 84:00:00
+                  dailyStudyLogs: [
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 50_400 },
+                     { durationSeconds: 34_154 }, // total = 336,554s = 93:29:14
+                  ],
+               },
+               {
+                  ...mockChallenge.participants[1],
+                  targetSeconds: 126_000, // 35:00:00
+                  dailyStudyLogs: [{ durationSeconds: 7_200 }], // 2h
+               },
+            ],
+         };
+
+         const capped = buildScoreboardViewModel(
+            overTargetChallenge,
+            "user-1",
+            fixedNow,
+            { capChallengeHoursAtTarget: true }
+         );
+
+         expect(capped.studyLimits?.capChallengeHoursAtTarget).toBe(true);
+         expect(capped.standings[0].totalLoggedSeconds).toBe(302_400);
+         expect(capped.standings[0].totalLoggedClock).toBe("84:00:00");
+         expect(capped.standings[0].rawTotalLoggedSeconds).toBe(336_554);
+         expect(capped.standings[0].targetClock).toBe("84:00:00");
+         expect(capped.standings[0].completionPercentage).toBe(100);
+         expect(capped.standings[0].deficitSeconds).toBe(0);
+
+         const beesCapped = capped.teams.find((t) => t.id === "team-bees");
+         expect(beesCapped?.totalLoggedSeconds).toBe(302_400);
+         expect(beesCapped?.totalLoggedClock).toBe("84:00:00");
+
+         const uncapped = buildScoreboardViewModel(
+            overTargetChallenge,
+            "user-1",
+            fixedNow,
+            { capChallengeHoursAtTarget: false }
+         );
+
+         expect(uncapped.studyLimits?.capChallengeHoursAtTarget).toBe(false);
+         expect(uncapped.standings[0].totalLoggedSeconds).toBe(336_554);
+         expect(uncapped.standings[0].totalLoggedClock).toBe("93:29:14");
+         expect(uncapped.standings[0].targetClock).toBe("84:00:00");
+
+         const beesUncapped = uncapped.teams.find((t) => t.id === "team-bees");
+         expect(beesUncapped?.totalLoggedSeconds).toBe(336_554);
+      });
    });
 });
 

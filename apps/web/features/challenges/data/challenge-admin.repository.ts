@@ -19,7 +19,10 @@ import { buildTeamTombstoneName } from "@/features/challenges/domain/team-deleti
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
 import { getEffectiveYptSettingsStrict } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { aggregateTeamScores } from "@/features/leaderboard/domain/leaderboard";
-import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
+import {
+   capChallengeTargetSeconds,
+   formatSecondsToClock,
+} from "@/features/study-logs/domain/duration";
 import { getOrCreateWallet } from "@/features/economy/data/wallet.repository";
 import {
    settleChallengeWagers,
@@ -236,6 +239,7 @@ export async function lockChallengeResults(
       //    transaction so a failed query rolls back before finalizing results.
       const settings = await getEffectiveYptSettingsStrict(tx);
       const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
+      const capAtTarget = settings.capChallengeHoursAtTarget;
 
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
@@ -247,6 +251,7 @@ export async function lockChallengeResults(
                   : challenge.endAt,
             resultsLockedAt: now,
             lockedMaxCountedDailyStudySeconds: maxCountedSeconds,
+            lockedCapChallengeHoursAtTarget: capAtTarget,
          },
       });
 
@@ -296,7 +301,11 @@ export async function lockChallengeResults(
                : (participant.dailyStudyLogs ?? []);
             return {
                teamId: participant.teamId ?? "no-assigned",
-               loggedSeconds: sumLoggedSeconds(eligibleLogs, maxCountedSeconds),
+               loggedSeconds: capChallengeTargetSeconds(
+                  sumLoggedSeconds(eligibleLogs, maxCountedSeconds),
+                  participant.targetSeconds,
+                  capAtTarget
+               ),
             };
          })
       ).filter((aggregate) =>
@@ -324,9 +333,13 @@ export async function lockChallengeResults(
 
          const outcome = evaluateLockOutcome({
             targetSeconds: participant.targetSeconds,
-            loggedSeconds: sumLoggedSeconds(
-               participant.dailyStudyLogs ?? [],
-               maxCountedSeconds
+            loggedSeconds: capChallengeTargetSeconds(
+               sumLoggedSeconds(
+                  participant.dailyStudyLogs ?? [],
+                  maxCountedSeconds
+               ),
+               participant.targetSeconds,
+               capAtTarget
             ),
             weeklyTasks: weeklyTasksByUser.get(participant.userId) ?? [],
             isInWinningTeam,
@@ -456,6 +469,7 @@ export async function lockChallengeResults(
             newValue: {
                status: "COMPLETED",
                resultsLockedAt: completedChallenge.resultsLockedAt,
+               lockedCapChallengeHoursAtTarget: capAtTarget,
                participantsEvaluated: evaluatedParticipants.length,
                withdrawnParticipants:
                   challenge.participants.length - evaluatedParticipants.length,
@@ -537,6 +551,7 @@ export async function unlockChallengeResults(
          data: {
             resultsLockedAt: null,
             lockedMaxCountedDailyStudySeconds: null,
+            lockedCapChallengeHoursAtTarget: null,
             ...(restoredEndAt ? { endAt: restoredEndAt } : {}),
          },
       });

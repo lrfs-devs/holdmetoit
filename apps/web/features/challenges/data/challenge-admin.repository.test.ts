@@ -606,6 +606,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                   id: "p_2",
                   userId: "u_2",
                   teamId: "t_2",
+                  targetSeconds: 72000,
                   dailyStudyLogs: [
                      { durationSeconds: 36000 },
                      { durationSeconds: 36000 },
@@ -791,11 +792,80 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                endAt: pastEnd,
                resultsLockedAt: expect.any(Date),
                lockedMaxCountedDailyStudySeconds: 50_400,
+               lockedCapChallengeHoursAtTarget: true,
             },
          });
          expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
             where: { id: { in: ["p_expired_1"] } },
             data: { status: "NORMAL" },
+         });
+      });
+
+      it("caps participant contribution to teamTotals at targetSeconds on lock when capChallengeHoursAtTarget is enabled", async () => {
+         const pastEnd = new Date(Date.now() - 3600000);
+         vi.mocked(prisma.yptCronSettings.findUnique).mockResolvedValueOnce({
+            id: "default",
+            capChallengeHoursAtTarget: true,
+         } as never);
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+            id: "c_capped_lock",
+            title: "Capped Lock Battle",
+            format: "TEAM_VS_TEAM",
+            startAt: new Date(Date.now() - 7 * 86400000),
+            endAt: pastEnd,
+            resultsLockedAt: null,
+            teams: [{ id: "t_a" }, { id: "t_b" }],
+            participants: [
+               {
+                  id: "p_a",
+                  userId: "u_a",
+                  teamId: "t_a",
+                  targetSeconds: 72_000, // 20h target
+                  status: "NORMAL",
+                  // 2 days of 45,000s = 90,000s (25h) -> capped at 72,000s (20h)
+                  dailyStudyLogs: [
+                     { durationSeconds: 45_000 },
+                     { durationSeconds: 45_000 },
+                  ],
+                  punishmentRecords: [],
+               },
+               {
+                  id: "p_b",
+                  userId: "u_b",
+                  teamId: "t_b",
+                  targetSeconds: 82_800, // 23h target
+                  status: "NORMAL",
+                  // 82,800s (23h) > capped 20h of Team A
+                  dailyStudyLogs: [
+                     { durationSeconds: 45_000 },
+                     { durationSeconds: 37_800 },
+                  ],
+                  punishmentRecords: [],
+               },
+            ],
+         } as never);
+         vi.mocked(prisma.task.findMany).mockResolvedValue([] as never);
+         vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
+            id: "c_capped_lock",
+            title: "Capped Lock Battle",
+            startAt: new Date(Date.now() - 7 * 86400000),
+            endAt: pastEnd,
+            resultsLockedAt: new Date(),
+         } as never);
+
+         await lockChallengeResults("c_capped_lock", {
+            id: "admin_host",
+            username: "HostAdmin",
+         });
+
+         // Team B wins (82,800s > capped 72,000s), so p_b is saved and p_a is punished
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_b"] } },
+            data: { status: "NORMAL" },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_a"] } },
+            data: { status: "PUNISHED" },
          });
       });
 
@@ -953,6 +1023,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: {
                resultsLockedAt: null,
                lockedMaxCountedDailyStudySeconds: null,
+               lockedCapChallengeHoursAtTarget: null,
                endAt: new Date("2026-10-12T00:00:00.000Z"),
             },
          });
@@ -1024,6 +1095,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: {
                resultsLockedAt: null,
                lockedMaxCountedDailyStudySeconds: null,
+               lockedCapChallengeHoursAtTarget: null,
                endAt: explicitEndAt,
             },
          });

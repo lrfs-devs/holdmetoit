@@ -46,6 +46,8 @@ export interface ScoreboardStandingEntry {
    teamIcon: string | null;
    totalLoggedSeconds: number;
    totalLoggedClock: string;
+   /** Uncapped sum of daily study logs (used by Challenge Wrapped to show real hours studied). */
+   rawTotalLoggedSeconds?: number;
    todayLoggedSeconds: number;
    todayLoggedClock: string;
    targetSeconds: number;
@@ -93,6 +95,7 @@ export interface ChallengeScoreboardViewModel {
       maxDailyStudySeconds: number;
       minWeeklyTargetSeconds?: number;
       maxWeeklyTargetSeconds?: number;
+      capChallengeHoursAtTarget?: boolean;
    };
    currentUser: {
       isLoggedIn: boolean;
