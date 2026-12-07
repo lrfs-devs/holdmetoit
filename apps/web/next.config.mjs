@@ -46,10 +46,10 @@ const nextConfig = {
    // discord.js ships undici/ws-backed runtime code; keep it out of the
    // server bundle and resolve it from node_modules instead.
    serverExternalPackages: ["@holdmetoit/discord", "discord.js"],
-   // Ship the changelog source with the serverless function so the dynamic
-   // /changelog route can read it at runtime.
+   // Ship the changelog source with serverless routes so RootLayout and /changelog
+   // can resolve changelog entries and revisions at runtime.
    outputFileTracingIncludes: {
-      "/changelog": ["../../CHANGELOG.md"],
+      "/**": ["../../CHANGELOG.md"],
    },
    experimental: {
       serverActions: {

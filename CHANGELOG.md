@@ -5,6 +5,106 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-07
+
+### Unread changelog indicator [user]
+
+Added a subtle unread indicator on the Changelog navigation link when new product updates are published. Your seen revision is stored locally and clears automatically once you visit `/changelog`.
+
+## 2026-12-06
+
+### Remember last task category & copy individual tasks [user]
+
+The cockpit now remembers your last selected task category locally across sessions. Each task context menu also includes a **Copy Task** action, with read-only context menus available on locked weekly goals.
+
+### Stabilized feature flags retired [internal]
+
+Decommissioned stabilized feature flags (`challenge_withdrawal_v1`, `challenge_wrapped_v1`, `platform_username`, `mandatory_feedback_v1`) and pruned unused repository scripts.
+
+## 2026-12-05
+
+### Multi-task paste in Add Todo modal [user]
+
+Paste multiple newline-separated tasks into the Add Todo modal with split-field title/description parsing, shared category and status assignment, and fault-tolerant batch sync.
+
+## 2026-12-04
+
+### Platform feedback surveys & polls [user]
+
+Added participant feedback popups supporting text questions and single-choice polls, with local draft autosave and session dismissal.
+
+### Locked previous-challenge weekly goals fix [user]
+
+Results-locked weekly goals from previous challenges now render reliably in the study cockpit.
+
+### Platform Settings & Feedback management consoles [internal]
+
+Added database-backed `YptCronSettings` with a DevBoard Platform Settings tab and audit drawer for runtime cron/cap/economy controls, alongside the admin Platform Feedback editor and aggregate poll results console.
+
+## 2026-12-02
+
+### Daily counted study cap raised to 14 hours [user]
+
+Raised the daily counted study cap for challenge leaderboards from 12 hours to 14 hours.
+
+### Unified challenge-participant & study-log CLI [internal]
+
+Added a consolidated operator CLI script for managing challenge participants and study logs.
+
+## 2026-11-10
+
+### Streamlined Wrapped survey & join reason [user]
+
+Streamlined the post-challenge Wrapped survey flow with a single-word join reason.
+
+## 2026-11-09
+
+### 1-click Discord Markdown task export [user]
+
+Export your daily and weekly task boards directly to formatted Discord Markdown from the cockpit.
+
+### Immediate challenge lockdown at end time [user]
+
+Removed the 6-hour post-challenge grace period so challenges lock immediately when their timer ends.
+
+### Auth role revalidation & security hardening [internal]
+
+Added Discord role revalidation, shortened session lifetimes, restricted admin role editing, and resolved security advisories.
+
+## 2026-11-07
+
+### Canonical /@username profiles & Discord embeds [user]
+
+Launched canonical `/@<username>` profile URLs with unified challenge participant navigation and rich Discord Open Graph embeds.
+
+## 2026-11-06
+
+### Platform usernames & unified profile settings [user]
+
+Added custom platform usernames with live availability checks and a 7-day change cooldown, and consolidated audio and mascot preferences into `/profile?tab=settings`.
+
+### Day-by-day leaderboard filtering [user]
+
+Challenge leaderboards now include a day filter so you can inspect standings and stats for any individual challenge day.
+
+### Next.js 16, React 19 & Prisma 7 upgrade [internal]
+
+Upgraded the web app and database stack to Next.js 16, React 19, and Prisma 7 with the `pg` driver adapter, configurable TLS/CA validation, and feedback URL/mention sanitization.
+
+## 2026-11-03
+
+### Customizable Wrapped doodle mascots [user]
+
+Added Doodle Cat, Doodle Dog, and Doodle Bunny companion mascots alongside Googly Eyes, complete with a selector in Profile Settings.
+
+### 24-hour edit lock on challenge-linked weekly goals [user]
+
+Challenge-linked weekly goals now lock 24 hours after creation to protect accountability commitments while keeping completion toggles open.
+
+### Changelog audience filtering & sanitized client errors [internal]
+
+Added admin audience filter controls on `/changelog`, hardened markdown path resolution, and standardized correlation-ID error sanitization across web actions and the Tasker bot.
+
 ## 2026-11-02
 
 ### Preferences hub & completion sound effect [user]

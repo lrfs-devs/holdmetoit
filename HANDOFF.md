@@ -3327,3 +3327,23 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
       - `npm run test:web`: ✅ 276 test files (2,922 tests) passing.
       - `npm run build:web`: ✅ Production build clean.
 - **NEXT STEP:** Apply migration `20261206000000_decommission_stabilized_feature_flags` (`npm run db:migrate`) against target databases and open PR from `chore/scripts-and-feature-flag-cleanup` to `dev`.
+
+### Session 225 — 2026-12-07 (feat(changelog): update post-Nov 2 changelog & localStorage revision-based unread indicator — on `changelog_unread_indicator_plan`)
+
+- **Context & Objectives:** Update `CHANGELOG.md` from `2026-11-03` through `2026-12-07` and implement an audience-scoped, `localStorage` + revision-based unread changelog indicator on the global `AppHeader` link.
+- **Changes Completed:**
+   1. **Changelog Content (`CHANGELOG.md`):**
+      - Added dated release entries (`2026-11-03` through `2026-12-07`) covering Doodle Wrapped mascots, 24h weekly goal locks, audience filtering & error sanitization, day-by-day leaderboard filtering, Next.js 16 / React 19 / Prisma 7 upgrade, platform usernames & canonical `/@username` profiles, unified `/profile?tab=settings`, 1-click Discord Markdown export, immediate challenge end lockdown, 14h daily study cap, Platform Settings & Feedback consoles, multi-task paste, remembered task category, per-todo Copy Task, stabilized flag decommissioning, and this unread indicator.
+   2. **Pure Domain Revision Engine (`apps/web/features/changelog/domain/changelog.ts`):**
+      - Added `ChangelogRevisionScope`, `ChangelogRevisions`, `computeChangelogRevision` (`<latestDate>:<entryCount>:<fnv1aHex>`), `getChangelogRevisions`, `resolveViewerRevision`, and `hasUnreadChangelog` (Law L7).
+   3. **Server Caching, Bundle Tracing & Client Persistence (`apps/web/features/changelog/data/`, `apps/web/next.config.mjs`):**
+      - Updated `changelog.repository.ts` with `(filePath, mtimeMs)` caching, `/*turbopackIgnore: true*/` dynamic `fs` guards, and `getLatestChangelogRevisions()`.
+      - Widened `outputFileTracingIncludes` in `apps/web/next.config.mjs` to `"/**": ["../../CHANGELOG.md"]`.
+      - Created `changelog-storage.ts` (`holdmetoit:changelog_seen_revisions`) with SSR guards, corrupted JSON recovery, restricted storage fallback, and cross-tab (`storage`) + same-tab (`holdmetoit:changelog-seen-updated`) event sync.
+   4. **Header Indicator & Page Mark-Seen (`apps/web/app/layout.tsx`, `apps/web/components/ui/header.tsx`, `apps/web/app/changelog/page.tsx`, `apps/web/features/changelog/presentation/`):**
+      - Added `useChangelogUnread` (`useSyncExternalStore` returning `false` on SSR).
+      - Passed `{ user, all: isActualAdmin ? revisions.all : null }` from `RootLayout` to `AppHeader`.
+      - Added static semantic-token unread dot (`bg-brand-1`, `data-testid="changelog-unread-indicator"`) to the `/changelog` nav link and marked active revision(s) seen on `ChangelogView` mount.
+   5. **Docs & Tests:**
+      - Created `docs/changelog/README.md` and added tests across `changelog.test.ts`, `changelog-storage.test.ts`, `changelog-view.test.tsx`, `header.test.tsx`, `header.unread.test.tsx`, and `next.config.test.ts`.
+- **NEXT STEP:** Open PR from `changelog_unread_indicator_plan` to `dev`.
