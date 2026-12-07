@@ -39,6 +39,7 @@ export interface RawYptSettingsRow {
    coinSecondsPerCoin?: number | null;
    minWeeklyTargetSeconds?: number | null;
    maxWeeklyTargetSeconds?: number | null;
+   capChallengeHoursAtTarget?: boolean | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -117,6 +118,7 @@ export function resolveYptSettings(
       coinSecondsPerCoin: SECONDS_PER_COIN,
       minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
       maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
+      capChallengeHoursAtTarget: true,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -175,6 +177,10 @@ export function resolveYptSettings(
       maxWeeklyTargetSeconds:
          typeof row?.maxWeeklyTargetSeconds === "number"
             ? row.maxWeeklyTargetSeconds
+            : null,
+      capChallengeHoursAtTarget:
+         typeof row?.capChallengeHoursAtTarget === "boolean"
+            ? row.capChallengeHoursAtTarget
             : null,
    };
 
@@ -260,6 +266,9 @@ export function resolveYptSettings(
       ),
       minWeeklyTargetSeconds: weeklyTargetBounds.minSeconds,
       maxWeeklyTargetSeconds: weeklyTargetBounds.maxSeconds,
+      capChallengeHoursAtTarget:
+         overrides.capChallengeHoursAtTarget ??
+         fallbacks.capChallengeHoursAtTarget,
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -284,6 +293,7 @@ export function resolveYptSettings(
       coinSecondsPerCoin: resolveSource("coinSecondsPerCoin"),
       minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
       maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
+      capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
    };
 
    return { effective, overrides, fallbacks, sources };

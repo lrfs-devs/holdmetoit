@@ -312,6 +312,10 @@ export async function updateYptCronSettings(
                if (input.maxWeeklyTargetSeconds !== undefined) {
                   data.maxWeeklyTargetSeconds = input.maxWeeklyTargetSeconds;
                }
+               if (input.capChallengeHoursAtTarget !== undefined) {
+                  data.capChallengeHoursAtTarget =
+                     input.capChallengeHoursAtTarget;
+               }
 
                // Persist a widened upper bound when the effective range leaves no
                // whole-hour target for the enrollment modal to submit.
@@ -399,6 +403,8 @@ function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
          return { minWeeklyTargetSeconds: null };
       case "maxWeeklyTargetSeconds":
          return { maxWeeklyTargetSeconds: null };
+      case "capChallengeHoursAtTarget":
+         return { capChallengeHoursAtTarget: null };
       default:
          throw new Error(`Unknown YPT setting field: ${String(field)}`);
    }
