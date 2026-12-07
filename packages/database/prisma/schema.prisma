@@ -136,6 +136,10 @@ model Challenge {
   /// settled standings stay stable across later platform-settings changes.
   lockedMaxCountedDailyStudySeconds Int?
 
+  /// Snapshot of capChallengeHoursAtTarget used when results were locked, so
+  /// settled standings stay stable across later platform-settings changes.
+  lockedCapChallengeHoursAtTarget Boolean?
+
   hostId String?
   host   User?   @relation("ChallengeHost", fields: [hostId], references: [id], onDelete: SetNull)
 
@@ -1182,6 +1186,7 @@ model YptCronSettings {
   coinSecondsPerCoin          Int?
   minWeeklyTargetSeconds      Int?
   maxWeeklyTargetSeconds      Int?
+  capChallengeHoursAtTarget   Boolean?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt
