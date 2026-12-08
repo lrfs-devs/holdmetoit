@@ -874,6 +874,7 @@ export function ChallengeManageTab({
                      </Label>
                      <ChallengeDescriptionEditor
                         id="manage-challenge-description"
+                        format={challenge.format}
                         value={description}
                         onChange={setDescription}
                         disabled={isBusy}

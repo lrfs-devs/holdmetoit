@@ -8,9 +8,11 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
+import { getChallengeDescriptionTemplate } from "@/features/challenges/domain/challenge-description";
 import { ChallengeImageInput } from "./challenge-image-input";
 import { ChallengeImageCropper } from "./challenge-image-cropper";
 import { ChallengeCreatorWizard } from "./challenge-creator-wizard";
+import { ChallengeDescriptionEditor } from "./challenge-description-editor";
 import { ChallengeManageTab } from "./challenge-manage-tab";
 import { Button } from "@/components/ui/button";
 
@@ -497,6 +499,54 @@ describe("ChallengeImageInput upload callbacks", () => {
 });
 
 describe("independent challenge form fields", () => {
+   it("switches the default description by format, keeps edits, and submits the selected template after reset", async () => {
+      const renderWizard = () => liveRender(ChallengeCreatorWizard);
+      const editor = (tree: ReactElement) =>
+         find(tree, (element) => element.type === ChallengeDescriptionEditor);
+      const chooseFormat = (tree: ReactElement, label: string) =>
+         find(
+            tree,
+            (element) =>
+               element.type === "button" &&
+               elements(element.props.children).some(
+                  (child) => child.props.children === label
+               )
+         ).props.onClick();
+
+      let tree = renderWizard();
+      expect(editor(tree).props.value).toBe(
+         getChallengeDescriptionTemplate("TEAM_VS_TEAM")
+      );
+      chooseFormat(tree, "Duos Battle");
+      tree = renderWizard();
+      expect(editor(tree).props.value).toBe(
+         getChallengeDescriptionTemplate("DUOS")
+      );
+      editor(tree).props.onChange("Custom challenge instructions");
+      chooseFormat(tree, "Solos FFA");
+      tree = renderWizard();
+      expect(editor(tree).props.value).toBe("Custom challenge instructions");
+      editor(tree).props.onChange(getChallengeDescriptionTemplate("SOLOS"));
+      tree = renderWizard();
+      expect(editor(tree).props.value).toBe(
+         getChallengeDescriptionTemplate("SOLOS")
+      );
+
+      chooseFormat(tree, "Duos Battle");
+      tree = renderWizard();
+      image(tree, "event-banner").props.onChange(banner);
+      tree = renderWizard();
+      tree.props.onSubmit({ preventDefault: vi.fn() });
+      await vi.waitFor(() =>
+         expect(mocks.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+               format: "DUOS",
+               description: getChallengeDescriptionTemplate("DUOS"),
+            })
+         )
+      );
+   });
+
    it("renders both fields in the wizard and uses raw saved images in Manage", () => {
       const wizardHtml = renderToStaticMarkup(
          createElement(ChallengeCreatorWizard)

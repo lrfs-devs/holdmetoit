@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-   DEFAULT_CHALLENGE_DESCRIPTION,
+   getChallengeDescriptionTemplate,
+   LEGACY_CHALLENGE_DESCRIPTION,
    parseChallengeDescription,
    resolveChallengeDescription,
 } from "./challenge-description";
@@ -130,28 +131,44 @@ describe("parseChallengeDescription", () => {
 });
 
 describe("resolveChallengeDescription", () => {
-   it("falls back to the default for null, undefined, and blank values", () => {
-      expect(resolveChallengeDescription(null)).toBe(
-         DEFAULT_CHALLENGE_DESCRIPTION
-      );
-      expect(resolveChallengeDescription(undefined)).toBe(
-         DEFAULT_CHALLENGE_DESCRIPTION
-      );
-      expect(resolveChallengeDescription("   \n  ")).toBe(
-         DEFAULT_CHALLENGE_DESCRIPTION
-      );
-   });
+   it.each([
+      ["TEAM_VS_TEAM", "If you belong to a house", "Houses tied for first"],
+      ["DUOS", "If you belong to a pair", "Pairs tied for first"],
+      ["SOLOS", "personal study target", "regardless of your leaderboard rank"],
+   ] as const)(
+      "generates the %s template and uses it for blank or legacy descriptions",
+      (format, rule, rankCondition) => {
+         const template = getChallengeDescriptionTemplate(format);
+
+         expect(template).toContain("# How it works");
+         expect(template).toContain("# Results & forfeits");
+         expect(template).toContain("\n---\n");
+         expect(template).toContain(
+            "[Yeolpumta (YPT) group](https://link.yeolpumta.com)"
+         );
+         expect(template).toContain(rule);
+         expect(template).toContain(rankCondition);
+         expect(template.length).toBeLessThan(5000);
+
+         for (const source of [
+            null,
+            undefined,
+            "   \n  ",
+            LEGACY_CHALLENGE_DESCRIPTION.replace(/\n/g, "\r\n"),
+         ]) {
+            expect(resolveChallengeDescription(source, format)).toBe(template);
+         }
+      }
+   );
 
    it("returns custom descriptions trimmed", () => {
-      expect(resolveChallengeDescription("  # Custom  ")).toBe("# Custom");
+      expect(resolveChallengeDescription("  # Custom  ", "SOLOS")).toBe(
+         "# Custom"
+      );
    });
 
-   it("uses only supported syntax in the default template", () => {
-      expect(DEFAULT_CHALLENGE_DESCRIPTION).toContain("# How it works");
-      expect(DEFAULT_CHALLENGE_DESCRIPTION).toContain("# Prizes & Rewards");
-      expect(DEFAULT_CHALLENGE_DESCRIPTION).toContain("\n---\n");
-      expect(DEFAULT_CHALLENGE_DESCRIPTION).toContain(
-         "[Yeolpumta (YPT) group](https://link.yeolpumta.com)"
-      );
+   it("preserves custom edits made to the old stock description", () => {
+      const edited = `${LEGACY_CHALLENGE_DESCRIPTION}\n\nCustom host note.`;
+      expect(resolveChallengeDescription(edited, "DUOS")).toBe(edited);
    });
 });

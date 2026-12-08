@@ -33,6 +33,10 @@ Challenge feedback invitations now explain that admins can identify written resp
 
 ## 2026-12-07
 
+### Challenge description templates by format [user]
+
+Team vs Team, Duos, and Solos challenges now have their own description templates and format badges. Hosts can edit the starting text or restore the recommended template.
+
 ### Weekly target cap on challenge leaderboards [user]
 
 Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.

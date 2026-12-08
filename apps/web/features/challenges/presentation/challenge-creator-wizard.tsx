@@ -23,14 +23,16 @@ import { createChallengeAction } from "@/features/challenges/api/challenge-admin
 import { discardChallengeImageUploadAction } from "@/features/challenges/api/punishment-pfp.actions";
 import { ChallengeImageInput } from "@/features/challenges/presentation/challenge-image-input";
 import { ChallengeDescriptionEditor } from "@/features/challenges/presentation/challenge-description-editor";
-import { DEFAULT_CHALLENGE_DESCRIPTION } from "@/features/challenges/domain/challenge-description";
+import {
+   CHALLENGE_FORMAT_DETAILS,
+   getChallengeDescriptionTemplate,
+} from "@/features/challenges/domain/challenge-description";
+import type { ChallengeFormat } from "@/features/challenges/domain/challenge-lifecycle";
 import {
    formatDateToUtcInputString,
    isUtcDateRangeValid,
    parseUtcInputStringToIso,
 } from "@/features/challenges/domain/challenge-date-time";
-
-type Format = "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
 
 interface TeamConfig {
    name: string;
@@ -90,11 +92,13 @@ const PRESET_THEMES: Record<string, { label: string; teams: TeamConfig[] }> = {
 /** Renders the multi-step host challenge creation wizard. */
 export function ChallengeCreatorWizard() {
    const router = useRouter();
-   const [format, setFormat] = useState<Format>("TEAM_VS_TEAM");
+   const [format, setFormat] = useState<ChallengeFormat>("TEAM_VS_TEAM");
    const [title, setTitle] = useState("");
-   const [description, setDescription] = useState(
-      DEFAULT_CHALLENGE_DESCRIPTION
+   const [customDescription, setCustomDescription] = useState<string | null>(
+      null
    );
+   const recommendedDescription = getChallengeDescriptionTemplate(format);
+   const description = customDescription ?? recommendedDescription;
    const [startAt, setStartAt] = useState(() => {
       const d = new Date();
       d.setMinutes(0, 0, 0);
@@ -134,7 +138,7 @@ export function ChallengeCreatorWizard() {
       }
    };
 
-   const handleFormatChange = (newFormat: Format) => {
+   const handleFormatChange = (newFormat: ChallengeFormat) => {
       setFormat(newFormat);
       if (newFormat === "SOLOS") {
          setTeams([
@@ -256,6 +260,7 @@ export function ChallengeCreatorWizard() {
                <button
                   type="button"
                   onClick={() => handleFormatChange("TEAM_VS_TEAM")}
+                  aria-pressed={format === "TEAM_VS_TEAM"}
                   className={`flex flex-col items-start p-4 rounded-xl border text-left transition-all ${
                      format === "TEAM_VS_TEAM"
                         ? "border-white bg-surface-primary shadow-md"
@@ -269,8 +274,7 @@ export function ChallengeCreatorWizard() {
                      </span>
                   </div>
                   <span className="text-xs text-text-secondary leading-relaxed">
-                     Divide participants into houses. Settle cumulative deficit
-                     balances collectively.
+                     {CHALLENGE_FORMAT_DETAILS.TEAM_VS_TEAM.summary}
                   </span>
                </button>
 
@@ -278,6 +282,7 @@ export function ChallengeCreatorWizard() {
                <button
                   type="button"
                   onClick={() => handleFormatChange("DUOS")}
+                  aria-pressed={format === "DUOS"}
                   className={`flex flex-col items-start p-4 rounded-xl border text-left transition-all ${
                      format === "DUOS"
                         ? "border-white bg-surface-primary shadow-md"
@@ -291,8 +296,7 @@ export function ChallengeCreatorWizard() {
                      </span>
                   </div>
                   <span className="text-xs text-text-secondary leading-relaxed">
-                     Buddy up. Complete joint schedules. If one partner falters,
-                     both earn the forfeit.
+                     {CHALLENGE_FORMAT_DETAILS.DUOS.summary}
                   </span>
                </button>
 
@@ -300,6 +304,7 @@ export function ChallengeCreatorWizard() {
                <button
                   type="button"
                   onClick={() => handleFormatChange("SOLOS")}
+                  aria-pressed={format === "SOLOS"}
                   className={`flex flex-col items-start p-4 rounded-xl border text-left transition-all ${
                      format === "SOLOS"
                         ? "border-white bg-surface-primary shadow-md"
@@ -313,8 +318,7 @@ export function ChallengeCreatorWizard() {
                      </span>
                   </div>
                   <span className="text-xs text-text-secondary leading-relaxed">
-                     Every scholar for themselves. Complete personal targets or
-                     face public punishment.
+                     {CHALLENGE_FORMAT_DETAILS.SOLOS.summary}
                   </span>
                </button>
             </div>
@@ -355,8 +359,13 @@ export function ChallengeCreatorWizard() {
                </Label>
                <ChallengeDescriptionEditor
                   id="wizard-challenge-description"
+                  format={format}
                   value={description}
-                  onChange={setDescription}
+                  onChange={(value) =>
+                     setCustomDescription(
+                        value === recommendedDescription ? null : value
+                     )
+                  }
                   disabled={isSubmitting}
                />
             </div>
