@@ -197,6 +197,43 @@ describe("challenge-admin actions (FEAT-CHAL-02, FEAT-CHAL-05)", () => {
             expect(result.code).toBe("FORBIDDEN_NOT_ADMIN");
          }
       });
+
+      it("rejects zero or out-of-range targetSeconds before calling adminEnrollParticipant", async () => {
+         vi.mocked(requireAdminModule.requireAdminUser).mockResolvedValue(
+            ADMIN as never
+         );
+
+         const zeroResult = await adminEnrollParticipantAction({
+            challengeId: "c_1",
+            userId: "u_2",
+            teamId: "t_1",
+            targetSeconds: 0,
+            reason: "Zero target attempt",
+         });
+
+         expect(zeroResult).toEqual({
+            ok: false,
+            code: "TARGET_TOO_LOW",
+            message: "Weekly target must be at least 1 hour.",
+         });
+
+         const highResult = await adminEnrollParticipantAction({
+            challengeId: "c_1",
+            userId: "u_2",
+            teamId: "t_1",
+            targetSeconds: 400_000,
+            reason: "Excessive target attempt",
+         });
+
+         expect(highResult).toEqual({
+            ok: false,
+            code: "TARGET_TOO_HIGH",
+            message: "Weekly target cannot exceed 105 hours.",
+         });
+         expect(
+            challengeAdminRepo.adminEnrollParticipant
+         ).not.toHaveBeenCalled();
+      });
    });
 
    describe("removeChallengeParticipantAction", () => {
@@ -1253,6 +1290,31 @@ describe("challenge-admin actions (FEAT-CHAL-02, FEAT-CHAL-05)", () => {
             ok: false,
             code: "UPDATE_TARGET_FAILED",
             message: "Failed to update participant target hours.",
+         });
+      });
+
+      it("returns RESULTS_LOCKED when repository throws ChallengeStateError", async () => {
+         const { ChallengeStateError } =
+            await import("@/features/challenges/domain/challenge-lifecycle");
+         vi.mocked(
+            challengeAdminRepo.adminUpdateParticipantTarget
+         ).mockRejectedValueOnce(
+            new ChallengeStateError(
+               "Results are locked. Unlock challenge results before editing target hours."
+            )
+         );
+
+         const result = await adminUpdateParticipantTargetAction({
+            challengeId: "c_1",
+            participantId: "p_1",
+            hours: 20,
+         });
+
+         expect(result).toEqual({
+            ok: false,
+            code: "RESULTS_LOCKED",
+            message:
+               "Results are locked. Unlock challenge results before editing target hours.",
          });
       });
    });

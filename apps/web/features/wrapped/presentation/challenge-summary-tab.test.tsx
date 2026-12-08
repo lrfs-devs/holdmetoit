@@ -177,7 +177,8 @@ describe("ChallengeSummaryTab", () => {
       expect(html).toContain("bg-feedback-error-bg");
       expect(html).toContain("text-feedback-error-text");
       expect(html).toContain("border-feedback-error/40");
-      expect(html).toContain("missed target hours");
+      expect(html).toContain("Punished because:");
+      expect(html).toContain("Missed target hours");
    });
 
    it("renders Excused verdict with Raven theme when participant is excused", () => {

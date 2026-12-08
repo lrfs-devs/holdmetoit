@@ -1300,11 +1300,18 @@ export function ChallengeManageTab({
                                     <Button
                                        type="button"
                                        variant="outline"
+                                       disabled={Boolean(
+                                          challenge.resultsLockedAt
+                                       )}
                                        onClick={() =>
                                           handleOpenTargetOverride(participant)
                                        }
-                                       className="h-9 px-3 rounded-xl border-border-strong bg-surface-nested hover:bg-surface-nested text-white text-xs font-semibold gap-1.5 shrink-0"
-                                       title="Admin: Edit Weekly Target Hours"
+                                       className="h-9 px-3 rounded-xl border-border-strong bg-surface-nested hover:bg-surface-nested text-white text-xs font-semibold gap-1.5 shrink-0 disabled:opacity-50"
+                                       title={
+                                          challenge.resultsLockedAt
+                                             ? "Unlock challenge results to edit weekly target hours"
+                                             : "Admin: Edit Weekly Target Hours"
+                                       }
                                     >
                                        <Target className="h-3.5 w-3.5 text-accent" />
                                        <span>Edit target</span>
@@ -1616,17 +1623,22 @@ export function ChallengeManageTab({
                challenge.studyLimits?.maxCountedDailyStudySeconds
             }
             maxDailyLogSeconds={challenge.studyLimits?.maxDailyStudySeconds}
-            onOpenTargetOverride={() => {
-               if (overrideParticipant) {
-                  const found = challenge.standings.find(
-                     (s) =>
-                        s.participantId === overrideParticipant.participantId
-                  );
-                  if (found) {
-                     handleOpenTargetOverride(found);
-                  }
-               }
-            }}
+            onOpenTargetOverride={
+               challenge.resultsLockedAt
+                  ? undefined
+                  : () => {
+                       if (overrideParticipant) {
+                          const found = challenge.standings.find(
+                             (s) =>
+                                s.participantId ===
+                                overrideParticipant.participantId
+                          );
+                          if (found) {
+                             handleOpenTargetOverride(found);
+                          }
+                       }
+                    }
+            }
          />
 
          {/* Admin Target Override Modal (FEAT-DECL-04) */}

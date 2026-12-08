@@ -33,6 +33,7 @@ describe("mergeSettingsRow", () => {
       assert.strictEqual(resolved.maxCountedDailyStudySeconds, 50400);
       assert.strictEqual(resolved.maxDailyStudySeconds, 72000);
       assert.strictEqual(resolved.maxContinuousSessionSeconds, 14400);
+      assert.strictEqual(resolved.capChallengeHoursAtTarget, true);
       assert.strictEqual(resolved.cronLogRetentionDays, 21);
       assert.strictEqual(resolved.backupEnabled, true);
       assert.strictEqual(resolved.backupCatchUpEnabled, false);
@@ -50,6 +51,7 @@ describe("mergeSettingsRow", () => {
             maxCountedDailyStudySeconds: 43200,
             maxDailyStudySeconds: 64800,
             maxContinuousSessionSeconds: 7200,
+            capChallengeHoursAtTarget: false,
             cronLogRetentionDays: 7,
             backupEnabled: false,
             backupCatchUpEnabled: true,
@@ -66,6 +68,7 @@ describe("mergeSettingsRow", () => {
       assert.strictEqual(resolved.maxCountedDailyStudySeconds, 43200);
       assert.strictEqual(resolved.maxDailyStudySeconds, 64800);
       assert.strictEqual(resolved.maxContinuousSessionSeconds, 7200);
+      assert.strictEqual(resolved.capChallengeHoursAtTarget, false);
       assert.strictEqual(resolved.cronLogRetentionDays, 7);
       assert.strictEqual(resolved.backupEnabled, false);
       assert.strictEqual(resolved.backupCatchUpEnabled, true);

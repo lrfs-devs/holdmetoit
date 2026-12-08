@@ -141,7 +141,10 @@ export async function updateYptSettingsAction(
       if (parsed.data.yptGroupIds !== undefined) {
          resetYptServiceRoster();
       }
-      if (parsed.data.maxCountedDailyStudySeconds !== undefined) {
+      if (
+         parsed.data.maxCountedDailyStudySeconds !== undefined ||
+         parsed.data.capChallengeHoursAtTarget !== undefined
+      ) {
          await invalidateAllChallengeScoreboards();
       }
       revalidateSettingsConsumers();
@@ -193,7 +196,10 @@ export async function resetYptSettingsFieldAction(
       if (parsed.data.field === "yptGroupIds") {
          resetYptServiceRoster();
       }
-      if (parsed.data.field === "maxCountedDailyStudySeconds") {
+      if (
+         parsed.data.field === "maxCountedDailyStudySeconds" ||
+         parsed.data.field === "capChallengeHoursAtTarget"
+      ) {
          await invalidateAllChallengeScoreboards();
       }
       revalidateSettingsConsumers();

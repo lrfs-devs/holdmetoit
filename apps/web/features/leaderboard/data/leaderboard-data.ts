@@ -11,6 +11,7 @@ import {
    type TeamRef,
 } from "@/features/leaderboard/domain/leaderboard";
 import {
+   capChallengeTargetSeconds,
    capDailyStudySeconds,
    formatSecondsToClock,
    formatSecondsToHuman,
@@ -53,6 +54,7 @@ export interface RawChallengePayload {
    deletionTime?: Date | null;
    resultsLockedAt?: Date | null;
    lockedMaxCountedDailyStudySeconds?: number | null;
+   lockedCapChallengeHoursAtTarget?: boolean | null;
    startAt: Date;
    endAt: Date;
    eventBannerUrl: string | null;
@@ -159,12 +161,24 @@ export function buildScoreboardViewModel(
       maxDailyStudySeconds?: number;
       minWeeklyTargetSeconds?: number;
       maxWeeklyTargetSeconds?: number;
+      capChallengeHoursAtTarget?: boolean;
    }
 ): ChallengeScoreboardViewModel {
    const maxCountedDailyStudySeconds =
       limits?.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
    const maxDailyStudySeconds =
       limits?.maxDailyStudySeconds ?? MAX_DAILY_LOG_SECONDS;
+   const capChallengeHoursAtTarget = limits?.capChallengeHoursAtTarget ?? true;
+
+   const calculateCountedChallengeSeconds = (
+      logs: readonly { durationSeconds: number }[],
+      targetSeconds: number
+   ): number =>
+      capChallengeTargetSeconds(
+         sumLoggedSeconds(logs, maxCountedDailyStudySeconds),
+         targetSeconds,
+         capChallengeHoursAtTarget
+      );
    const status = challenge.status ?? calculateChallengeStatus(challenge, now);
    const isResultsLocked = challenge.resultsLockedAt != null;
    const isUpcoming = status === "UPCOMING";
@@ -194,9 +208,9 @@ export function buildScoreboardViewModel(
       return {
          participantId: p.id,
          teamId: p.teamId ?? "no-assigned",
-         loggedSeconds: sumLoggedSeconds(
+         loggedSeconds: calculateCountedChallengeSeconds(
             eligibleLogs,
-            maxCountedDailyStudySeconds
+            p.targetSeconds
          ),
       };
    });
@@ -328,9 +342,9 @@ export function buildScoreboardViewModel(
       : getChallengeDayBuckets(challenge.startAt, now).current.dateKey;
 
    const participantRows = activeParticipants.map((p) => {
-      const totalLoggedSeconds = sumLoggedSeconds(
+      const totalLoggedSeconds = calculateCountedChallengeSeconds(
          p.dailyStudyLogs,
-         maxCountedDailyStudySeconds
+         p.targetSeconds
       );
       const todayLog = p.dailyStudyLogs.find((log) => {
          if (!log.logDate) return false;
@@ -408,6 +422,11 @@ export function buildScoreboardViewModel(
          ? filterLogsBeforeWithdrawal(p.dailyStudyLogs, p.withdrawalAt)
          : p.dailyStudyLogs;
 
+      const dailyCappedTotalLoggedSeconds = sumLoggedSeconds(
+         eligibleParticipantLogs,
+         maxCountedDailyStudySeconds
+      );
+
       const dailyLogs: Record<string, number> = {};
       for (const log of eligibleParticipantLogs) {
          if (log.logDate) {
@@ -437,6 +456,7 @@ export function buildScoreboardViewModel(
             team?.iconEmoji ?? (challenge.format === "SOLOS" ? "⚡" : "⏳"),
          totalLoggedSeconds,
          totalLoggedClock: formatSecondsToClock(totalLoggedSeconds),
+         dailyCappedTotalLoggedSeconds,
          todayLoggedSeconds,
          todayLoggedClock,
          targetSeconds: p.targetSeconds,
@@ -533,6 +553,7 @@ export function buildScoreboardViewModel(
       studyLimits: {
          maxCountedDailyStudySeconds,
          maxDailyStudySeconds,
+         capChallengeHoursAtTarget,
          ...(limits?.minWeeklyTargetSeconds !== undefined
             ? { minWeeklyTargetSeconds: limits.minWeeklyTargetSeconds }
             : {}),
@@ -707,10 +728,20 @@ export async function getChallengeScoreboard(
          ? challenge.lockedMaxCountedDailyStudySeconds
          : settings.maxCountedDailyStudySeconds;
 
+   // Legacy locked challenges settled before lockedCapChallengeHoursAtTarget
+   // existed stay uncapped (false) so historical outcomes never shift.
+   const capChallengeHoursAtTarget =
+      challenge.resultsLockedAt != null
+         ? typeof challenge.lockedCapChallengeHoursAtTarget === "boolean"
+            ? challenge.lockedCapChallengeHoursAtTarget
+            : false
+         : settings.capChallengeHoursAtTarget;
+
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
       maxCountedDailyStudySeconds,
       maxDailyStudySeconds: settings.maxDailyStudySeconds,
       minWeeklyTargetSeconds: settings.minWeeklyTargetSeconds,
       maxWeeklyTargetSeconds: settings.maxWeeklyTargetSeconds,
+      capChallengeHoursAtTarget,
    });
 }
