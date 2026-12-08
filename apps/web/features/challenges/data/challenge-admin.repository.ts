@@ -328,8 +328,8 @@ export async function lockChallengeResults(
 
          const isInWinningTeam =
             isSoloChallenge ||
-            (participant.teamId != null &&
-               winningTeamIds.includes(participant.teamId));
+            participant.teamId == null ||
+            winningTeamIds.includes(participant.teamId);
 
          const outcome = evaluateLockOutcome({
             targetSeconds: participant.targetSeconds,

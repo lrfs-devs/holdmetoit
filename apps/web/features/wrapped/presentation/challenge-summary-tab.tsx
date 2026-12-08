@@ -210,7 +210,9 @@ export function ChallengeSummaryTab({ challenge }: ChallengeSummaryTabProps) {
                      </div>
                      <div className="rounded-xl border border-border-default bg-surface-elevated p-3 sm:p-3.5 space-y-1">
                         <dt className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                           Team share
+                           {viewer.teamResult === "no-team"
+                              ? "Unassigned share"
+                              : "Team share"}
                         </dt>
                         <dd className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-text-primary">
                            {viewer.contributionPercentage}%

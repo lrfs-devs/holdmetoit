@@ -451,12 +451,18 @@ describe("buildChallengeWrappedViewModel", () => {
       expect(wrapped.viewer?.verdict).toBe("excused");
    });
 
-   it("marks teamless participants as no-team", () => {
+   it("evaluates unassigned participants on individual criteria and unassigned aggregate without failing on losing_team", () => {
       const challenge = buildChallenge({
          standings: [
             buildStanding({
                teamId: "no-assigned",
                teamName: "Unassigned",
+               totalLoggedSeconds: 72_000,
+               targetSeconds: 72_000,
+               weeklyTasksCompletedCount: 2,
+               weeklyTasksTotalCount: 2,
+               paceStatus: "punished", // even if a stale lock marked them punished
+               status: "PUNISHED",
             }),
          ],
       });
@@ -464,8 +470,41 @@ describe("buildChallengeWrappedViewModel", () => {
       const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
 
       expect(wrapped.viewer?.teamResult).toBe("no-team");
-      expect(wrapped.viewer?.reasons).toEqual(["losing_team"]);
-      expect(wrapped.viewer?.contributionPercentage).toBe(0);
+      expect(wrapped.viewer?.verdict).toBe("saved");
+      expect(wrapped.viewer?.reasons).toEqual([]);
+      expect(wrapped.viewer?.contributionPercentage).toBe(100);
+   });
+
+   it("splits contributionPercentage proportionally across multiple unassigned participants and fails only on individual criteria", () => {
+      const challenge = buildChallenge({
+         standings: [
+            buildStanding({
+               participantId: "part-1",
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               totalLoggedSeconds: 36_000,
+               targetSeconds: 72_000,
+               weeklyTasksCompletedCount: 2,
+               weeklyTasksTotalCount: 2,
+               paceStatus: "punished",
+            }),
+            buildStanding({
+               participantId: "part-2",
+               userId: "user-2",
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               totalLoggedSeconds: 12_000,
+               targetSeconds: 36_000,
+            }),
+         ],
+      });
+
+      const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
+
+      expect(wrapped.viewer?.teamResult).toBe("no-team");
+      expect(wrapped.viewer?.verdict).toBe("punished");
+      expect(wrapped.viewer?.reasons).toEqual(["hours_deficit"]);
+      expect(wrapped.viewer?.contributionPercentage).toBe(75);
    });
 
    it("displays daily-capped challenge hours from dailyCappedTotalLoggedSeconds while keeping scored team contribution", () => {
