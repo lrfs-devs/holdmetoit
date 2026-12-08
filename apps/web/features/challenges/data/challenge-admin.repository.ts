@@ -1020,62 +1020,70 @@ export interface AdminUpdateParticipantTargetParams {
 export async function adminUpdateParticipantTarget(
    params: AdminUpdateParticipantTargetParams
 ) {
-   const participant = await prisma.challengeParticipant.findUnique({
-      where: { id: params.participantId },
-      include: { user: true, team: true, challenge: true },
-   });
+   return prisma.$transaction(async (tx) => {
+      // Serialise against concurrent lock / unlock transitions on this challenge.
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
 
-   if (!participant) {
-      throw new Error("Participant not found.");
-   }
+      const participant = await tx.challengeParticipant.findUnique({
+         where: { id: params.participantId },
+         include: { user: true, team: true, challenge: true },
+      });
 
-   if (participant.challengeId !== params.challengeId) {
-      throw new Error("Participant does not belong to this challenge.");
-   }
+      if (!participant) {
+         throw new Error("Participant not found.");
+      }
 
-   if (participant.challenge?.resultsLockedAt != null) {
-      throw new ChallengeStateError(
-         "Results are locked. Unlock challenge results before editing target hours."
+      if (participant.challengeId !== params.challengeId) {
+         throw new Error("Participant does not belong to this challenge.");
+      }
+
+      if (participant.challenge?.resultsLockedAt != null) {
+         throw new ChallengeStateError(
+            "Results are locked. Unlock challenge results before editing target hours."
+         );
+      }
+
+      const previousTargetSeconds = participant.targetSeconds;
+
+      const updatedParticipant = await tx.challengeParticipant.update({
+         where: { id: params.participantId },
+         data: { targetSeconds: params.targetSeconds },
+         include: { user: true, team: true, challenge: true },
+      });
+
+      const participantName =
+         participant.user?.displayName ||
+         participant.user?.username ||
+         "Participant";
+
+      const effectiveReason =
+         params.reason?.trim() ||
+         `Host adjusted target hours from ${formatSecondsToClock(previousTargetSeconds)} to ${formatSecondsToClock(params.targetSeconds)}`;
+
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "TARGET_HOURS_OVERRIDE",
+            targetEntityId: participant.id,
+            targetEntityType: "PARTICIPANT",
+            targetEntityName: participantName,
+            challengeId: params.challengeId,
+            previousValue: {
+               targetSeconds: previousTargetSeconds,
+               targetClock: formatSecondsToClock(previousTargetSeconds),
+            },
+            newValue: {
+               targetSeconds: params.targetSeconds,
+               targetClock: formatSecondsToClock(params.targetSeconds),
+            },
+            auditReason: effectiveReason,
+         },
+         { transactionClient: tx }
       );
-   }
 
-   const previousTargetSeconds = participant.targetSeconds;
-
-   const updatedParticipant = await prisma.challengeParticipant.update({
-      where: { id: params.participantId },
-      data: { targetSeconds: params.targetSeconds },
-      include: { user: true, team: true, challenge: true },
+      return updatedParticipant;
    });
-
-   const participantName =
-      participant.user?.displayName ||
-      participant.user?.username ||
-      "Participant";
-
-   const effectiveReason =
-      params.reason?.trim() ||
-      `Host adjusted target hours from ${formatSecondsToClock(previousTargetSeconds)} to ${formatSecondsToClock(params.targetSeconds)}`;
-
-   await recordAuditEvent({
-      actorId: params.admin.id,
-      actorUsername: params.admin.username,
-      actionType: "TARGET_HOURS_OVERRIDE",
-      targetEntityId: participant.id,
-      targetEntityType: "PARTICIPANT",
-      targetEntityName: participantName,
-      challengeId: params.challengeId,
-      previousValue: {
-         targetSeconds: previousTargetSeconds,
-         targetClock: formatSecondsToClock(previousTargetSeconds),
-      },
-      newValue: {
-         targetSeconds: params.targetSeconds,
-         targetClock: formatSecondsToClock(params.targetSeconds),
-      },
-      auditReason: effectiveReason,
-   });
-
-   return updatedParticipant;
 }
 
 export async function removeChallengeParticipant(params: {

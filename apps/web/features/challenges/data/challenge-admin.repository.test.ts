@@ -1733,11 +1733,26 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result.targetSeconds).toBe(90000);
+         expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+         const queryRawOrder = vi.mocked(prisma.$queryRaw).mock
+            .invocationCallOrder[0];
+         const findUniqueOrder = vi.mocked(
+            prisma.challengeParticipant.findUnique
+         ).mock.invocationCallOrder[0];
+         expect(queryRawOrder).toBeLessThan(findUniqueOrder);
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "p_1" },
             data: { targetSeconds: 90000 },
             include: { user: true, team: true, challenge: true },
          });
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+               actionType: "TARGET_HOURS_OVERRIDE",
+               targetEntityId: "p_1",
+            }),
+            { transactionClient: prisma }
+         );
       });
 
       it("rejects when participant is not found", async () => {
