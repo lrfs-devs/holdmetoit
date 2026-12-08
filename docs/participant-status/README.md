@@ -36,7 +36,7 @@ At event conclusion (host lock), the Three-Condition Invariant still applies unc
 
 1. Every challenge-linked weekly task completed.
 2. Declared target hours met.
-3. Team is a winning team.
+3. Team is a winning team (for team-assigned participants; unassigned participants qualify on conditions 1 and 2 alone).
 
 ### 2.3 Law L5 (Admin Override Absolute)
 

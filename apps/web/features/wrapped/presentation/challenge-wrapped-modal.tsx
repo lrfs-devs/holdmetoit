@@ -1323,8 +1323,8 @@ export function ChallengeWrappedModal({
                            <p className="font-sans font-medium text-body md:text-body-lg leading-[1.4] text-text-primary m-0 text-pretty">
                               {chart.bestIndex >= 0 ? (
                                  story.chartCopy.teamResult === "no-team" ? (
-                                    story.chartCopy.contributionPercent ===
-                                    100 ? (
+                                    story.chartCopy
+                                       .isSoleUnassignedContributor ? (
                                        <>
                                           Your best day was{" "}
                                           <span className="font-bold text-feedback-success">
@@ -1332,7 +1332,11 @@ export function ChallengeWrappedModal({
                                           </span>
                                           , and you carried{" "}
                                           <span className="font-bold text-feedback-success">
-                                             100%
+                                             {
+                                                story.chartCopy
+                                                   .contributionPercent
+                                             }
+                                             %
                                           </span>{" "}
                                           of your solo effort.
                                        </>

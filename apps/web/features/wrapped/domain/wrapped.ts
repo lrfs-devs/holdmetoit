@@ -200,6 +200,7 @@ export interface ParticipantWrappedViewModel {
    teamIcon: string | null;
    teamResult: "winner" | "beaten" | "no-team";
    contributionPercentage: number;
+   unassignedParticipantsCount?: number;
    bestDay: WrappedDailyPoint | null;
    timesVsAverage: number | null;
    daily: WrappedDailyPoint[];
@@ -266,6 +267,7 @@ function resolveWrappedLoggedSeconds(
 function buildParticipantWrapped(input: {
    standing: ScoreboardStandingEntry;
    totalParticipants: number;
+   unassignedParticipantsCount: number;
    winningTeamIds: string[];
    teamTotals: Map<string, number>;
    participantTotals: Array<{ participantId: string; totalSeconds: number }>;
@@ -276,6 +278,7 @@ function buildParticipantWrapped(input: {
    const {
       standing,
       totalParticipants,
+      unassignedParticipantsCount,
       winningTeamIds,
       teamTotals,
       participantTotals,
@@ -408,6 +411,7 @@ function buildParticipantWrapped(input: {
       teamIcon: standing.teamIcon,
       teamResult,
       contributionPercentage,
+      unassignedParticipantsCount,
       bestDay,
       timesVsAverage,
       daily,
@@ -451,10 +455,16 @@ export function buildChallengeWrappedViewModel(
    const teamTotals = new Map(
       teams.map((team) => [team.id, team.totalLoggedSeconds])
    );
+   const unassignedStandings = challenge.standings.filter(
+      (standing) => standing.teamId === "no-assigned"
+   );
+   const unassignedParticipantsCount = unassignedStandings.length;
+
    if (!teamTotals.has("no-assigned")) {
-      const unassignedTotalSeconds = challenge.standings
-         .filter((standing) => standing.teamId === "no-assigned")
-         .reduce((sum, standing) => sum + standing.totalLoggedSeconds, 0);
+      const unassignedTotalSeconds = unassignedStandings.reduce(
+         (sum, standing) => sum + standing.totalLoggedSeconds,
+         0
+      );
       if (unassignedTotalSeconds > 0) {
          teamTotals.set("no-assigned", unassignedTotalSeconds);
       }
@@ -494,6 +504,7 @@ export function buildChallengeWrappedViewModel(
       ? buildParticipantWrapped({
            standing: viewerStanding,
            totalParticipants: challenge.standings.length,
+           unassignedParticipantsCount,
            winningTeamIds,
            teamTotals,
            participantTotals,

@@ -541,11 +541,16 @@ describe("ParticipantStatsView", () => {
    it("renders Pace Satisfied instead of 00:00:00 / day when target is met", () => {
       const completedStats: ParticipantStatsViewModel = {
          ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "COMPLETED",
+         },
          accountability: {
             ...mockStats.accountability,
             deficitSeconds: 0,
             requiredDailyPaceSeconds: 0,
             daysRemaining: 0,
+            isCompleted: true,
             statusBadge: "Completed",
          },
       };
@@ -564,6 +569,10 @@ describe("ParticipantStatsView", () => {
    it("renders Event Concluded instead of 00:00:00 / day when event finalized with remaining deficit", () => {
       const finalizedDeficitStats: ParticipantStatsViewModel = {
          ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "COMPLETED",
+         },
          accountability: {
             ...mockStats.accountability,
             deficitSeconds: 7200,
@@ -571,6 +580,7 @@ describe("ParticipantStatsView", () => {
             deficitHuman: "2h",
             requiredDailyPaceSeconds: 0,
             daysRemaining: 0,
+            isCompleted: true,
             isPunished: true,
             statusBadge: "Punished",
          },
@@ -582,6 +592,36 @@ describe("ParticipantStatsView", () => {
 
       expect(html).toContain("Event Concluded");
       expect(html).toContain("Challenge finalized — 2h short of target");
+      expect(html).not.toContain("00:00:00 / day");
+   });
+
+   it("renders active-event fallback instead of Event Concluded when pace is zero on an active event with deficit", () => {
+      const activeZeroPaceStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "ACTIVE",
+         },
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 7200,
+            deficitClock: "02:00:00",
+            deficitHuman: "2h",
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            isCompleted: false,
+            isPunished: false,
+            statusBadge: "Catch-Up",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={activeZeroPaceStats} />
+      );
+
+      expect(html).toContain("Final Stretch");
+      expect(html).toContain("2h needed before challenge concludes");
+      expect(html).not.toContain("Event Concluded");
       expect(html).not.toContain("00:00:00 / day");
    });
 });

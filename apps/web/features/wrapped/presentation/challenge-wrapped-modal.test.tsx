@@ -530,4 +530,34 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).toContain("75%");
       expect(markup).toContain("of the unassigned group&#x27;s growth.");
    });
+
+   it("renders unassigned group share copy even when rounded percentage is 100% if other unassigned participants exist", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 2;
+      const unassigned1 = buildStanding({
+         participantId: "part-1",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 72_000,
+      });
+      const unassigned2 = buildStanding({
+         participantId: "part-2",
+         userId: "user-2",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 100,
+      });
+      const challenge = buildChallenge({}, [unassigned1, unassigned2]);
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).toContain("100%");
+      expect(markup).toContain("of the unassigned group&#x27;s growth.");
+      expect(markup).not.toContain("of your solo effort.");
+   });
 });

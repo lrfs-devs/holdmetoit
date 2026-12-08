@@ -83,6 +83,7 @@ export interface WrappedStory {
       contributionPercent: number;
       teamName: string;
       teamResult: ParticipantWrappedViewModel["teamResult"];
+      isSoleUnassignedContributor: boolean;
       hasData: boolean;
    };
    verdict: WrappedStoryVerdict;
@@ -347,6 +348,9 @@ export function buildWrappedStory(
          contributionPercent: viewer.contributionPercentage,
          teamName: viewer.teamName,
          teamResult: viewer.teamResult,
+         isSoleUnassignedContributor:
+            viewer.teamResult === "no-team" &&
+            viewer.unassignedParticipantsCount === 1,
          hasData: viewer.totalSeconds > 0,
       },
       verdict: buildWrappedVerdict(viewer),

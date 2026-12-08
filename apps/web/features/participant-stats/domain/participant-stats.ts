@@ -316,6 +316,7 @@ export function calculateParticipantAccountability(params: {
       requiredDailyPaceClock: formatSecondsToClock(requiredDailyPaceSeconds),
       requiredDailyPaceHuman: formatSecondsToHuman(requiredDailyPaceSeconds),
       daysRemaining,
+      isCompleted,
       isPunished,
       isPardoned,
       pardonReason,
