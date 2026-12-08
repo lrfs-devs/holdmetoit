@@ -1204,7 +1204,7 @@ describe("ChallengeLeaderboardTab", () => {
          expect(html).toContain('data-testid="admin-pardon-button"');
          expect(html).toContain("Pardon");
          expect(html).toContain("Edit hr");
-         expect(html).toContain("Edit target");
+         expect(html).not.toContain("Edit target");
       });
 
       it("does not render Pardon button for regular participants or spectators (isAdmin: false)", () => {

@@ -351,6 +351,14 @@ const adminEnrollParticipantSchema = z.object({
    reason: z.string().min(3, "Audit reason must be at least 3 characters."),
 });
 
+async function validateTargetWithinPlatformBounds(targetSeconds: number) {
+   const settings = await getEffectiveYptSettings();
+   return validateWeeklyTargetSeconds(targetSeconds, {
+      minSeconds: settings.minWeeklyTargetSeconds,
+      maxSeconds: settings.maxWeeklyTargetSeconds,
+   });
+}
+
 export async function adminEnrollParticipantAction(
    input: z.infer<typeof adminEnrollParticipantSchema>
 ): Promise<AdminActionResult> {
@@ -364,6 +372,17 @@ export async function adminEnrollParticipantAction(
             code: "INVALID_INPUT",
             message:
                parsed.error.issues[0]?.message ?? "Invalid enrollment data.",
+         };
+      }
+
+      const validation = await validateTargetWithinPlatformBounds(
+         parsed.data.targetSeconds
+      );
+      if (!validation.ok) {
+         return {
+            ok: false,
+            code: validation.code,
+            message: validation.message,
          };
       }
 
@@ -801,11 +820,8 @@ export async function adminUpdateParticipantTargetAction(
                  parsed.data.seconds ?? 0
               );
 
-      const settings = await getEffectiveYptSettings();
-      const validation = validateWeeklyTargetSeconds(targetSeconds, {
-         minSeconds: settings.minWeeklyTargetSeconds,
-         maxSeconds: settings.maxWeeklyTargetSeconds,
-      });
+      const validation =
+         await validateTargetWithinPlatformBounds(targetSeconds);
       if (!validation.ok) {
          return {
             ok: false,
@@ -860,6 +876,14 @@ export async function adminUpdateParticipantTargetAction(
          return {
             ok: false,
             code: error.code,
+            message: error.message,
+         };
+      }
+
+      if (error instanceof ChallengeStateError) {
+         return {
+            ok: false,
+            code: "RESULTS_LOCKED",
             message: error.message,
          };
       }

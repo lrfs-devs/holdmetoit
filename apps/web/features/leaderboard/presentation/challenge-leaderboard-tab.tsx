@@ -1594,6 +1594,9 @@ export function ChallengeLeaderboardTab({
                                                       onOpenPardon={
                                                          handleOpenPardon
                                                       }
+                                                      showTargetOverride={
+                                                         !challenge.resultsLockedAt
+                                                      }
                                                       size="sm"
                                                    />
                                                 )}
@@ -1773,6 +1776,9 @@ export function ChallengeLeaderboardTab({
                                                    handleOpenTargetOverride
                                                 }
                                                 onOpenPardon={handleOpenPardon}
+                                                showTargetOverride={
+                                                   !challenge.resultsLockedAt
+                                                }
                                                 size="sm"
                                              />
                                           )}
@@ -1918,7 +1924,10 @@ export function ChallengeLeaderboardTab({
                                              handleOpenTargetOverride
                                           }
                                           onOpenPardon={handleOpenPardon}
-                                          showTargetOverride={!isDailyView}
+                                          showTargetOverride={
+                                             !isDailyView &&
+                                             !challenge.resultsLockedAt
+                                          }
                                           size="sm"
                                        />
                                     )}
@@ -2173,7 +2182,8 @@ export function ChallengeLeaderboardTab({
                                                 }
                                                 onOpenPardon={handleOpenPardon}
                                                 showTargetOverride={
-                                                   !isDailyView
+                                                   !isDailyView &&
+                                                   !challenge.resultsLockedAt
                                                 }
                                              />
                                           </div>
@@ -2220,18 +2230,22 @@ export function ChallengeLeaderboardTab({
                   maxDailyLogSeconds={
                      challenge.studyLimits?.maxDailyStudySeconds
                   }
-                  onOpenTargetOverride={() => {
-                     if (overrideParticipant) {
-                        const found = challenge.standings.find(
-                           (s) =>
-                              s.participantId ===
-                              overrideParticipant.participantId
-                        );
-                        if (found) {
-                           handleOpenTargetOverride(found);
-                        }
-                     }
-                  }}
+                  onOpenTargetOverride={
+                     challenge.resultsLockedAt
+                        ? undefined
+                        : () => {
+                             if (overrideParticipant) {
+                                const found = challenge.standings.find(
+                                   (s) =>
+                                      s.participantId ===
+                                      overrideParticipant.participantId
+                                );
+                                if (found) {
+                                   handleOpenTargetOverride(found);
+                                }
+                             }
+                          }
+                  }
                />
 
                <AdminTargetOverrideModal

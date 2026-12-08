@@ -1770,5 +1770,29 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             })
          ).rejects.toThrow("Participant does not belong to this challenge.");
       });
+
+      it("rejects target edits once challenge results are locked", async () => {
+         vi.mocked(prisma.challengeParticipant.findUnique).mockResolvedValue({
+            id: "p_1",
+            challengeId: "c_1",
+            targetSeconds: 72000,
+            challenge: {
+               id: "c_1",
+               resultsLockedAt: new Date("2026-10-08T00:00:00.000Z"),
+            },
+         } as never);
+
+         await expect(
+            adminUpdateParticipantTarget({
+               challengeId: "c_1",
+               participantId: "p_1",
+               targetSeconds: 90000,
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).rejects.toThrow(
+            "Results are locked. Unlock challenge results before editing target hours."
+         );
+         expect(prisma.challengeParticipant.update).not.toHaveBeenCalled();
+      });
    });
 });

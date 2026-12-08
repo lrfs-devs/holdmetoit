@@ -1033,6 +1033,12 @@ export async function adminUpdateParticipantTarget(
       throw new Error("Participant does not belong to this challenge.");
    }
 
+   if (participant.challenge?.resultsLockedAt != null) {
+      throw new ChallengeStateError(
+         "Results are locked. Unlock challenge results before editing target hours."
+      );
+   }
+
    const previousTargetSeconds = participant.targetSeconds;
 
    const updatedParticipant = await prisma.challengeParticipant.update({
