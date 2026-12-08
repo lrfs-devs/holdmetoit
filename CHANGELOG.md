@@ -11,6 +11,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
 
+### Unassigned scholars in team battles & accountability pace clarity [user]
+
+Unassigned participants in team battles are now evaluated on their individual target hours and weekly tasks instead of failing automatically for having no team, Challenge Wrapped accurately shows their solo or unassigned group contribution share, and accountability stats now clearly display **Pace Satisfied** or **Event Concluded** instead of `00:00:00 / day` once goals are met or a challenge ends.
+
 ### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
 Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
