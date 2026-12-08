@@ -17,7 +17,7 @@ Punished verdicts now highlight cleared target hours in green when you met your 
 
 ### Platform Settings toggle & lock snapshots for weekly target cap [internal]
 
-Added `capChallengeHoursAtTarget` (default enabled) to `YptCronSettings` and the DevBoard Platform Settings console with scoreboard cache invalidation and immutable `Challenge.lockedCapChallengeHoursAtTarget` snapshots at challenge lock.
+Added `capChallengeHoursAtTarget` (default enabled) to `YptCronSettings` and the DevBoard Platform Settings console with scoreboard cache invalidation, immutable `Challenge.lockedCapChallengeHoursAtTarget` snapshots on host and bot challenge locks, and legacy locked challenge backfill/re-settlement.
 
 ### Restored mandatory challenge feedback feature flag [internal]
 

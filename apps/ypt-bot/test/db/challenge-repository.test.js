@@ -1166,6 +1166,32 @@ describe("reconcileChallengeAccountability (Law L6 / GH-#217)", () => {
          );
          assert.deepStrictEqual(uncappedResult.savedParticipantIds, ["p-a"]);
          assert.deepStrictEqual(uncappedResult.punishedParticipantIds, ["p-b"]);
+
+         // Legacy locked row (resultsLockedAt set, lockedCapChallengeHoursAtTarget null)
+         // still applies effective capChallengeHoursAtTarget unless lockedCapChallengeHoursAtTarget is explicitly false.
+         mockCapChallenge.resultsLockedAt = new Date(
+            "2026-10-10T00:00:00.000Z"
+         );
+         mockCapChallenge.lockedCapChallengeHoursAtTarget = null;
+         const legacyLockedCappedResult =
+            await reconcileChallengeAccountability(
+               "chal-weekly-cap",
+               new Date(),
+               undefined,
+               {
+                  settings: {
+                     maxCountedDailyStudySeconds: 50_400,
+                     capChallengeHoursAtTarget: true,
+                  },
+               }
+            );
+         assert.deepStrictEqual(legacyLockedCappedResult.savedParticipantIds, [
+            "p-b",
+         ]);
+         assert.deepStrictEqual(
+            legacyLockedCappedResult.punishedParticipantIds,
+            ["p-a"]
+         );
       } finally {
          prisma.$transaction = origTransaction;
          prisma.challenge.findUnique = origChallengeFindUnique;

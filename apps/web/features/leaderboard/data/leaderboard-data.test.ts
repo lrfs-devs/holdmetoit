@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
    buildScoreboardViewModel,
    normalizeScoreboardPayload,
+   resolveScoreboardCapChallengeHoursAtTarget,
    type RawChallengePayload,
 } from "./leaderboard-data";
 
@@ -846,6 +847,52 @@ describe("buildScoreboardViewModel", () => {
          const beesUncapped = uncapped.teams.find((t) => t.id === "team-bees");
          expect(beesUncapped?.totalLoggedSeconds).toBe(336_554);
       });
+   });
+});
+
+describe("resolveScoreboardCapChallengeHoursAtTarget", () => {
+   it("honors explicit locked snapshot booleans when results are locked", () => {
+      expect(
+         resolveScoreboardCapChallengeHoursAtTarget(
+            {
+               resultsLockedAt: new Date("2026-10-08T00:00:00.000Z"),
+               lockedCapChallengeHoursAtTarget: false,
+            },
+            true
+         )
+      ).toBe(false);
+
+      expect(
+         resolveScoreboardCapChallengeHoursAtTarget(
+            {
+               resultsLockedAt: new Date("2026-10-08T00:00:00.000Z"),
+               lockedCapChallengeHoursAtTarget: true,
+            },
+            false
+         )
+      ).toBe(true);
+   });
+
+   it("falls back to effective platform setting for legacy locked challenges with null snapshot", () => {
+      expect(
+         resolveScoreboardCapChallengeHoursAtTarget(
+            {
+               resultsLockedAt: new Date("2026-10-08T00:00:00.000Z"),
+               lockedCapChallengeHoursAtTarget: null,
+            },
+            true
+         )
+      ).toBe(true);
+
+      expect(
+         resolveScoreboardCapChallengeHoursAtTarget(
+            {
+               resultsLockedAt: null,
+               lockedCapChallengeHoursAtTarget: false,
+            },
+            true
+         )
+      ).toBe(true);
    });
 });
 
