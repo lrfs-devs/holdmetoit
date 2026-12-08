@@ -1,27 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
-   ensureWholeHourTargetRange,
+   parseWeeklyTargetHoursToSeconds,
    validateWeeklyTargetSeconds,
 } from "./target-hours.validation";
 
-describe("ensureWholeHourTargetRange", () => {
-   it("widens the upper bound when no whole hour fits the range", () => {
-      expect(ensureWholeHourTargetRange(5_400, 6_300)).toEqual({
-         minSeconds: 5_400,
-         maxSeconds: 7_200,
-      });
+describe("parseWeeklyTargetHoursToSeconds", () => {
+   it.each(["24.5", "24,5"])(
+      "parses %s as 24 hours and 30 minutes",
+      (input) => {
+         expect(parseWeeklyTargetHoursToSeconds(input)).toBe(88_200);
+      }
+   );
+
+   it("parses whole hours and rounds fractional seconds half up", () => {
+      expect(parseWeeklyTargetHoursToSeconds("24")).toBe(86_400);
+      expect(parseWeeklyTargetHoursToSeconds("1.00014")).toBe(3_601);
+      expect(parseWeeklyTargetHoursToSeconds("1.00013")).toBe(3_600);
    });
 
-   it("leaves ranges that already contain a whole hour unchanged", () => {
-      expect(ensureWholeHourTargetRange(3_600, 7_200)).toEqual({
-         minSeconds: 3_600,
-         maxSeconds: 7_200,
-      });
-      expect(ensureWholeHourTargetRange(5_400, 10_800)).toEqual({
-         minSeconds: 5_400,
-         maxSeconds: 10_800,
-      });
-   });
+   it.each(["", "24..5", "24,5.0", "-24.5", "1e2", "24."])(
+      "rejects malformed target %j",
+      (input) => {
+         expect(parseWeeklyTargetHoursToSeconds(input)).toBeNull();
+      }
+   );
 });
 
 describe("validateWeeklyTargetSeconds", () => {

@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
+### Fractional weekly challenge targets [user]
+
+Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
 ### Security response headers and nonce-based CSP [internal]
 
 Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
