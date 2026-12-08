@@ -691,6 +691,38 @@ export function YptSettingsPanel() {
                      {targetValidationError}
                   </p>
                ) : null}
+
+               <Separator className="my-2 bg-border-strong/60" />
+
+               <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
+                  <FieldHeader
+                     label="Cap Challenge Hours at Weekly Target"
+                     source={viewModel.sources.capChallengeHoursAtTarget}
+                     tooltip="When enabled, each participant's counted challenge hours on the leaderboard, team totals, and lock results are capped at their declared weekly target (showing max/max instead of max+x/max). Raw daily logs stay preserved."
+                     onReset={() =>
+                        void handleResetField("capChallengeHoursAtTarget")
+                     }
+                     resetting={resettingField === "capChallengeHoursAtTarget"}
+                  />
+                  <div className="flex items-center justify-between gap-4 pt-1">
+                     <span className="text-xs text-text-secondary">
+                        {draft.capChallengeHoursAtTarget
+                           ? "Capped at weekly target (shows max / max)"
+                           : "Uncapped above weekly target (shows max+x / max)"}
+                     </span>
+                     <Switch
+                        aria-label="Cap Challenge Hours at Weekly Target"
+                        checked={draft.capChallengeHoursAtTarget}
+                        className="data-[state=checked]:bg-feedback-success"
+                        onCheckedChange={(checked) =>
+                           setDraft({
+                              ...draft,
+                              capChallengeHoursAtTarget: checked,
+                           })
+                        }
+                     />
+                  </div>
+               </div>
             </section>
 
             {/* 3. Retention & Database Backups */}

@@ -200,13 +200,34 @@ describe("buildWrappedVerdict", () => {
       const verdict = buildWrappedVerdict(
          buildViewer({
             verdict: "punished",
+            isTargetMet: false,
             reasons: ["hours_deficit", "incomplete_weekly_tasks"],
          })
       );
 
       expect(verdict.stamp).toBe("Punished");
       expect(verdict.headline).toBe("You missed it this time.");
-      expect(verdict.note).toContain("target hours · weekly tasks");
+      expect(verdict.isTargetMet).toBe(false);
+      expect(verdict.reasonLabels).toEqual([
+         "Missed target hours",
+         "Incomplete weekly tasks",
+      ]);
+   });
+
+   it("clarifies when target hours were met but team finished behind", () => {
+      const verdict = buildWrappedVerdict(
+         buildViewer({
+            verdict: "punished",
+            isTargetMet: true,
+            reasons: ["losing_team"],
+         })
+      );
+
+      expect(verdict.stamp).toBe("Punished");
+      expect(verdict.headline).toBe("Your team finished behind.");
+      expect(verdict.isTargetMet).toBe(true);
+      expect(verdict.reasonLabels).toEqual(["Team finished behind"]);
+      expect(verdict.note).toContain("You hit your target hours");
    });
 
    it("builds the excused verdict", () => {

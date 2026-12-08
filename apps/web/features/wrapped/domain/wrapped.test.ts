@@ -204,12 +204,23 @@ describe("isWrappedPopupDue", () => {
       ).toBe(true);
    });
 
-   it("remains due if seen but feedback is unfilled, and stops once feedback is filled", () => {
+   it("stops once seen when mandatory feedback is off, and remains due until feedback is filled when mandatory feedback is on", () => {
       expect(
          isWrappedPopupDue({
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: false,
+            isMandatoryFeedback: false,
+            now: openNow,
+         })
+      ).toBe(false);
+
+      expect(
+         isWrappedPopupDue({
+            resultsLockedAt: LOCKED_AT,
+            isWrappedSeen: true,
+            isFeedbackFilled: false,
+            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -219,6 +230,7 @@ describe("isWrappedPopupDue", () => {
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: true,
+            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -232,6 +244,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: false,
             localFeedback: true,
+            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -243,6 +256,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: false,
             isFeedbackFilled: true,
             localFeedback: false,
+            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -254,6 +268,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: true,
             localFeedback: false,
+            isMandatoryFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -451,5 +466,45 @@ describe("buildChallengeWrappedViewModel", () => {
       expect(wrapped.viewer?.teamResult).toBe("no-team");
       expect(wrapped.viewer?.reasons).toEqual(["losing_team"]);
       expect(wrapped.viewer?.contributionPercentage).toBe(0);
+   });
+
+   it("displays daily-capped challenge hours from dailyCappedTotalLoggedSeconds while keeping scored team contribution", () => {
+      const challenge = buildChallenge({
+         teams: [
+            buildTeam({
+               id: "team-bees",
+               totalLoggedSeconds: 180_000, // capped 50h
+            }),
+         ],
+         standings: [
+            buildStanding({
+               participantId: "part-1",
+               teamId: "team-bees",
+               totalLoggedSeconds: 180_000, // capped at 50h target
+               dailyCappedTotalLoggedSeconds: 270_000, // daily-capped 75h studied
+               targetSeconds: 180_000,
+            }),
+            buildStanding({
+               participantId: "part-2",
+               userId: "user-2",
+               teamId: "team-bees",
+               totalLoggedSeconds: 90_000, // 25h
+               dailyCappedTotalLoggedSeconds: 90_000,
+               targetSeconds: 180_000,
+            }),
+         ],
+      });
+
+      const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
+
+      expect(wrapped.viewer?.totalSeconds).toBe(270_000);
+      expect(wrapped.viewer?.totalClock).toBe("75:00:00");
+      expect(wrapped.viewer?.totalHuman).toBe("75h");
+      expect(wrapped.viewer?.targetClock).toBe("50:00:00");
+      // average real = (270k + 90k)/2 = 180k -> 270k / 180k = 1.5x
+      expect(wrapped.viewer?.timesVsAverage).toBe(1.5);
+      expect(wrapped.challengeTotalSeconds).toBe(360_000);
+      // team contribution stays grounded in scored hours: 180k / 180k = 100%
+      expect(wrapped.viewer?.contributionPercentage).toBe(100);
    });
 });

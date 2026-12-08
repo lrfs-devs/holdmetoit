@@ -123,8 +123,9 @@ export function isWrappedWindowExpired(
 
 /**
  * Popup eligibility. localStorage values take precedence over the server
- * flags when present; the popup remains due until both seen and feedback
- * has been submitted.
+ * flags when present; the popup is due while unseen, and when mandatory
+ * feedback is enabled (`isMandatoryFeedback: true`), remains due until
+ * feedback has been submitted.
  * Outside the 3-day window the popup never opens.
  */
 export function isWrappedPopupDue(input: {
@@ -134,6 +135,7 @@ export function isWrappedPopupDue(input: {
    isFeedbackFilled?: boolean;
    localSeen?: boolean | null;
    localFeedback?: boolean | null;
+   isMandatoryFeedback?: boolean;
    now?: Date;
 }): boolean {
    const completionDate =
@@ -143,6 +145,11 @@ export function isWrappedPopupDue(input: {
    }
 
    const seen = input.localSeen ?? input.isWrappedSeen ?? false;
+
+   if (!input.isMandatoryFeedback) {
+      return !seen;
+   }
+
    const feedbackCompleted =
       input.localFeedback ?? input.isFeedbackFilled ?? false;
 
@@ -250,6 +257,12 @@ function buildChallengeDays(
    return days;
 }
 
+function resolveWrappedLoggedSeconds(
+   standing: ScoreboardStandingEntry
+): number {
+   return standing.dailyCappedTotalLoggedSeconds ?? standing.totalLoggedSeconds;
+}
+
 function buildParticipantWrapped(input: {
    standing: ScoreboardStandingEntry;
    totalParticipants: number;
@@ -335,6 +348,8 @@ function buildParticipantWrapped(input: {
 
    const bestDay = daily.find((day) => day.isBestDay) ?? null;
 
+   const realTotalSeconds = resolveWrappedLoggedSeconds(standing);
+
    const averageTotalSeconds =
       participantTotals.length > 0
          ? participantTotals.reduce((sum, p) => sum + p.totalSeconds, 0) /
@@ -342,9 +357,7 @@ function buildParticipantWrapped(input: {
          : 0;
    const timesVsAverage =
       averageTotalSeconds > 0
-         ? Math.round(
-              (standing.totalLoggedSeconds / averageTotalSeconds) * 10
-           ) / 10
+         ? Math.round((realTotalSeconds / averageTotalSeconds) * 10) / 10
          : null;
 
    const teamTotalSeconds = teamTotals.get(standing.teamId) ?? 0;
@@ -377,9 +390,9 @@ function buildParticipantWrapped(input: {
       image: standing.image,
       rank: standing.rank,
       totalParticipants,
-      totalSeconds: standing.totalLoggedSeconds,
-      totalClock: formatSecondsToClock(standing.totalLoggedSeconds),
-      totalHuman: formatSecondsToHuman(standing.totalLoggedSeconds),
+      totalSeconds: realTotalSeconds,
+      totalClock: formatSecondsToClock(realTotalSeconds),
+      totalHuman: formatSecondsToHuman(realTotalSeconds),
       targetSeconds: standing.targetSeconds,
       targetClock: formatSecondsToClock(standing.targetSeconds),
       completionPercentage,
@@ -453,7 +466,7 @@ export function buildChallengeWrappedViewModel(
 
    const participantTotals = challenge.standings.map((standing) => ({
       participantId: standing.participantId,
-      totalSeconds: standing.totalLoggedSeconds,
+      totalSeconds: resolveWrappedLoggedSeconds(standing),
    }));
 
    const challengeTotalSeconds = participantTotals.reduce(

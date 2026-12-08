@@ -35,6 +35,7 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterTeamFilter,
       initialRosterPage,
       isGlobalLeaderboardEnabled,
+      isMandatoryFeedback,
    }: {
       initialTab: string;
       isAdmin: boolean;
@@ -43,6 +44,7 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterTeamFilter?: string;
       initialRosterPage?: number;
       isGlobalLeaderboardEnabled?: boolean;
+      isMandatoryFeedback?: boolean;
    }) =>
       createElement(
          "div",
@@ -57,6 +59,7 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
             "data-is-global-leaderboard-enabled": String(
                isGlobalLeaderboardEnabled
             ),
+            "data-is-mandatory-feedback": String(isMandatoryFeedback),
          },
          `ChallengeView: tab=${initialTab}, admin=${isAdmin}`
       ),
@@ -222,13 +225,14 @@ describe("ChallengePage (Server Component)", () => {
       expect(html).toContain('data-initial-view-mode="individual"');
    });
 
-   it("passes the global leaderboard flag through to ChallengeView", async () => {
+   it("passes the global leaderboard and mandatory feedback flags through to ChallengeView when enabled", async () => {
       const pageJsx = await ChallengePage({
          params: Promise.resolve({ id: "chal-1" }),
       });
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-is-global-leaderboard-enabled="true"');
+      expect(html).toContain('data-is-mandatory-feedback="true"');
    });
 
    it("passes a disabled global leaderboard flag through to ChallengeView", async () => {
@@ -240,6 +244,7 @@ describe("ChallengePage (Server Component)", () => {
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-is-global-leaderboard-enabled="false"');
+      expect(html).toContain('data-is-mandatory-feedback="false"');
    });
 
    it("passes search, team, and page from searchParams to ChallengeView", async () => {

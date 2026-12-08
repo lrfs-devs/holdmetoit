@@ -44,6 +44,7 @@ const MOCK_VIEW_MODEL = {
       coinSecondsPerCoin: 36,
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
+      capChallengeHoursAtTarget: true,
    },
    overrides: {
       ingestEnabled: null,
@@ -61,6 +62,7 @@ const MOCK_VIEW_MODEL = {
       coinSecondsPerCoin: null,
       minWeeklyTargetSeconds: null,
       maxWeeklyTargetSeconds: null,
+      capChallengeHoursAtTarget: null,
    },
    fallbacks: {
       ingestEnabled: true,
@@ -78,6 +80,7 @@ const MOCK_VIEW_MODEL = {
       coinSecondsPerCoin: 36,
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
+      capChallengeHoursAtTarget: true,
    },
    sources: {
       ingestEnabled: "DEFAULT" as const,
@@ -95,6 +98,7 @@ const MOCK_VIEW_MODEL = {
       coinSecondsPerCoin: "DEFAULT" as const,
       minWeeklyTargetSeconds: "DEFAULT" as const,
       maxWeeklyTargetSeconds: "DEFAULT" as const,
+      capChallengeHoursAtTarget: "DEFAULT" as const,
    },
    updatedAt: "2026-12-02T12:51:49.000Z",
    updatedBy: {
@@ -282,6 +286,45 @@ describe("YptSettingsPanel", () => {
 
       await waitFor(() => {
          expect(resetAllYptSettingsAction).toHaveBeenCalledTimes(1);
+      });
+   });
+
+   it("toggles Cap Challenge Hours at Weekly Target and submits dirty patch", async () => {
+      vi.mocked(getYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: MOCK_VIEW_MODEL,
+      });
+      vi.mocked(updateYptSettingsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            ...MOCK_VIEW_MODEL,
+            effective: {
+               ...MOCK_VIEW_MODEL.effective,
+               capChallengeHoursAtTarget: false,
+            },
+            overrides: {
+               ...MOCK_VIEW_MODEL.overrides,
+               capChallengeHoursAtTarget: false,
+            },
+            sources: {
+               ...MOCK_VIEW_MODEL.sources,
+               capChallengeHoursAtTarget: "DB_OVERRIDE",
+            },
+         },
+      });
+
+      render(<YptSettingsPanel />);
+
+      const toggle = await screen.findByRole("switch", {
+         name: "Cap Challenge Hours at Weekly Target",
+      });
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      await waitFor(() => {
+         expect(updateYptSettingsAction).toHaveBeenCalledWith({
+            capChallengeHoursAtTarget: false,
+         });
       });
    });
 });

@@ -95,9 +95,14 @@ export default async function ChallengePage({
       searchParamAs: query.as,
    });
 
-   const [isBettingEnabled, isGlobalLeaderboardEnabled] = await Promise.all([
+   const [
+      isBettingEnabled,
+      isGlobalLeaderboardEnabled,
+      isMandatoryFeedbackEnabled,
+   ] = await Promise.all([
       isFeatureEnabled(FEATURE_FLAG_KEYS.betting),
       isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+      isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback),
    ]);
 
    let challenge: Awaited<ReturnType<typeof getChallengeScoreboard>> = null;
@@ -151,6 +156,7 @@ export default async function ChallengePage({
          initialRosterPage={initialRosterPage}
          isBettingEnabled={isBettingEnabled}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
+         isMandatoryFeedback={isMandatoryFeedbackEnabled}
       />
    );
 }

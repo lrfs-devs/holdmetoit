@@ -18,6 +18,19 @@ export function capCountedDailyStudySeconds(
    return clampDailyStudySeconds(seconds, maxCountedSeconds);
 }
 
+export function capChallengeTargetSeconds(
+   totalSeconds,
+   targetSeconds,
+   capAtTarget = true
+) {
+   const total = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+   const target = Math.max(0, Math.floor(Number(targetSeconds) || 0));
+   if (!capAtTarget || target <= 0) {
+      return total;
+   }
+   return Math.min(total, target);
+}
+
 export const MAX_CONTINUOUS_SESSION_SECONDS = 4 * 60 * 60; // 14400
 export const MAX_CONTINUOUS_SESSION_MS = MAX_CONTINUOUS_SESSION_SECONDS * 1000;
 
