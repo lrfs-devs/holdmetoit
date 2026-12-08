@@ -231,7 +231,7 @@ A manual revoke lasts until the user next signs in; if they still hold the Disco
 
 1. **Pure Policy Builder (`core/security/csp.ts`):** `generateCspNonce()`, `getCspHeaderName(enforce)`, and `buildContentSecurityPolicy(...)` live in pure TypeScript with zero framework imports (Law L7).
 2. **Proxy Injection (`apps/web/proxy.ts`):** Matches all non-API, non-static-asset routes (`/((?!api|_next/static|_next/image|favicon.ico|assets/|sounds/).*)`), generates a fresh per-request base64 nonce, forwards `x-nonce` and the CSP header on request headers (so Next.js attaches the nonce to framework/hydration scripts), and sets the CSP header on every response (including `307` redirects).
-3. **Rollout Mode (`CSP_ENFORCE`):** Defaults to `Content-Security-Policy-Report-Only` so production traffic can be monitored before hard enforcement. Setting `CSP_ENFORCE=true` switches the header to `Content-Security-Policy`.
+3. **Rollout Mode (`CSP_ENFORCE`):** Defaults to `Content-Security-Policy-Report-Only` (without a `report-uri`/`report-to` collector) so main flows can be verified in browser DevTools Console without breaking users before hard enforcement. Setting `CSP_ENFORCE=true` switches the header to `Content-Security-Policy`.
 4. **Directive Scope:**
    - `script-src`: `'self' 'nonce-<nonce>'` plus LogRocket SDK CDN origins (`cdn.logrocket.io`, `cdn.logr-in.com`, `cdn.lr-ingest.io`, etc.); `'unsafe-eval'` is added only when `NODE_ENV === "development"`.
    - `style-src`: `'self' 'unsafe-inline'` so Radix UI primitives, Sonner, and dynamic progress/palette `style={{ ... }}` props remain functional without CSP violations while `script-src` stays strict.
@@ -247,5 +247,5 @@ A manual revoke lasts until the user next signs in; if they still hold the Disco
 
 ### 6.4 Verification
 
-- `curl -I` across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, and `/assets/challenge_hero_battle.jpg` verifies the 5 baseline security headers and per-request CSP nonces.
-- Headless Chromium verification with `CSP_ENFORCE=true` confirms zero CSP violations and zero inline scripts missing a nonce.
+- `curl -I` verifies the 5 baseline security headers across all listed routes (`/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, and `/assets/challenge_hero_battle.jpg`), while `Content-Security-Policy-Report-Only` and per-request nonces are verified only on matched page routes (`/`, `/challenges`, `/changelog`, and `/admin` — excluding `/api/auth/session` and `/assets/challenge_hero_battle.jpg`).
+- Browser-console inspection (manual DevTools Console across `/`, `/challenges`, `/challenge/[id]`, `/pokemon`, `/admin`, feedback attachment uploads, and enabled LogRocket sessions) plus headless Chromium verification with `CSP_ENFORCE=true` confirm zero CSP violations and zero inline scripts missing a nonce.
