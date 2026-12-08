@@ -1,12 +1,38 @@
 import { describe, expect, it } from "vitest";
 import {
    buildChallengeFeedbackEmbed,
+   buildDynamicChallengeFeedbackEmbed,
    formatReporterMention,
    formatStarRating,
    resolveRatingColor,
 } from "./challenge-feedback-embed";
 
 describe("challenge-feedback-embed", () => {
+   it("keeps dynamic embed metadata and fields within Discord's aggregate text budget", () => {
+      const embed = buildDynamicChallengeFeedbackEmbed({
+         challengeId: "challenge-1",
+         challengeTitle: "Challenge title ".repeat(100),
+         formTitle: "Feedback form ".repeat(100),
+         reporter: { userId: "user-1", displayName: "Participant" },
+         answers: Array.from({ length: 24 }, (_, index) => ({
+            prompt: `Question ${index} `.repeat(100),
+            type: "TEXT" as const,
+            answerText: "A long written response. ".repeat(100),
+         })),
+      });
+      const fields = embed.fields ?? [];
+      const aggregateLength = [
+         embed.title ?? "",
+         embed.author?.name ?? "",
+         embed.footer?.text ?? "",
+         ...fields.flatMap((field) => [field.name, field.value]),
+      ].reduce((total, text) => total + text.length, 0);
+
+      expect(aggregateLength).toBeLessThanOrEqual(6000);
+      expect(fields.every((field) => field.name.length <= 256)).toBe(true);
+      expect(fields.every((field) => field.value.length <= 1024)).toBe(true);
+   });
+
    describe("formatStarRating", () => {
       it("formats 5 stars correctly", () => {
          expect(formatStarRating(5)).toBe("⭐⭐⭐⭐⭐ (5/5)");

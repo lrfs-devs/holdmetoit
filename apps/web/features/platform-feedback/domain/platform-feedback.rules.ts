@@ -43,10 +43,15 @@ export function normalizeQuestions(questions: PlatformFeedbackQuestionDraft[]) {
       .map((question, index) => ({ ...question, sortOrder: index }));
 }
 
+export const RATING_SCORES = [1, 2, 3, 4, 5] as const;
+
+const VALID_RATING_VALUES = new Set(["1", "2", "3", "4", "5"]);
+
 /**
  * Validates that every required question has a valid answer.
  * Text answers must be non-empty when required; poll answers must be one of
- * the question's option ids. Optional blanks are allowed.
+ * the question's option ids; rating answers must be an integer 1..5.
+ * Optional blanks are allowed.
  */
 export function validateSubmission(
    questions: SubmissionQuestion[],
@@ -71,12 +76,65 @@ export function validateSubmission(
          continue;
       }
 
+      if (question.type === "RATING") {
+         if (!answer) {
+            if (question.isRequired) {
+               errors[question.id] = "Select a rating.";
+            }
+            continue;
+         }
+
+         if (!VALID_RATING_VALUES.has(answer)) {
+            errors[question.id] = "Select a rating between 1 and 5.";
+         }
+         continue;
+      }
+
       if (question.isRequired && !answer) {
          errors[question.id] = "This question is required.";
       }
    }
 
    return { valid: Object.keys(errors).length === 0, errors };
+}
+
+/**
+ * Computes the average rating rounded to one decimal place from per-score
+ * counts (scores 1..5). Returns 0 when no ratings have been recorded.
+ */
+export function calculateAverageRating(
+   countsByScore: Record<number, number>
+): number {
+   let weightedSum = 0;
+   let totalCount = 0;
+
+   for (const score of RATING_SCORES) {
+      const count = countsByScore[score] ?? 0;
+      if (Number.isFinite(count) && count > 0) {
+         weightedSum += score * count;
+         totalCount += count;
+      }
+   }
+
+   if (totalCount <= 0) {
+      return 0;
+   }
+
+   return Math.round((weightedSum / totalCount) * 10) / 10;
+}
+
+export function buildRatingDistribution(
+   countsByScore: Record<number, number>,
+   answeredCount: number
+) {
+   return RATING_SCORES.map((score) => {
+      const count = countsByScore[score] ?? 0;
+      return {
+         score,
+         count,
+         percentage: calculatePollPercentage(count, answeredCount),
+      };
+   });
 }
 
 /**

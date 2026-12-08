@@ -1,5 +1,7 @@
 "use client";
 
+import { Star } from "lucide-react";
+
 import type { PlatformFeedbackQuestionType } from "@/features/platform-feedback/domain/platform-feedback.types";
 
 interface PlatformFeedbackPreviewProps {
@@ -101,6 +103,24 @@ export function PlatformFeedbackPreview({
                                  Add options to preview choices.
                               </p>
                            )
+                        ) : question.type === "RATING" ? (
+                           <>
+                              <span className="sr-only">Rating: 1 to 5</span>
+                              <div
+                                 aria-hidden="true"
+                                 className="grid grid-cols-5 gap-1.5"
+                              >
+                                 {[1, 2, 3, 4, 5].map((score) => (
+                                    <span
+                                       key={score}
+                                       className="flex h-9 items-center justify-center gap-1 rounded-control border border-input-field-border bg-input-field-bg text-xs font-semibold text-text-secondary"
+                                    >
+                                       <Star className="h-3 w-3 text-text-tertiary" />
+                                       {score}
+                                    </span>
+                                 ))}
+                              </div>
+                           </>
                         ) : (
                            <div
                               aria-hidden="true"

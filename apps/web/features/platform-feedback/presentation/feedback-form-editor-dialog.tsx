@@ -31,6 +31,7 @@ import {
 } from "@/features/platform-feedback/api/admin-platform-feedback.actions";
 import type {
    AdminPlatformFeedbackSummary,
+   PlatformFeedbackKindValue,
    PlatformFeedbackQuestionType,
 } from "@/features/platform-feedback/domain/platform-feedback.types";
 
@@ -39,6 +40,7 @@ import { PlatformFeedbackPreview } from "./platform-feedback-preview";
 interface FeedbackFormEditorDialogProps {
    isOpen: boolean;
    form: AdminPlatformFeedbackSummary | null;
+   defaultKind?: PlatformFeedbackKindValue;
    onClose: () => void;
    onSaved: () => void;
 }
@@ -59,9 +61,11 @@ interface QuestionRow {
 export function FeedbackFormEditorDialog({
    isOpen,
    form,
+   defaultKind = "PLATFORM",
    onClose,
    onSaved,
 }: FeedbackFormEditorDialogProps) {
+   const isChallengeForm = (form?.kind ?? defaultKind) === "CHALLENGE";
    const keyCounter = useRef(0);
    const nextKey = (prefix: string) => {
       const key = `${prefix}-${Date.now()}-${keyCounter.current}`;
@@ -116,7 +120,7 @@ export function FeedbackFormEditorDialog({
          current.map((question, questionIndex) => {
             if (questionIndex !== index) return question;
 
-            if (type === "TEXT") {
+            if (type === "TEXT" || type === "RATING") {
                return { ...question, type };
             }
 
@@ -330,6 +334,7 @@ export function FeedbackFormEditorDialog({
             const result = await createPlatformFeedbackAction({
                title: trimmedTitle,
                description: description.trim(),
+               kind: defaultKind,
                isStrict,
                questions: cleanedQuestions,
             });
@@ -357,11 +362,18 @@ export function FeedbackFormEditorDialog({
          <DialogContent className="flex max-h-[92vh] w-[calc(100%-2rem)] max-w-panel-xl flex-col overflow-hidden p-0">
             <DialogHeader className="border-b border-border-subtle px-6 py-5 pr-12">
                <DialogTitle className="font-display text-xl leading-tight text-balance">
-                  {form ? "Edit feedback form" : "New feedback form"}
+                  {form
+                     ? isChallengeForm
+                        ? "Edit challenge feedback"
+                        : "Edit feedback form"
+                     : isChallengeForm
+                       ? "Set up challenge feedback"
+                       : "New feedback form"}
                </DialogTitle>
                <DialogDescription className="max-w-prose text-sm leading-relaxed text-pretty">
-                  Written answers and single-choice polls. Publish the form from
-                  the list when it is ready to appear for participants.
+                  {isChallengeForm
+                     ? "Written answers, single-choice polls, and 1–5 ratings shown to participants after a challenge wraps up."
+                     : "Written answers, single-choice polls, and 1–5 ratings. Publish the form from the list when it is ready to appear for participants."}
                </DialogDescription>
             </DialogHeader>
 
@@ -571,6 +583,9 @@ export function FeedbackFormEditorDialog({
                                              </SelectItem>
                                              <SelectItem value="CHOICE">
                                                 Single-choice poll
+                                             </SelectItem>
+                                             <SelectItem value="RATING">
+                                                Rating (1–5)
                                              </SelectItem>
                                           </SelectContent>
                                        </Select>

@@ -4,28 +4,16 @@ import { prisma } from "@/core/db";
 import {
    markWrappedSeenAction,
    markWrappedSeenIfExpiredAction,
-   submitChallengeFeedbackAction,
 } from "./wrapped.actions";
 import * as sessionModule from "@/features/auth/api/require-session";
 import * as participantModule from "@/features/auth/api/require-participant";
-import * as feedbackServiceModule from "@/features/wrapped/data/challenge-feedback.service";
-
-vi.mock("next/cache", () => ({
-   revalidatePath: vi.fn(),
-   revalidateTag: vi.fn(),
-}));
 
 vi.mock("@/core/db", () => {
    const mockPrisma = {
-      $transaction: vi.fn(async (cb: any) => cb(mockPrisma)),
       challenge: {
          findUnique: vi.fn(),
       },
       challengeParticipant: {
-         update: vi.fn(),
-      },
-      challengeFeedback: {
-         upsert: vi.fn(),
          update: vi.fn(),
       },
    };
@@ -42,10 +30,6 @@ vi.mock("@/features/auth/api/require-participant", () => ({
       code = "NOT_ENROLLED";
    },
    requireOwnedParticipant: vi.fn(),
-}));
-
-vi.mock("@/features/wrapped/data/challenge-feedback.service", () => ({
-   sendChallengeFeedbackToDiscord: vi.fn(),
 }));
 
 const DAY_MS = 86_400_000;
@@ -74,19 +58,6 @@ describe("wrapped.actions", () => {
       vi.mocked(prisma.challengeParticipant.update).mockResolvedValue(
          {} as never
       );
-      vi.mocked(prisma.challengeFeedback.upsert).mockResolvedValue({
-         id: "cf_1",
-      } as never);
-      vi.mocked(prisma.challengeFeedback.update).mockResolvedValue({
-         id: "cf_1",
-      } as never);
-      vi.mocked(
-         feedbackServiceModule.sendChallengeFeedbackToDiscord
-      ).mockResolvedValue({
-         success: true,
-         channelId: "1558594247895289877",
-         messageId: "msg_999",
-      });
    });
 
    describe("markWrappedSeenAction", () => {
@@ -176,156 +147,6 @@ describe("wrapped.actions", () => {
 
          expect(result).toEqual({ ok: true });
          expect(prisma.challengeParticipant.update).not.toHaveBeenCalled();
-      });
-   });
-
-   const validFeedbackInput = {
-      challengeId: "chal_1",
-      consistency: "Yes, significantly" as const,
-      fairnessRating: 5,
-      teamBattleFeedback: "Loved the competition!",
-      joinReason: "Accountability",
-      soloIdeas: "More challenges please",
-   };
-
-   describe("submitChallengeFeedbackAction", () => {
-      it("validates input and rejects invalid ratings", async () => {
-         const result = await submitChallengeFeedbackAction({
-            ...validFeedbackInput,
-            fairnessRating: 6,
-         });
-
-         expect(result.ok).toBe(false);
-         if (!result.ok) {
-            expect(result.code).toBe("INVALID_INPUT");
-            expect(result.message).toContain(
-               "Fairness rating must be between 1 and 5"
-            );
-         }
-         expect(prisma.challengeParticipant.update).not.toHaveBeenCalled();
-      });
-
-      it("submits valid feedback, updates isFeedbackFilled, and dispatches to Discord", async () => {
-         const result = await submitChallengeFeedbackAction(validFeedbackInput);
-
-         expect(result).toEqual({
-            ok: true,
-            isFeedbackFilled: true,
-            discordDelivered: true,
-            feedbackId: "cf_1",
-         });
-
-         expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
-            where: { id: "part_1" },
-            data: { isFeedbackFilled: true },
-         });
-
-         expect(prisma.challengeFeedback.upsert).toHaveBeenCalledWith({
-            where: {
-               challengeId_userId: {
-                  challengeId: "chal_1",
-                  userId: "user_1",
-               },
-            },
-            create: expect.objectContaining({
-               challengeId: "chal_1",
-               userId: "user_1",
-               fairnessRating: 5,
-               consistency: "Yes, significantly",
-            }),
-            update: expect.objectContaining({
-               fairnessRating: 5,
-               consistency: "Yes, significantly",
-            }),
-         });
-
-         expect(
-            feedbackServiceModule.sendChallengeFeedbackToDiscord
-         ).toHaveBeenCalledWith(
-            expect.objectContaining({
-               title: "💬 Challenge Feedback · October Sprint",
-               color: 0x22c55e,
-               fields: expect.arrayContaining([
-                  expect.objectContaining({
-                     name: "⚖️ Fairness Rating",
-                     value: "⭐⭐⭐⭐⭐ (5/5)",
-                  }),
-                  expect.objectContaining({
-                     name: "👤 Submitter",
-                     value: "<@123456789>",
-                  }),
-               ]),
-            })
-         );
-      });
-
-      it("is idempotent when isFeedbackFilled is already true", async () => {
-         vi.mocked(participantModule.requireOwnedParticipant).mockResolvedValue(
-            {
-               ...PARTICIPANT,
-               isFeedbackFilled: true,
-            } as never
-         );
-
-         const result = await submitChallengeFeedbackAction(validFeedbackInput);
-
-         expect(result.ok).toBe(true);
-         expect(prisma.challengeParticipant.update).not.toHaveBeenCalled();
-         expect(prisma.challengeFeedback.upsert).toHaveBeenCalled();
-         expect(
-            feedbackServiceModule.sendChallengeFeedbackToDiscord
-         ).toHaveBeenCalled();
-      });
-
-      it("succeeds for user even if Discord API dispatch fails (fail-soft)", async () => {
-         vi.mocked(
-            feedbackServiceModule.sendChallengeFeedbackToDiscord
-         ).mockResolvedValue({
-            success: false,
-            channelId: "1558594247895289877",
-            error: "Discord rate limit",
-         });
-
-         const result = await submitChallengeFeedbackAction(validFeedbackInput);
-
-         expect(result).toEqual({
-            ok: true,
-            isFeedbackFilled: true,
-            discordDelivered: false,
-            feedbackId: "cf_1",
-         });
-
-         expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
-            where: { id: "part_1" },
-            data: { isFeedbackFilled: true },
-         });
-         expect(prisma.challengeFeedback.upsert).toHaveBeenCalled();
-      });
-
-      it("maps AuthError to UNAUTHORIZED", async () => {
-         vi.mocked(sessionModule.requireSessionUser).mockRejectedValue(
-            new sessionModule.AuthError()
-         );
-
-         const result = await submitChallengeFeedbackAction(validFeedbackInput);
-
-         expect(result.ok).toBe(false);
-         if (!result.ok) {
-            expect(result.code).toBe("UNAUTHORIZED");
-         }
-      });
-
-      it("maps non-enrolled user to NOT_ENROLLED", async () => {
-         vi.mocked(participantModule.requireOwnedParticipant).mockRejectedValue(
-            new participantModule.ParticipantAccessError() as never
-         );
-
-         const result = await submitChallengeFeedbackAction(validFeedbackInput);
-
-         expect(result.ok).toBe(false);
-         if (!result.ok) {
-            expect(result.code).toBe("NOT_ENROLLED");
-         }
       });
    });
 });
