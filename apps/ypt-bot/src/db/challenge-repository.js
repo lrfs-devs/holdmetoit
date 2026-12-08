@@ -394,14 +394,12 @@ export async function reconcileChallengeAccountability(
          : (settings.maxCountedDailyStudySeconds ??
            MAX_COUNTED_DAILY_STUDY_SECONDS);
 
-   // Mirror web scoreboard semantics: use locked snapshot when present, preserve
-   // uncapped legacy locks (resultsLockedAt set with null snapshot), otherwise settings.
+   // Honor the locked snapshot when persisted; otherwise fall back to effective
+   // settings (default true) so legacy locked challenges stay consistent with the scoreboard.
    const capAtTarget =
       typeof challenge.lockedCapChallengeHoursAtTarget === "boolean"
          ? challenge.lockedCapChallengeHoursAtTarget
-         : challenge.resultsLockedAt != null
-           ? false
-           : (settings.capChallengeHoursAtTarget ?? true);
+         : (settings.capChallengeHoursAtTarget ?? true);
 
    const allParticipants = challenge.participants || [];
    const evaluatedParticipants = allParticipants.filter((p) => !p.isWithdrawn);
