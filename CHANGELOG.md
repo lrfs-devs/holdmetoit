@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
+### Cumulative hours & synced podium/matchup in Leaderboard Day Selector [user]
+
+Switching days in the challenge leaderboard's **Today's LB** / Day Selector now displays **Cumulative (as of Day X / Today)** alongside daily hours in the standings table and mobile cards, and updates the Top 3 podium and head-to-head team matchup cards to reflect cumulative progress through the selected day.
+
 ### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
 Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
