@@ -1,12 +1,18 @@
 import { z } from "zod";
 
+export const platformFeedbackKindSchema = z.enum(["PLATFORM", "CHALLENGE"]);
+
 export const platformFeedbackStatusSchema = z.enum([
    "DRAFT",
    "ACTIVE",
    "CLOSED",
 ]);
 
-export const platformFeedbackQuestionTypeSchema = z.enum(["TEXT", "CHOICE"]);
+export const platformFeedbackQuestionTypeSchema = z.enum([
+   "TEXT",
+   "CHOICE",
+   "RATING",
+]);
 
 export const optionDraftSchema = z.object({
    label: z
@@ -28,11 +34,14 @@ export const questionDraftSchema = z
       options: z.array(optionDraftSchema).max(10).default([]),
    })
    .superRefine((question, context) => {
-      if (question.type === "TEXT") {
+      if (question.type === "TEXT" || question.type === "RATING") {
          if (question.options.length > 0) {
             context.addIssue({
                code: "custom",
-               message: "Text questions cannot define options.",
+               message:
+                  question.type === "RATING"
+                     ? "Rating questions cannot define options."
+                     : "Text questions cannot define options.",
                path: ["options"],
             });
          }
@@ -71,6 +80,7 @@ export const createPlatformFeedbackSchema = z.object({
       .trim()
       .max(2000, "Description must be 2000 characters or fewer.")
       .optional(),
+   kind: platformFeedbackKindSchema.default("PLATFORM"),
    isStrict: z.boolean(),
    questions: z
       .array(questionDraftSchema)
@@ -78,19 +88,20 @@ export const createPlatformFeedbackSchema = z.object({
       .max(20, "A form can contain at most 20 questions."),
 });
 
-export const updatePlatformFeedbackSchema = createPlatformFeedbackSchema.extend(
-   {
+export const updatePlatformFeedbackSchema = createPlatformFeedbackSchema
+   .omit({ kind: true })
+   .extend({
       id: z.string().min(1),
       questions: z
          .array(questionDraftSchema)
          .min(1, "At least one question is required.")
          .max(20, "A form can contain at most 20 questions.")
          .optional(),
-   }
-);
+   });
 
 export const submitPlatformFeedbackSchema = z.object({
    formId: z.string().min(1),
+   challengeId: z.string().min(1).optional(),
    answers: z
       .array(
          z.union([
@@ -111,6 +122,16 @@ export const submitPlatformFeedbackSchema = z.object({
 
 export const platformFeedbackIdSchema = z.object({
    id: z.string().min(1),
+});
+
+export const dismissPlatformFeedbackSchema = z.object({
+   id: z.string().min(1),
+   challengeId: z.string().min(1).optional(),
+});
+
+export const getPlatformFeedbackResponsesSchema = z.object({
+   id: z.string().min(1),
+   challengeId: z.string().min(1).optional(),
 });
 
 export const setPlatformFeedbackStatusSchema = z.object({

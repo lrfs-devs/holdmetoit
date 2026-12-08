@@ -7,6 +7,21 @@ import type {
    ScoreboardTeam,
 } from "@/features/leaderboard/domain/leaderboard.types";
 
+vi.mock("next/navigation", () => ({
+   useRouter: () => ({ refresh: vi.fn() }),
+   usePathname: () => "/",
+}));
+
+vi.mock(
+   "@/features/platform-feedback/api/platform-feedback-response.actions",
+   () => ({
+      dismissPlatformFeedbackAction: vi.fn().mockResolvedValue({ ok: true }),
+      submitPlatformFeedbackResponseAction: vi
+         .fn()
+         .mockResolvedValue({ ok: true }),
+   })
+);
+
 vi.mock("@/features/wrapped/api/wrapped.actions", () => ({
    markWrappedSeenAction: vi.fn().mockResolvedValue({ ok: true }),
    markWrappedSeenIfExpiredAction: vi.fn().mockResolvedValue({ ok: true }),

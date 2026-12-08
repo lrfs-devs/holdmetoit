@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+   extractDismissedChallengeTargets,
    extractDismissedFeedbackFormIds,
    MAX_SESSION_DISMISSALS,
    PLATFORM_FEEDBACK_DISMISS_COOKIE_PREFIX,
@@ -110,5 +111,17 @@ describe("platform feedback dismissal cookies", () => {
       );
 
       expect(evicted).toEqual([]);
+   });
+
+   it("separates challenge-scoped dismissal cookies from platform form ids", () => {
+      const challengeCookie = {
+         name: platformFeedbackDismissCookieName(FORM_A, FORM_B),
+         value: "500",
+      };
+
+      expect(extractDismissedFeedbackFormIds([challengeCookie])).toEqual([]);
+      expect(extractDismissedChallengeTargets([challengeCookie])).toEqual([
+         { formId: FORM_A, challengeId: FORM_B },
+      ]);
    });
 });

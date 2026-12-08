@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-07 (Session 226 — Cap leaderboard challenge hours at weekly target via Platform Settings on `leaderboard_challenge_hours_cap`)
+> **Last Updated:** 2026-12-08 (Session 227 — Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,9 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck:web`/`test:web`/`build:web`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
+> **Current branch: `streamline_feedback_system` (Session 227).** Before deploying, apply the feedback schema and default Challenge form migrations with `npm run db:migrate -w @holdmetoit/database` (`20261208010000_streamline_feedback_schema` and `20261208020000_seed_default_challenge_feedback_form`). Provision system flags with `npm run db:seed:flags`; it seeds `pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, and `platform_form` as `DISABLED` on first insert and does not enable them. Then enable `platform_form` for the intended audience in `/devboard` → Feature Flags and make the active Challenge form strict wherever feedback is mandatory. **NEXT:** complete human review and submit the branch to `dev`. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
 >
-> 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Restore the remaining deleted P0 UIs:
 >    - Host pardon modal (`FEAT-PUN-04`) inside the Manage tab.
 >    - Punishment Wall (`FEAT-PUN-02`).
@@ -185,6 +184,17 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
+
+- **Unified Feedback Engine:** Merged Challenge Feedback into `features/platform-feedback` (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`) with `challengeId` + `scopeKey` (`"PLATFORM"` or `challengeId`) unique scoping on `PlatformFeedbackResponse`.
+- **Rating Field:** Added `PlatformFeedbackQuestionType.RATING` (1–5 scale) across Prisma, Zod validation, pure domain rules (`calculateAverageRating`, `buildRatingDistribution`), editor, preview, accessible participant `RadioGroup`, and `PlatformFeedbackResponsesSheet` analytics.
+- **Admin UI:** Added a top-level Challenge Feedback card on `/admin/feedback` (`AdminFeedbackView`) supporting the same editor, publish/close lifecycle, challenge-filtered responses sheet, and **New version** cloning when locked by prior responses.
+- **Session Popups & Flag Retirement:** `ChallengeWrappedModal` Slide 4 and `PlatformFeedbackGate` now trigger `PlatformFeedbackPopup` with challenge-scoped dismissal cookies/drafts/BroadcastChannel. Removed `mandatory_feedback_v1` (`FEATURE_FLAG_KEYS.mandatoryFeedback`) and replaced it with `isStrict` on the active `CHALLENGE` form (`20261208010000_streamline_feedback_schema`, `20261208020000_seed_default_challenge_feedback_form`).
+- **Review fixes:** Corrected Wrapped eligibility for submitted scopes, pending-query exclusions, dismissal ownership, and concurrent Challenge-form publishes; kept host-unlock response scope consistent; added draft editing, popup draft flushing/targeted refresh, accessible rating text, aggregate embed limits, retry-safe Wrapped dismissal, and accurate participant copy/docs/changelog labels.
+- **Verification:** Full `npm run test:web` passed (281 files / 2,968 tests), `npm run typecheck:web` passed, and `npm run build:web` passed before the final active-form ordering adjustment. After that adjustment, the focused repository suite passed (22 tests), `npm run typecheck:web` passed again, and `git diff --check` was clean. The build emitted an existing Node module-type warning.
+- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` against target databases before deploying.
+- **NEXT STEP:** Complete human review, then submit `streamline_feedback_system` to `dev`.
 
 ### Session 223 — 2026-12-06 (Local-only last task category auto-selection on `remember_last_task_category`)
 

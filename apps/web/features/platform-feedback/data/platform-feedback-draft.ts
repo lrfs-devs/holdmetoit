@@ -17,6 +17,7 @@ interface StoredDraft {
    v: number;
    userId: string;
    formId: string;
+   challengeId?: string | null;
    signature: string;
    answers: PlatformFeedbackDraftAnswers;
    savedAt: number;
@@ -24,8 +25,12 @@ interface StoredDraft {
 
 export function platformFeedbackDraftKey(
    userId: string,
-   formId: string
+   formId: string,
+   challengeId?: string | null
 ): string {
+   if (challengeId) {
+      return `${KEY_PREFIX}${userId}_${formId}__${challengeId}`;
+   }
    return `${KEY_PREFIX}${userId}_${formId}`;
 }
 
@@ -43,7 +48,8 @@ export function readPlatformFeedbackDraft(
    formId: string,
    userId: string,
    signature: string,
-   now = Date.now()
+   now = Date.now(),
+   challengeId?: string | null
 ): PlatformFeedbackDraftAnswers | null {
    if (typeof window === "undefined") {
       return null;
@@ -51,23 +57,27 @@ export function readPlatformFeedbackDraft(
 
    try {
       const raw = window.localStorage.getItem(
-         platformFeedbackDraftKey(userId, formId)
+         platformFeedbackDraftKey(userId, formId, challengeId)
       );
       if (!raw) {
          return null;
       }
 
       const parsed = JSON.parse(raw) as Partial<StoredDraft>;
+      const matchesScope = challengeId
+         ? parsed.challengeId === challengeId
+         : !parsed.challengeId;
       const isCurrentDraft =
          parsed.v === PLATFORM_FEEDBACK_DRAFT_VERSION &&
          parsed.userId === userId &&
          parsed.formId === formId &&
+         matchesScope &&
          parsed.signature === signature &&
          typeof parsed.savedAt === "number" &&
          now - parsed.savedAt <= MAX_DRAFT_AGE_MS;
 
       if (!isCurrentDraft) {
-         clearPlatformFeedbackDraft(formId, userId);
+         clearPlatformFeedbackDraft(formId, userId, challengeId);
          return null;
       }
 
@@ -89,7 +99,8 @@ export function writePlatformFeedbackDraft(
    formId: string,
    userId: string,
    signature: string,
-   answers: PlatformFeedbackDraftAnswers
+   answers: PlatformFeedbackDraftAnswers,
+   challengeId?: string | null
 ): void {
    if (typeof window === "undefined") {
       return;
@@ -100,12 +111,13 @@ export function writePlatformFeedbackDraft(
          v: PLATFORM_FEEDBACK_DRAFT_VERSION,
          userId,
          formId,
+         ...(challengeId ? { challengeId } : {}),
          signature,
          answers,
          savedAt: Date.now(),
       };
       window.localStorage.setItem(
-         platformFeedbackDraftKey(userId, formId),
+         platformFeedbackDraftKey(userId, formId, challengeId),
          JSON.stringify(payload)
       );
    } catch {
@@ -115,14 +127,17 @@ export function writePlatformFeedbackDraft(
 
 export function clearPlatformFeedbackDraft(
    formId: string,
-   userId: string
+   userId: string,
+   challengeId?: string | null
 ): void {
    if (typeof window === "undefined") {
       return;
    }
 
    try {
-      window.localStorage.removeItem(platformFeedbackDraftKey(userId, formId));
+      window.localStorage.removeItem(
+         platformFeedbackDraftKey(userId, formId, challengeId)
+      );
    } catch {
       // Nothing to recover if storage is unavailable.
    }
