@@ -9,7 +9,7 @@ Platform Feedback is an admin-authored survey system for the HoldMeToIt web app,
 - Question types: `TEXT` (written answer), `CHOICE` (single choice from an ordered list), and `RATING` (1–5 scale).
 - Poll privacy boundary: the admin API returns percentages and answered counts only, never respondent-to-choice rows.
 - In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL (`scopeKey` = `"PLATFORM"` or `challengeId`).
-- Strict forms (`isStrict`) cannot be dismissed until every required question is answered (replacing the legacy `mandatory_feedback_v1` feature flag for Challenge Feedback).
+- Strict forms (`isStrict`) cannot be dismissed; the popup closes only after a successful submission (replacing the legacy `mandatory_feedback_v1` feature flag for Challenge Feedback).
 
 > **Guardrail:** the entire slice is behind the `platform_form` feature flag. When the flag is off, the admin route redirects, the nav entry is hidden, the popup is never queried, and all server actions return `FEATURE_DISABLED`.
 
@@ -20,10 +20,10 @@ Platform Feedback is an admin-authored survey system for the HoldMeToIt web app,
 | Key          | `platform_form`                                                                |
 | Constant     | `FEATURE_FLAG_KEYS.platformForm`                                               |
 | Seed         | `SYSTEM_FEATURE_FLAGS` in `packages/database/prisma/seed-feature-flags.ts`     |
-| Provisioning | `npm run db:seed:platform-form` (idempotent, seeds `DISABLED`)                 |
+| Provisioning | `npm run db:seed:flags` (idempotent; new flags start `DISABLED`)               |
 | Evaluation   | `isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)` / batched `getFeatureFlags` |
 
-The flag is created **DISABLED**. Enable it from the DevBoard (`/devboard` → Feature Flags) as `TARGETED` or `GLOBAL`.
+The flag is created **DISABLED** on first insert; rerunning the seed preserves operator rollout settings. `db:seed:flags` provisions `pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, and `platform_form`—it does not enable any flag. Enable `platform_form` for the intended audience from the DevBoard (`/devboard` → Feature Flags) as `TARGETED` or `GLOBAL`. Wherever Challenge feedback is mandatory, set the active Challenge form to strict before collection resumes.
 
 ### Gating matrix
 
@@ -107,13 +107,7 @@ Apply the migrations:
 npm run db:migrate -w @holdmetoit/database
 ```
 
-Do **not** use `prisma db push` as an equivalent path for this feature: it does not execute the migration SQL, so the two manual `CHECK` constraints will be missing. If a push-managed database is unavoidable, run the `ALTER TABLE ... ADD CONSTRAINT` statements from `20261203010000_platform_feedback_submission_invariant` and `20261203030000_add_poll_questions` manually before enabling the flag.
-
-Then seed the flag:
-
-```bash
-npm run db:seed:platform-form
-```
+There is no supported manual `prisma db push` fallback for this feature. A schema push omits the required response/answer `CHECK` constraints, the `PlatformFeedbackResponse_scopeKey_check`, retirement of `mandatory_feedback_v1`, and the default active Challenge form seed. Use the migration-managed procedure above; do not enable `platform_form` on a push-only database.
 
 ## 5. Developer & Operator Usage
 
@@ -229,7 +223,7 @@ if (!result.ok) toast.error(result.message);
 ```bash
 npm run db:generate
 npm run db:migrate            # applies submission-invariant and poll migrations
-npm run db:seed:platform-form     # run twice; rollout mode must not change
+npm run db:seed:flags            # provisions system flags; does not enable them
 npm run typecheck:web
 npm run test:web
 npm run build:web

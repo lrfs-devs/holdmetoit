@@ -128,8 +128,13 @@ export default async function ChallengePage({
    const challengeFeedbackForm =
       isSummaryVisible &&
       challenge.currentUser.isEnrolled &&
+      !challenge.currentUser.isFeedbackFilled &&
+      session?.user?.id &&
       isPlatformFormEnabled
-         ? await getActiveChallengeFeedbackForm().catch(() => null)
+         ? await getActiveChallengeFeedbackForm({
+              userId: session.user.id,
+              challengeId: challenge.id,
+           }).catch(() => null)
          : null;
 
    const initialTab: ChallengeTab = resolveAllowedChallengeTab(

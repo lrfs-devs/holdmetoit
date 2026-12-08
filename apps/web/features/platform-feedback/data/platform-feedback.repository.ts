@@ -35,7 +35,8 @@ export type PlatformFeedbackErrorCode =
    | "STRICT_FEEDBACK"
    | "INVALID_ANSWERS"
    | "INVALID_SCOPE"
-   | "STRUCTURE_LOCKED";
+   | "STRUCTURE_LOCKED"
+   | "ACTIVE_CHALLENGE_FORM_CONFLICT";
 
 export class PlatformFeedbackError extends Error {
    readonly code: PlatformFeedbackErrorCode;
@@ -82,6 +83,13 @@ function isUniqueConstraintError(error: unknown): boolean {
       error !== null &&
       "code" in error &&
       (error as { code?: unknown }).code === "P2002"
+   );
+}
+
+function isSerializationConflict(error: unknown): boolean {
+   return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
    );
 }
 
@@ -300,33 +308,98 @@ export async function setPlatformFeedbackStatus(
          : status === "CLOSED"
            ? PrismaPlatformFeedbackStatus.CLOSED
            : PrismaPlatformFeedbackStatus.DRAFT;
-
-   return prisma.$transaction(async (tx) => {
-      const target = await tx.platformFeedbackForm.findUniqueOrThrow({
+   const targetBeforeUpdate =
+      await prisma.platformFeedbackForm.findUniqueOrThrow({
          where: { id },
          select: { id: true, kind: true },
       });
+   const isChallengePublish =
+      targetBeforeUpdate.kind === PrismaPlatformFeedbackKind.CHALLENGE &&
+      nextStatus === PrismaPlatformFeedbackStatus.ACTIVE;
+   const activeChallengeFormBeforePublish = isChallengePublish
+      ? await prisma.platformFeedbackForm.findFirst({
+           where: {
+              kind: PrismaPlatformFeedbackKind.CHALLENGE,
+              status: PrismaPlatformFeedbackStatus.ACTIVE,
+           },
+           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+           select: { id: true },
+        })
+      : null;
 
-      // Only one CHALLENGE form can be ACTIVE at any time.
-      if (
-         target.kind === PrismaPlatformFeedbackKind.CHALLENGE &&
-         nextStatus === PrismaPlatformFeedbackStatus.ACTIVE
-      ) {
-         await tx.platformFeedbackForm.updateMany({
-            where: {
-               kind: PrismaPlatformFeedbackKind.CHALLENGE,
-               status: PrismaPlatformFeedbackStatus.ACTIVE,
-               id: { not: id },
-            },
-            data: { status: PrismaPlatformFeedbackStatus.CLOSED },
-         });
+   for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+         const updateStatus = async (tx: Prisma.TransactionClient) => {
+            const target = await tx.platformFeedbackForm.findUniqueOrThrow({
+               where: { id },
+               select: { id: true, kind: true },
+            });
+
+            if (
+               isChallengePublish &&
+               target.kind === PrismaPlatformFeedbackKind.CHALLENGE
+            ) {
+               // Serialize publications, including the no-active-row case.
+               await tx.$queryRaw`SELECT pg_advisory_xact_lock(724512340, 1)`;
+               const activeChallengeForm =
+                  await tx.platformFeedbackForm.findFirst({
+                     where: {
+                        kind: PrismaPlatformFeedbackKind.CHALLENGE,
+                        status: PrismaPlatformFeedbackStatus.ACTIVE,
+                     },
+                     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+                     select: { id: true },
+                  });
+
+               if (
+                  (activeChallengeForm?.id ?? null) !==
+                  (activeChallengeFormBeforePublish?.id ?? null)
+               ) {
+                  throw new PlatformFeedbackError(
+                     "ACTIVE_CHALLENGE_FORM_CONFLICT",
+                     "Another Challenge feedback form was published while this request was in progress. Refresh and try again."
+                  );
+               }
+
+               await tx.platformFeedbackForm.updateMany({
+                  where: {
+                     kind: PrismaPlatformFeedbackKind.CHALLENGE,
+                     status: PrismaPlatformFeedbackStatus.ACTIVE,
+                     id: { not: id },
+                  },
+                  data: { status: PrismaPlatformFeedbackStatus.CLOSED },
+               });
+            }
+
+            return tx.platformFeedbackForm.update({
+               where: { id },
+               data: { status: nextStatus },
+            });
+         };
+
+         return isChallengePublish
+            ? await prisma.$transaction(updateStatus, {
+                 isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              })
+            : await prisma.$transaction(updateStatus);
+      } catch (error) {
+         if (!isSerializationConflict(error)) {
+            throw error;
+         }
+
+         if (attempt === 2) {
+            if (isChallengePublish) {
+               throw new PlatformFeedbackError(
+                  "ACTIVE_CHALLENGE_FORM_CONFLICT",
+                  "Another Challenge feedback form was published while this request was in progress. Refresh and try again."
+               );
+            }
+            throw error;
+         }
       }
+   }
 
-      return tx.platformFeedbackForm.update({
-         where: { id },
-         data: { status: nextStatus },
-      });
-   });
+   throw new Error("Could not update feedback form status.");
 }
 
 export async function countPlatformFeedbackResponses(
@@ -709,7 +782,10 @@ export async function getPendingPlatformFeedbackForUser(
 /**
  * Returns the current ACTIVE CHALLENGE feedback form template, if one exists.
  */
-export async function getActiveChallengeFeedbackForm(): Promise<PendingPlatformFeedback | null> {
+export async function getActiveChallengeFeedbackForm(options?: {
+   userId?: string;
+   challengeId?: string;
+}): Promise<PendingPlatformFeedback | null> {
    const form = await prisma.platformFeedbackForm.findFirst({
       where: {
          kind: PrismaPlatformFeedbackKind.CHALLENGE,
@@ -726,6 +802,22 @@ export async function getActiveChallengeFeedbackForm(): Promise<PendingPlatformF
 
    if (!form) {
       return null;
+   }
+
+   if (options?.userId && options.challengeId) {
+      const response = await prisma.platformFeedbackResponse.findUnique({
+         where: {
+            formId_userId_scopeKey: {
+               formId: form.id,
+               userId: options.userId,
+               scopeKey: options.challengeId,
+            },
+         },
+         select: { submittedAt: true },
+      });
+      if (response?.submittedAt) {
+         return null;
+      }
    }
 
    return {
@@ -769,6 +861,31 @@ export async function getPendingChallengeFeedbackForUser(
    const now = options.now ?? new Date();
    const threeDaysAgo = new Date(now.getTime() - CHALLENGE_WRAPPED_WINDOW_MS);
 
+   const submittedResponses = await prisma.platformFeedbackResponse.findMany({
+      where: {
+         formId: form.id,
+         userId,
+         challengeId: { not: null },
+         submittedAt: { not: null },
+      },
+      select: { challengeId: true },
+   });
+   const dismissedChallengeIds = new Set(
+      !form.isStrict
+         ? (options.excludeChallengeDismissals ?? [])
+              .filter((entry) => entry.formId === form.id)
+              .map((entry) => entry.challengeId)
+         : []
+   );
+   const excludedChallengeIds = [
+      ...new Set([
+         ...submittedResponses.flatMap((response) =>
+            response.challengeId ? [response.challengeId] : []
+         ),
+         ...dismissedChallengeIds,
+      ]),
+   ];
+
    const participations = await prisma.challengeParticipant.findMany({
       where: {
          userId,
@@ -777,6 +894,9 @@ export async function getPendingChallengeFeedbackForUser(
          isFeedbackFilled: false,
          challenge: {
             isDeleted: false,
+            ...(excludedChallengeIds.length > 0
+               ? { id: { notIn: excludedChallengeIds } }
+               : {}),
             OR: [
                { resultsLockedAt: { not: null, gte: threeDaysAgo } },
                {
@@ -807,33 +927,7 @@ export async function getPendingChallengeFeedbackForUser(
       return null;
    }
 
-   const dismissedSet = new Set(
-      (options.excludeChallengeDismissals ?? [])
-         .filter((entry) => entry.formId === form.id)
-         .map((entry) => entry.challengeId)
-   );
-
    for (const { challenge } of participations) {
-      if (!form.isStrict && dismissedSet.has(challenge.id)) {
-         continue;
-      }
-
-      const existingSubmitted = await prisma.platformFeedbackResponse.findFirst(
-         {
-            where: {
-               formId: form.id,
-               userId,
-               scopeKey: challenge.id,
-               submittedAt: { not: null },
-            },
-            select: { id: true },
-         }
-      );
-
-      if (existingSubmitted) {
-         continue;
-      }
-
       return {
          ...form,
          challengeContext: {
@@ -1155,6 +1249,22 @@ export async function dismissPlatformFeedback(params: {
                   "INVALID_SCOPE",
                   "Platform feedback cannot be scoped to a challenge."
                );
+            }
+            if (isChallengeForm && challengeId) {
+               const participation = await tx.challengeParticipant.findFirst({
+                  where: {
+                     challengeId,
+                     userId: params.userId,
+                     isWithdrawn: false,
+                  },
+                  select: { id: true },
+               });
+               if (!participation) {
+                  throw new PlatformFeedbackError(
+                     "INVALID_SCOPE",
+                     "Only an active participant can dismiss Challenge feedback."
+                  );
+               }
             }
 
             const dismissedAt = new Date();

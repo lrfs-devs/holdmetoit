@@ -68,6 +68,7 @@ export function PlatformFeedbackPopup({
    const handledFormKeys = useRef<Set<string>>(new Set());
    const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
    const hasEditedDraft = useRef(false);
+   const hasSubmittedLocally = useRef(false);
    const formScopeKey = `${feedback.id}:${challengeId ?? "PLATFORM"}`;
    const questionSignature = useMemo(
       () =>
@@ -96,6 +97,7 @@ export function PlatformFeedbackPopup({
          challengeId
       );
       hasEditedDraft.current = false;
+      hasSubmittedLocally.current = false;
       setAnswers(draft ?? {});
       setErrors({});
       if (isControlled) {
@@ -133,19 +135,37 @@ export function PlatformFeedbackPopup({
 
    useEffect(() => {
       return subscribeToPlatformFeedbackHandled(
-         (incomingFormId, incomingChallengeId) => {
+         (incomingFormId, incomingChallengeId, event) => {
             if (
                incomingFormId === feedback.id &&
                (incomingChallengeId ?? null) === challengeId
             ) {
                markHandled();
-               if (isControlled) {
-                  onDismissed?.();
+               if (isControlled && !hasSubmittedLocally.current) {
+                  if (
+                     event?.submitted &&
+                     feedback.kind === "CHALLENGE" &&
+                     challengeId
+                  ) {
+                     onSubmitted?.();
+                     router.refresh();
+                  } else {
+                     onDismissed?.();
+                  }
                }
             }
          }
       );
-   }, [feedback.id, challengeId, markHandled, isControlled, onDismissed]);
+   }, [
+      feedback.id,
+      feedback.kind,
+      challengeId,
+      markHandled,
+      isControlled,
+      onDismissed,
+      onSubmitted,
+      router,
+   ]);
 
    if (
       !skipRouteSuppress &&
@@ -170,6 +190,15 @@ export function PlatformFeedbackPopup({
             return;
          }
 
+         if (hasEditedDraft.current) {
+            writePlatformFeedbackDraft(
+               feedback.id,
+               userId,
+               questionSignature,
+               answers,
+               challengeId
+            );
+         }
          broadcastPlatformFeedbackHandled(feedback.id, challengeId);
          markHandled();
          onDismissed?.();
@@ -235,7 +264,10 @@ export function PlatformFeedbackPopup({
          }
 
          clearPlatformFeedbackDraft(feedback.id, userId, challengeId);
-         broadcastPlatformFeedbackHandled(feedback.id, challengeId);
+         hasSubmittedLocally.current = true;
+         broadcastPlatformFeedbackHandled(feedback.id, challengeId, {
+            submitted: true,
+         });
          markHandled();
          toast.success("Thanks for your feedback.");
          onSubmitted?.();

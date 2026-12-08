@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { AdminFeedbackView } from "./admin-feedback-view";
 
@@ -64,6 +65,42 @@ describe("AdminFeedbackView accessibility", () => {
 
       expect(screen.getByRole("list")).toBeTruthy();
       expect(screen.getAllByRole("listitem")).toHaveLength(1);
+   });
+
+   it("opens a history draft in the editor without publishing it", async () => {
+      const user = userEvent.setup();
+      const activeChallengeForm = {
+         ...form,
+         id: "active-challenge-form",
+         title: "Active challenge form",
+         kind: "CHALLENGE" as const,
+         status: "ACTIVE" as const,
+      };
+      const draftChallengeForm = {
+         ...form,
+         id: "draft-challenge-form",
+         title: "Draft challenge feedback",
+         kind: "CHALLENGE" as const,
+         status: "DRAFT" as const,
+      };
+
+      render(
+         <AdminFeedbackView
+            initialForms={[activeChallengeForm, draftChallengeForm]}
+         />
+      );
+
+      await user.click(
+         screen.getByRole("button", {
+            name: /show previous challenge feedback versions/i,
+         })
+      );
+      await user.click(screen.getByRole("button", { name: "Edit draft" }));
+
+      expect(
+         screen.getByRole("heading", { name: "Edit challenge feedback" })
+      ).toBeTruthy();
+      expect(screen.getByDisplayValue("Draft challenge feedback")).toBeTruthy();
    });
 
    it("surfaces the challenge feedback card at the top when configured", () => {

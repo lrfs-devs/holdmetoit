@@ -7,7 +7,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
-### Unified Challenge & Platform Feedback with 1–5 ratings [internal]
+### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
 Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
 
@@ -15,9 +15,13 @@ Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rat
 
 Unified Challenge Feedback into `PlatformFeedbackForm` (`kind = CHALLENGE`, `PlatformFeedbackQuestionType.RATING`, and challenge-scoped responses via `challengeId` + `scopeKey`), added a top-level Challenge Feedback management card with version cloning and challenge response filtering in `/admin/feedback`, preserved fail-soft dynamic Discord embeds on challenge submissions, and retired `mandatory_feedback_v1` in favor of `isStrict`.
 
+### Clearer Challenge Feedback privacy and submission handling [user]
+
+Challenge feedback invitations now explain that admins can identify written responses, already-submitted scoped feedback is not offered again, and a dismissal failure keeps the Wrapped prompt available to retry.
+
 ## 2026-12-07
 
-### Weekly target cap on challenge leaderboards [internal]
+### Weekly target cap on challenge leaderboards [user]
 
 Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.
 

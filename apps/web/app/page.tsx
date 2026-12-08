@@ -115,8 +115,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
    }
 
    const challengeFeedbackForm =
-      wrappedChallenge && isPlatformFormEnabled
-         ? await getActiveChallengeFeedbackForm().catch(() => null)
+      wrappedChallenge &&
+      !wrappedChallenge.currentUser?.isFeedbackFilled &&
+      isPlatformFormEnabled
+         ? await getActiveChallengeFeedbackForm({
+              userId,
+              challengeId: wrappedChallenge.id,
+           }).catch(() => null)
          : null;
 
    const displayName = session?.user?.displayName || session?.user?.name || "";

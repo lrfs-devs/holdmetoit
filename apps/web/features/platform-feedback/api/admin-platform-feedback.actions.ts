@@ -52,6 +52,9 @@ function toActionError(
    if (error instanceof AdminAccessError) {
       return { ok: false, code: "FORBIDDEN", message: error.message };
    }
+   if (error instanceof PlatformFeedbackError) {
+      return { ok: false, code: error.code, message: error.message };
+   }
 
    const clientError = toClientError(error, {
       scope,

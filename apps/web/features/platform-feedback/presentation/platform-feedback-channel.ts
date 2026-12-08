@@ -4,6 +4,7 @@ interface HandledMessage {
    type: "handled";
    formId: string;
    challengeId?: string | null;
+   submitted?: boolean;
 }
 
 function isBroadcastChannelAvailable(): boolean {
@@ -18,7 +19,8 @@ function isBroadcastChannelAvailable(): boolean {
  */
 export function broadcastPlatformFeedbackHandled(
    formId: string,
-   challengeId?: string | null
+   challengeId?: string | null,
+   options: { submitted?: boolean } = {}
 ): void {
    if (!isBroadcastChannelAvailable()) {
       return;
@@ -31,6 +33,7 @@ export function broadcastPlatformFeedbackHandled(
          type: "handled",
          formId,
          ...(challengeId ? { challengeId } : {}),
+         ...(options.submitted ? { submitted: true } : {}),
       } satisfies HandledMessage);
    } catch {
       // Cross-tab sync is best-effort; the server cookie/database remains authoritative.
@@ -40,7 +43,11 @@ export function broadcastPlatformFeedbackHandled(
 }
 
 export function subscribeToPlatformFeedbackHandled(
-   callback: (formId: string, challengeId?: string | null) => void
+   callback: (
+      formId: string,
+      challengeId?: string | null,
+      options?: { submitted?: boolean }
+   ) => void
 ): () => void {
    if (!isBroadcastChannelAvailable()) {
       return () => {};
@@ -53,7 +60,13 @@ export function subscribeToPlatformFeedbackHandled(
          event.data?.type === "handled" &&
          typeof event.data.formId === "string"
       ) {
-         callback(event.data.formId, event.data.challengeId ?? null);
+         if (event.data.submitted) {
+            callback(event.data.formId, event.data.challengeId ?? null, {
+               submitted: true,
+            });
+         } else {
+            callback(event.data.formId, event.data.challengeId ?? null);
+         }
       }
    };
 

@@ -30,6 +30,10 @@ export interface BuildDynamicChallengeFeedbackEmbedInput {
  * Pure domain function to construct an Obsidian-themed Discord Embed from
  * dynamic Challenge Feedback form answers.
  */
+const MAX_EMBED_TEXT_LENGTH = 6000;
+const MAX_EMBED_FIELD_NAME_LENGTH = 256;
+const MAX_EMBED_FIELD_VALUE_LENGTH = 1024;
+
 export function buildDynamicChallengeFeedbackEmbed(
    input: BuildDynamicChallengeFeedbackEmbedInput
 ): DiscordEmbed {
@@ -48,21 +52,54 @@ export function buildDynamicChallengeFeedbackEmbed(
    const cleanBaseUrl = baseUrl.replace(/\/+$/, "");
    const challengeUrl = `${cleanBaseUrl}/challenge/${input.challengeId}`;
 
-   const fields: DiscordEmbedField[] = [
-      {
-         name: "👤 Submitter",
-         value: reporterText,
-         inline: true,
-      },
-      {
-         name: "🏆 Challenge",
-         value: `[${input.challengeTitle}](${challengeUrl})`,
-         inline: true,
-      },
-   ];
+   const title =
+      `💬 ${input.formTitle?.trim() || "Challenge Feedback"} · ${input.challengeTitle}`.slice(
+         0,
+         256
+      );
+   const author = { name: "HOLDMETOIT CHALLENGE FEEDBACK" };
+   const footer = {
+      text: "HoldMeToIt Feedback Engine • Post-Challenge Review",
+   };
+   let remainingText =
+      MAX_EMBED_TEXT_LENGTH -
+      title.length -
+      author.name.length -
+      footer.text.length;
+   const fields: DiscordEmbedField[] = [];
+   const appendField = (name: string, value: string, inline: boolean) => {
+      if (fields.length >= 25 || remainingText < 2) {
+         return;
+      }
+
+      const boundedName = name.slice(
+         0,
+         Math.min(MAX_EMBED_FIELD_NAME_LENGTH, remainingText - 1)
+      );
+      const boundedValue = value.slice(
+         0,
+         Math.min(
+            MAX_EMBED_FIELD_VALUE_LENGTH,
+            remainingText - boundedName.length
+         )
+      );
+      if (!boundedName || !boundedValue) {
+         return;
+      }
+
+      fields.push({ name: boundedName, value: boundedValue, inline });
+      remainingText -= boundedName.length + boundedValue.length;
+   };
+
+   appendField("👤 Submitter", reporterText, true);
+   appendField(
+      "🏆 Challenge",
+      `[${input.challengeTitle}](${challengeUrl})`,
+      true
+   );
 
    for (const answer of input.answers) {
-      if (fields.length >= 25) {
+      if (fields.length >= 25 || remainingText < 2) {
          break;
       }
 
@@ -74,25 +111,22 @@ export function buildDynamicChallengeFeedbackEmbed(
       const value =
          answer.type === "RATING" && typeof answer.ratingValue === "number"
             ? formatStarRating(answer.ratingValue)
-            : trimmed.slice(0, 1024);
+            : trimmed;
 
-      fields.push({
-         name: answer.prompt.trim().slice(0, 256) || "Question",
-         value: value || "—",
-         inline: answer.type === "RATING",
-      });
+      appendField(
+         answer.prompt.trim().slice(0, MAX_EMBED_FIELD_NAME_LENGTH) ||
+            "Question",
+         value || "—",
+         answer.type === "RATING"
+      );
    }
 
    return {
-      title: `💬 ${input.formTitle?.trim() || "Challenge Feedback"} · ${input.challengeTitle}`,
+      title,
       color,
-      author: {
-         name: "HOLDMETOIT CHALLENGE FEEDBACK",
-      },
+      author,
       fields,
-      footer: {
-         text: "HoldMeToIt Feedback Engine • Post-Challenge Review",
-      },
+      footer,
       timestamp: (input.createdAt ?? new Date()).toISOString(),
    };
 }

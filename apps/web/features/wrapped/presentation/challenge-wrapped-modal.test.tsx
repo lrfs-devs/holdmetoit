@@ -219,6 +219,21 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).not.toContain("#555555");
    });
 
+   it("discloses written-response attribution and aggregate-only poll and rating results", () => {
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={buildChallenge()}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).not.toContain("Anonymous");
+      expect(markup.toLowerCase()).toContain(
+         "admins can identify participants"
+      );
+      expect(markup).toContain("polls and ratings are shown as aggregates");
+   });
+
    it("renders slide 3 verdict ring with Emerald tone when user is saved", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 3;
@@ -401,7 +416,7 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).toContain('aria-label="Close wrapped"');
    });
 
-   it("allows Maybe later and close buttons when feedback is already filled", () => {
+   it("keeps Wrapped closable but prevents reopening already-submitted feedback", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
@@ -417,6 +432,14 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       );
 
       expect(markup).toContain("Give feedback");
+      const giveFeedbackIndex = markup.indexOf(">Give feedback</button>");
+      const giveFeedbackStart = markup.lastIndexOf(
+         "<button",
+         giveFeedbackIndex
+      );
+      expect(markup.slice(giveFeedbackStart, giveFeedbackIndex)).toContain(
+         "disabled"
+      );
       expect(markup).toContain("Maybe later");
       expect(markup).toContain('aria-label="Close wrapped"');
    });

@@ -430,6 +430,17 @@ export function AdminFeedbackView({ initialForms }: AdminFeedbackViewProps) {
                                        ? ` (${pastForm.responseCount})`
                                        : ""}
                                  </Button>
+                                 {pastForm.status === "DRAFT" ? (
+                                    <Button
+                                       type="button"
+                                       variant="outline"
+                                       size="sm"
+                                       className="h-8 px-2.5 text-xs"
+                                       onClick={() => openEdit(pastForm)}
+                                    >
+                                       Edit draft
+                                    </Button>
+                                 ) : null}
                                  <Button
                                     type="button"
                                     variant="outline"

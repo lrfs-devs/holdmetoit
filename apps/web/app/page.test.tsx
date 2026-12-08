@@ -153,14 +153,46 @@ describe("HomePage data loading", () => {
       mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue({
          id: "chal-wrapped",
       });
-      mocks.getChallengeScoreboard.mockResolvedValue({ id: "chal-wrapped" });
+      mocks.getChallengeScoreboard.mockResolvedValue({
+         id: "chal-wrapped",
+         currentUser: { isFeedbackFilled: false },
+      });
 
       renderToStaticMarkup(await HomePage({}));
 
       const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
          challengeFeedbackForm: unknown;
       };
+      expect(mocks.getActiveChallengeFeedbackForm).toHaveBeenCalledWith({
+         userId: "user-1",
+         challengeId: "chal-wrapped",
+      });
       expect(viewProps.challengeFeedbackForm).toEqual(challengeForm);
+   });
+
+   it("does not offer a Challenge form after the wrapped response was submitted", async () => {
+      mocks.isFeatureEnabled.mockResolvedValue(true);
+      mocks.getParticipantCockpit.mockResolvedValue(null);
+      mocks.getUserCategorizedTasks.mockResolvedValue(null);
+      mocks.findLatestAvailableChallenge.mockResolvedValue(null);
+      mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue({
+         id: "chal-wrapped",
+      });
+      mocks.getChallengeScoreboard.mockResolvedValue({
+         id: "chal-wrapped",
+         currentUser: { isFeedbackFilled: true },
+      });
+
+      renderToStaticMarkup(await HomePage({}));
+
+      expect(mocks.getActiveChallengeFeedbackForm).not.toHaveBeenCalled();
+      expect(
+         (
+            mocks.homeCockpitView.mock.calls[0]?.[0] as {
+               challengeFeedbackForm: unknown;
+            }
+         ).challengeFeedbackForm
+      ).toBeNull();
    });
 
    it("loads public upcoming challenge for unauthenticated visitors and passes to HomeCockpitView", async () => {
