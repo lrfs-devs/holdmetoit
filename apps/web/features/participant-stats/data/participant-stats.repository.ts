@@ -214,6 +214,7 @@ export async function getChallengeParticipantStats(
             requiredDailyPaceClock: "00:00:00",
             requiredDailyPaceHuman: "0s",
             daysRemaining: scoreboard.daysRemaining,
+            isCompleted: scoreboard.status === "COMPLETED",
             isPunished: false,
             isPardoned: false,
             pardonReason: null,

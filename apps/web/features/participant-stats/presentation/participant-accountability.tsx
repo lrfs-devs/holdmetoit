@@ -3,15 +3,21 @@ import type { ParticipantAccountabilityStats } from "../domain/participant-stats
 
 interface ParticipantAccountabilityProps {
    accountability: ParticipantAccountabilityStats;
+   isChallengeCompleted?: boolean;
 }
 
 export function ParticipantAccountability({
    accountability,
+   isChallengeCompleted,
 }: ParticipantAccountabilityProps) {
    const isExcused = accountability.statusBadge === "Excused";
    const isPunished = accountability.statusBadge === "Punished";
    const isCatchUp = accountability.statusBadge === "Catch-Up";
    const isCompleted = accountability.statusBadge === "Completed";
+   const isEventCompleted =
+      isChallengeCompleted ??
+      accountability.isCompleted ??
+      (isCompleted || isPunished || isExcused);
 
    return (
       <div className="rounded-3xl border border-border-default bg-surface-primary p-5 sm:p-7 shadow-xl space-y-4">
@@ -70,14 +76,22 @@ export function ParticipantAccountability({
                <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-text-primary">
                   {accountability.requiredDailyPaceSeconds > 0
                      ? `${accountability.requiredDailyPaceClock} / day`
-                     : "00:00:00 / day"}
+                     : accountability.deficitSeconds === 0
+                       ? "Pace Satisfied"
+                       : isEventCompleted
+                         ? "Event Concluded"
+                         : "Final Stretch"}
                </p>
                <p className="text-xs text-text-tertiary">
                   {accountability.requiredDailyPaceSeconds > 0
-                     ? `${accountability.requiredDailyPaceHuman}/day over remaining ${accountability.daysRemaining} days`
+                     ? `${accountability.requiredDailyPaceHuman}/day over remaining ${accountability.daysRemaining} ${accountability.daysRemaining === 1 ? "day" : "days"}`
                      : accountability.deficitSeconds === 0
-                       ? "On track — no daily deficit recovery needed"
-                       : "Challenge event finalized"}
+                       ? isEventCompleted
+                          ? "Challenge concluded — target commitment satisfied"
+                          : "On track — no daily deficit recovery needed"
+                       : isEventCompleted
+                         ? `Challenge finalized — ${accountability.deficitHuman} short of target`
+                         : `${accountability.deficitHuman} needed before challenge concludes`}
                </p>
             </div>
          </div>

@@ -745,6 +745,75 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
       });
 
+      it("evaluates unassigned participants in a TEAM_VS_TEAM challenge on individual criteria without losing-team penalty (GH-#273)", async () => {
+         const teamBattleChallenge = {
+            ...mockLockChallenge([
+               mockParticipant({
+                  id: "p_team_win",
+                  userId: "u_win",
+                  teamId: "t_1",
+                  targetSeconds: 50000,
+                  dailyStudyLogs: [{ durationSeconds: 50000 }],
+               }),
+               mockParticipant({
+                  id: "p_team_lose",
+                  userId: "u_lose",
+                  teamId: "t_2",
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 36000 }],
+               }),
+               mockParticipant({
+                  id: "p_unassigned_met",
+                  userId: "u_unassigned_met",
+                  teamId: null,
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 36000 }],
+               }),
+               mockParticipant({
+                  id: "p_unassigned_missed",
+                  userId: "u_unassigned_missed",
+                  teamId: null,
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 18000 }],
+               }),
+            ]),
+            format: "TEAM_VS_TEAM",
+         };
+
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            teamBattleChallenge as never
+         );
+         vi.mocked(prisma.task.findMany).mockResolvedValue([
+            { userId: "u_win", status: "COMPLETED" },
+            { userId: "u_lose", status: "COMPLETED" },
+            { userId: "u_unassigned_met", status: "COMPLETED" },
+            { userId: "u_unassigned_missed", status: "COMPLETED" },
+         ] as never);
+         vi.mocked(prisma.challenge.update).mockResolvedValue(
+            mockCompletedChallenge() as never
+         );
+
+         await lockChallengeResults("c_act", {
+            id: "admin_1",
+            username: "HostAdmin",
+         });
+
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_team_win", "p_unassigned_met"] } },
+            data: { status: "NORMAL" },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_team_lose", "p_unassigned_missed"] } },
+            data: { status: "PUNISHED" },
+         });
+         expect(prisma.punishmentRecord.createMany).toHaveBeenCalledWith({
+            data: [
+               { challengeId: "c_act", participantId: "p_team_lose" },
+               { challengeId: "c_act", participantId: "p_unassigned_missed" },
+            ],
+         });
+      });
+
       it("successfully locks an expired challenge (COMPLETED status) when results are not yet locked (Fix D1)", async () => {
          const pastEnd = new Date(Date.now() - 3600000); // Ended 1 hour ago
          vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
