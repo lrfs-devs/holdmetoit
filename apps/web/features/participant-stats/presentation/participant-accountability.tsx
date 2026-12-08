@@ -70,14 +70,18 @@ export function ParticipantAccountability({
                <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-text-primary">
                   {accountability.requiredDailyPaceSeconds > 0
                      ? `${accountability.requiredDailyPaceClock} / day`
-                     : "00:00:00 / day"}
+                     : accountability.deficitSeconds === 0
+                       ? "Pace Satisfied"
+                       : "Event Concluded"}
                </p>
                <p className="text-xs text-text-tertiary">
                   {accountability.requiredDailyPaceSeconds > 0
-                     ? `${accountability.requiredDailyPaceHuman}/day over remaining ${accountability.daysRemaining} days`
+                     ? `${accountability.requiredDailyPaceHuman}/day over remaining ${accountability.daysRemaining} ${accountability.daysRemaining === 1 ? "day" : "days"}`
                      : accountability.deficitSeconds === 0
-                       ? "On track — no daily deficit recovery needed"
-                       : "Challenge event finalized"}
+                       ? accountability.statusBadge === "Completed"
+                          ? "Challenge concluded — target commitment satisfied"
+                          : "On track — no daily deficit recovery needed"
+                       : `Challenge finalized — ${accountability.deficitHuman} short of target`}
                </p>
             </div>
          </div>

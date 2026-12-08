@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
+### Unassigned scholars in team battles & accountability pace clarity [user]
+
+Unassigned participants in team battles are now evaluated on their individual target hours and weekly tasks instead of failing automatically for having no team, Challenge Wrapped accurately shows their solo or unassigned group contribution share, and accountability stats now clearly display **Pace Satisfied** or **Event Concluded** instead of `00:00:00 / day` once goals are met or a challenge ends.
+
 ### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
 Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).

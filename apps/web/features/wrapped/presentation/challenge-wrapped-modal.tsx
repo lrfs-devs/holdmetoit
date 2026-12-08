@@ -1322,17 +1322,51 @@ export function ChallengeWrappedModal({
                            )}
                            <p className="font-sans font-medium text-body md:text-body-lg leading-[1.4] text-text-primary m-0 text-pretty">
                               {chart.bestIndex >= 0 ? (
-                                 <>
-                                    Your best day was{" "}
-                                    <span className="font-bold text-feedback-success">
-                                       {chart.bestLabel}
-                                    </span>
-                                    , and you carried{" "}
-                                    <span className="font-bold text-feedback-success">
-                                       {story.chartCopy.contributionPercent}%
-                                    </span>{" "}
-                                    of {story.chartCopy.teamName}&apos;s growth.
-                                 </>
+                                 story.chartCopy.teamResult === "no-team" ? (
+                                    story.chartCopy.contributionPercent ===
+                                    100 ? (
+                                       <>
+                                          Your best day was{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {chart.bestLabel}
+                                          </span>
+                                          , and you carried{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             100%
+                                          </span>{" "}
+                                          of your solo effort.
+                                       </>
+                                    ) : (
+                                       <>
+                                          Your best day was{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {chart.bestLabel}
+                                          </span>
+                                          , and you carried{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {
+                                                story.chartCopy
+                                                   .contributionPercent
+                                             }
+                                             %
+                                          </span>{" "}
+                                          of the unassigned group&apos;s growth.
+                                       </>
+                                    )
+                                 ) : (
+                                    <>
+                                       Your best day was{" "}
+                                       <span className="font-bold text-feedback-success">
+                                          {chart.bestLabel}
+                                       </span>
+                                       , and you carried{" "}
+                                       <span className="font-bold text-feedback-success">
+                                          {story.chartCopy.contributionPercent}%
+                                       </span>{" "}
+                                       of {story.chartCopy.teamName}&apos;s
+                                       growth.
+                                    </>
+                                 )
                               ) : (
                                  "No study days were logged this time — the next challenge is a fresh start."
                               )}

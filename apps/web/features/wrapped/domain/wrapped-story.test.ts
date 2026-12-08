@@ -239,6 +239,23 @@ describe("buildWrappedVerdict", () => {
       expect(verdict.tone).toBe("excused");
       expect(verdict.headline).toBe("The host excused you.");
    });
+
+   it("uses individual-criteria copy when an unassigned participant fails weekly tasks", () => {
+      const verdict = buildWrappedVerdict(
+         buildViewer({
+            teamId: "no-assigned",
+            teamName: "Unassigned",
+            teamResult: "no-team",
+            verdict: "punished",
+            isTargetMet: true,
+            reasons: ["incomplete_weekly_tasks"],
+         })
+      );
+
+      expect(verdict.headline).toBe("Weekly goals left unfinished.");
+      expect(verdict.note).not.toContain("all 3 conditions");
+      expect(verdict.note).toContain("weekly tasks must be completed");
+   });
 });
 
 describe("buildWrappedStory", () => {

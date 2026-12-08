@@ -537,4 +537,51 @@ describe("ParticipantStatsView", () => {
          "This scholar has not declared any challenge-linked weekly goals for this event."
       );
    });
+
+   it("renders Pace Satisfied instead of 00:00:00 / day when target is met", () => {
+      const completedStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 0,
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            statusBadge: "Completed",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={completedStats} />
+      );
+
+      expect(html).toContain("Pace Satisfied");
+      expect(html).toContain(
+         "Challenge concluded — target commitment satisfied"
+      );
+      expect(html).not.toContain("00:00:00 / day");
+   });
+
+   it("renders Event Concluded instead of 00:00:00 / day when event finalized with remaining deficit", () => {
+      const finalizedDeficitStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 7200,
+            deficitClock: "02:00:00",
+            deficitHuman: "2h",
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            isPunished: true,
+            statusBadge: "Punished",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={finalizedDeficitStats} />
+      );
+
+      expect(html).toContain("Event Concluded");
+      expect(html).toContain("Challenge finalized — 2h short of target");
+      expect(html).not.toContain("00:00:00 / day");
+   });
 });

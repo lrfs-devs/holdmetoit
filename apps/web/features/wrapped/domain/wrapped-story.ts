@@ -82,6 +82,7 @@ export interface WrappedStory {
       timesVsAverage: number | null;
       contributionPercent: number;
       teamName: string;
+      teamResult: ParticipantWrappedViewModel["teamResult"];
       hasData: boolean;
    };
    verdict: WrappedStoryVerdict;
@@ -298,11 +299,17 @@ export function buildWrappedVerdict(
    );
 
    const note =
-      viewer.isTargetMet && reasonLabels.length > 0
-         ? `You hit your target hours, ${displayName}, but all 3 conditions are required to be saved.`
-         : reasonLabels.length > 0
-           ? `Great effort, ${displayName}. All 3 conditions (target hours, weekly tasks, and team win) are required to be saved.`
-           : `Great effort, ${displayName}. Next time, you will clear it.`;
+      viewer.teamResult === "no-team"
+         ? viewer.isTargetMet && reasonLabels.length > 0
+            ? `You hit your target hours, ${displayName}, but all challenge-linked weekly tasks must be completed to be saved.`
+            : reasonLabels.length > 0
+              ? `Great effort, ${displayName}. Both target hours and weekly tasks are required to be saved.`
+              : `Great effort, ${displayName}. Next time, you will clear it.`
+         : viewer.isTargetMet && reasonLabels.length > 0
+           ? `You hit your target hours, ${displayName}, but all 3 conditions are required to be saved.`
+           : reasonLabels.length > 0
+             ? `Great effort, ${displayName}. All 3 conditions (target hours, weekly tasks, and team win) are required to be saved.`
+             : `Great effort, ${displayName}. Next time, you will clear it.`;
 
    return {
       stamp: "Punished",
@@ -339,6 +346,7 @@ export function buildWrappedStory(
          timesVsAverage: viewer.timesVsAverage,
          contributionPercent: viewer.contributionPercentage,
          teamName: viewer.teamName,
+         teamResult: viewer.teamResult,
          hasData: viewer.totalSeconds > 0,
       },
       verdict: buildWrappedVerdict(viewer),

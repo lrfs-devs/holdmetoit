@@ -287,7 +287,7 @@ function buildParticipantWrapped(input: {
    const isSolo = challengeFormat === "SOLOS";
    const hasTeam = standing.teamId !== "no-assigned";
    const isInWinningTeam =
-      isSolo || (hasTeam && winningTeamIds.includes(standing.teamId));
+      isSolo || !hasTeam || winningTeamIds.includes(standing.teamId);
    const teamResult: ParticipantWrappedViewModel["teamResult"] = isSolo
       ? "winner"
       : !hasTeam
@@ -319,9 +319,11 @@ function buildParticipantWrapped(input: {
    const verdict: WrappedVerdict =
       standing.paceStatus === "excused"
          ? "excused"
-         : standing.paceStatus === "punished"
+         : standing.paceStatus === "punished" && (hasTeam || outcome.isPunished)
            ? "punished"
-           : "saved";
+           : outcome.isPunished
+             ? "punished"
+             : "saved";
 
    const bestDaySeconds = days.reduce((best, day) => {
       const duration = standing.dailyLogs?.[day.dateKey] ?? 0;
@@ -449,6 +451,14 @@ export function buildChallengeWrappedViewModel(
    const teamTotals = new Map(
       teams.map((team) => [team.id, team.totalLoggedSeconds])
    );
+   if (!teamTotals.has("no-assigned")) {
+      const unassignedTotalSeconds = challenge.standings
+         .filter((standing) => standing.teamId === "no-assigned")
+         .reduce((sum, standing) => sum + standing.totalLoggedSeconds, 0);
+      if (unassignedTotalSeconds > 0) {
+         teamTotals.set("no-assigned", unassignedTotalSeconds);
+      }
+   }
 
    const days = buildChallengeDays(
       new Date(challenge.startAt),
