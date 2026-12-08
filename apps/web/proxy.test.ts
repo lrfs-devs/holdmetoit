@@ -22,14 +22,9 @@ describe("Proxy", () => {
       return request;
    }
 
-   it("has matcher configured for /admin, /devboard, /profile, and platform handles", () => {
+   it("has matcher configured for all app routes excluding api and static assets", () => {
       expect(config.matcher).toEqual([
-         "/admin/:path*",
-         "/devboard/:path*",
-         "/profile",
-         "/profile/:path*",
-         "/@:username",
-         "/%40:username",
+         "/((?!api|_next/static|_next/image|favicon.ico|assets/|sounds/).*)",
       ]);
    });
 

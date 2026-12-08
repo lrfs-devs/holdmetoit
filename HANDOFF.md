@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 228 — Leaderboard cumulative hours on Day Selector on `issue281_leaderboard_cumulative_hours`)
+> **Last Updated:** 2026-12-08 (Session 229 — HTTP Security Response Headers & Nonce-Based CSP on `issue232_security_headers`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,7 +156,9 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **Current branch: `streamline_feedback_system` (Session 227).** Before deploying, apply the feedback schema and default Challenge form migrations with `npm run db:migrate -w @holdmetoit/database` (`20261208010000_streamline_feedback_schema` and `20261208020000_seed_default_challenge_feedback_form`). Provision system flags with `npm run db:seed:flags`; it seeds `pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, and `platform_form` as `DISABLED` on first insert and does not enable them. Then enable `platform_form` for the intended audience in `/devboard` → Feature Flags and make the active Challenge form strict wherever feedback is mandatory. **NEXT:** complete human review and submit the branch to `dev`. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
+> **Current branch: `issue232_security_headers` (Session 228, GH #232 / SEC-10).** Baseline security headers (`next.config.mjs`) and per-request nonce-based `Content-Security-Policy-Report-Only` (`proxy.ts` + `core/security/csp.ts`, toggleable via `CSP_ENFORCE=true`) are implemented and verified. Note: no `report-uri`/`report-to` collector is configured, so **do not** rely on empty server logs as evidence the policy is clean. **NEXT:** After merging PR #326 to `dev`, inspect browser DevTools Console (and Network/Security tabs) in staging/preview with `Content-Security-Policy-Report-Only` active across main flows—`/` (including cockpit rollover banner and Discord/Supabase images), `/challenges`, `/challenge/[id]`, `/pokemon`, `/admin`, feedback image/video uploads, and an active LogRocket session—confirm zero report-only CSP violations in the browser console, and then set `CSP_ENFORCE=true`. Do **not** mark GH #232 `Done` until merged into `dev` and `main`.
+>
+> _(Pending deploy note carried from `dev` Session 227: apply `npm run db:migrate -w @holdmetoit/database` and `npm run db:seed:flags` on target environments before deploying the streamlined feedback release.)_
 >
 > 1. Restore the remaining deleted P0 UIs:
 >    - Host pardon modal (`FEAT-PUN-04`) inside the Manage tab.
@@ -185,6 +187,14 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
+
+- **Baseline Security Headers (`apps/web/next.config.mjs`):** Added `headers()` on `source: "/(.*)"` returning `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()`.
+- **Per-Request Nonce CSP (`apps/web/core/security/csp.ts`, `apps/web/proxy.ts`, `apps/web/core/env/server.ts`):** Expanded `proxy.ts` matcher to `/((?!api|_next/static|_next/image|favicon.ico|assets/|sounds/).*)` to generate a unique base64 nonce per request, forward `x-nonce` + CSP header on request headers for Next.js automatic script noncing, and emit `Content-Security-Policy-Report-Only` (or enforced `Content-Security-Policy` when `CSP_ENFORCE=true`). Policy allows LogRocket script/connect/worker origins, Discord/Supabase/Pokémon/YPT image CDNs, Supabase direct upload `connect-src`, `blob:` media previews, `frame-ancestors 'none'`, `form-action 'self' https://discord.com`, dev-only `'unsafe-eval'`/`ws:`/`wss:`, and HTTPS-only `upgrade-insecure-requests`.
+- **Inline Rollover Script Nonce (`app/page.tsx` → `HomeCockpitView` → `GuestCockpitView` → `CockpitTasksSection`):** Forwarded `x-nonce` from `headers()` to the anti-flicker rollover `<script nonce={cspNonce}>`.
+- **Docs:** Documented architecture in `docs/security/README.md` §6 and `CHANGELOG.md`.
+- **Verification:** `npm run test:web`, `npm run typecheck:web`, `npm run lint:web`, `npm run build:web`, `curl -I` (5 baseline headers across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, `/assets/challenge_hero_battle.jpg`; report-only CSP + unique per-request nonces on matched page routes `/`, `/challenges`, `/changelog`, `/admin`), and headless Chromium with `CSP_ENFORCE=true` (0 CSP errors, 0 inline scripts without nonce).
+- **NEXT STEP:** Merge PR #326 to `dev`, run the browser DevTools Console inspection across main flows (including LogRocket and Supabase/Discord assets) since no `report-uri`/`report-to` endpoint is configured, then set `CSP_ENFORCE=true`.
 ### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
 
 - **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.

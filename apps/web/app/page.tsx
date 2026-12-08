@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
+import { CSP_NONCE_HEADER } from "@/core/security/csp";
 import {
    getEffectiveAdminState,
    PARTICIPANT_PREVIEW_COOKIE,
@@ -79,6 +80,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       eligibleWrapped,
       isPlatformFormEnabled,
       platformSettings,
+      headerStore,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -94,7 +96,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          ? isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)
          : Promise.resolve(false),
       getEffectiveYptSettings(),
+      headers(),
    ]);
+
+   const cspNonce = headerStore.get(CSP_NONCE_HEADER) ?? undefined;
 
    const userTasks = cockpit?.userTasks ?? fetchedUserTasks;
    const upcomingChallenge =
@@ -182,6 +187,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+               cspNonce={cspNonce}
                challengeFeedbackForm={challengeFeedbackForm}
                studyLimits={{
                   maxCountedDailyStudySeconds:

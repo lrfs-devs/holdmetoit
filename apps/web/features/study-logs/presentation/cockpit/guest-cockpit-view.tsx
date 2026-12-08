@@ -55,6 +55,7 @@ export interface GuestCockpitViewProps {
    isAdmin?: boolean;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   cspNonce?: string;
    challengeFeedbackForm?: PendingPlatformFeedback | null;
    taskSection?: React.ReactNode;
 }
@@ -72,6 +73,7 @@ export function GuestCockpitView({
    isAdmin = false,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   cspNonce,
    challengeFeedbackForm = null,
    taskSection,
 }: GuestCockpitViewProps) {
@@ -469,6 +471,7 @@ export function GuestCockpitView({
                   isAdmin={isAdmin}
                   initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                   initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+                  cspNonce={cspNonce}
                />
             )}
          </section>

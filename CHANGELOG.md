@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
+### Security response headers and nonce-based CSP [internal]
+
+Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
+
 ### Cumulative hours & synced podium/matchup in Leaderboard Day Selector [user]
 
 Switching days in the challenge leaderboard's **Today's LB** / Day Selector now displays **Cumulative (as of Day X / Today)** alongside daily hours in the standings table and mobile cards, and updates the Top 3 podium and head-to-head team matchup cards to reflect cumulative progress through the selected day.

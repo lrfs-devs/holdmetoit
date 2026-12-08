@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const mocks = vi.hoisted(() => ({
    auth: vi.fn(),
    cookies: vi.fn(),
+   headers: vi.fn(),
    getParticipantCockpit: vi.fn(),
    getUserCategorizedTasks: vi.fn(),
    findLatestAvailableChallenge: vi.fn(),
@@ -16,7 +17,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/core/auth", () => ({ auth: mocks.auth }));
-vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
+vi.mock("next/headers", () => ({
+   cookies: mocks.cookies,
+   headers: mocks.headers,
+}));
 vi.mock("@/features/auth/domain/preview-mode", () => ({
    PARTICIPANT_PREVIEW_COOKIE: "preview",
    getEffectiveAdminState: vi.fn(() => ({
@@ -74,6 +78,9 @@ describe("HomePage data loading", () => {
       });
       mocks.cookies.mockResolvedValue({
          get: vi.fn().mockReturnValue(undefined),
+      });
+      mocks.headers.mockResolvedValue({
+         get: vi.fn().mockReturnValue(null),
       });
       mocks.isFeatureEnabled.mockResolvedValue(false);
       mocks.getActiveChallengeFeedbackForm.mockResolvedValue(null);

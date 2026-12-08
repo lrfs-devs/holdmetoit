@@ -59,6 +59,7 @@ export interface HomeCockpitViewProps {
    profileUrl?: string;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   cspNonce?: string;
    challengeFeedbackForm?: PendingPlatformFeedback | null;
    studyLimits?: CockpitViewModel["studyLimits"];
 }
@@ -77,6 +78,7 @@ export function HomeCockpitView({
    profileUrl,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   cspNonce,
    challengeFeedbackForm = null,
    studyLimits,
 }: HomeCockpitViewProps) {
@@ -153,6 +155,7 @@ export function HomeCockpitView({
             isAdmin={effectiveIsAdmin}
             initialCollapsedCategoryIds={initialCollapsedCategoryIds}
             initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+            cspNonce={cspNonce}
          />
       );
    }
@@ -250,6 +253,7 @@ export function HomeCockpitView({
             isAdmin={effectiveIsAdmin}
             initialCollapsedCategoryIds={initialCollapsedCategoryIds}
             initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+            cspNonce={cspNonce}
          />
 
          <DailyHoursModal

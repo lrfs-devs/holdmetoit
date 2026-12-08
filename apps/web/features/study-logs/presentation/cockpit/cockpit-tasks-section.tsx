@@ -215,6 +215,7 @@ export interface CockpitTasksSectionProps {
    isAdmin?: boolean;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   cspNonce?: string;
 }
 
 /** Renders the participant's categorized task board and task actions. */
@@ -234,6 +235,7 @@ export function CockpitTasksSection({
    isAdmin = false,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   cspNonce,
 }: CockpitTasksSectionProps) {
    const persistTask = useCallback(
       (
@@ -4973,6 +4975,7 @@ export function CockpitTasksSection({
                               className="p-3.5 rounded-2xl bg-surface-nested border border-amber-500/30 flex flex-col gap-2.5 shadow-sm animate-in fade-in duration-200"
                            >
                               <script
+                                 nonce={cspNonce}
                                  dangerouslySetInnerHTML={{
                                     __html: `(function(){try{var k=${JSON.stringify(
                                        ROLLOVER_SNOOZE_STORAGE_PREFIX
