@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 229 — HTTP Security Response Headers & Nonce-Based CSP on `issue232_security_headers`)
+> **Last Updated:** 2026-12-08 (Session 230 — Fractional Weekly Challenge Targets on `issue331`, GH #331)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -187,6 +187,13 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets on `issue331`, GH #331)
+
+- **Enrollment UI & Conversion:** Decimal weekly targets accept `.` or `,`, convert to integer seconds with half-up rounding, and preview canonical `HH:MM:SS`; enrollment submits integer clock components and retains server-side bounds validation.
+- **YPT Bounds & Tests:** Removed whole-hour-only bound widening. Added conversion, enrollment UI/action, and YPT-settings regression tests; updated `FEATURES.md` and `CHANGELOG.md`. No database migration is required.
+- **Verification:** `npm run test:web` passed (282 files / 3,011 tests), `npm run typecheck:web` passed, and `npm run lint:web` completed with 0 errors and 11 existing warnings. `npm run build:web` could not collect `/admin/challenges/new` page data because `DATABASE_URL` / `DIRECT_URL` is absent.
+- **NEXT STEP:** Run `npm run build:web` with the normal local database environment, then open a PR from `issue331` to `dev` if it passes.
+
 ### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
 
 - **Baseline Security Headers (`apps/web/next.config.mjs`):** Added `headers()` on `source: "/(.*)"` returning `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()`.
@@ -195,6 +202,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Docs:** Documented architecture in `docs/security/README.md` §6 and `CHANGELOG.md`.
 - **Verification:** `npm run test:web`, `npm run typecheck:web`, `npm run lint:web`, `npm run build:web`, `curl -I` (5 baseline headers across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, `/assets/challenge_hero_battle.jpg`; report-only CSP + unique per-request nonces on matched page routes `/`, `/challenges`, `/changelog`, `/admin`), and headless Chromium with `CSP_ENFORCE=true` (0 CSP errors, 0 inline scripts without nonce).
 - **NEXT STEP:** Merge PR #326 to `dev`, run the browser DevTools Console inspection across main flows (including LogRocket and Supabase/Discord assets) since no `report-uri`/`report-to` endpoint is configured, then set `CSP_ENFORCE=true`.
+
 ### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
 
 - **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.
