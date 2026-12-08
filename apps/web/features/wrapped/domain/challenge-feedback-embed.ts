@@ -9,6 +9,94 @@ export interface ChallengeFeedbackReporter {
    discordId?: string | null;
 }
 
+export interface DynamicChallengeFeedbackEmbedAnswer {
+   prompt: string;
+   type: "TEXT" | "CHOICE" | "RATING";
+   answerText: string;
+   ratingValue?: number;
+}
+
+export interface BuildDynamicChallengeFeedbackEmbedInput {
+   challengeId: string;
+   challengeTitle: string;
+   formTitle?: string;
+   reporter: ChallengeFeedbackReporter;
+   answers: DynamicChallengeFeedbackEmbedAnswer[];
+   createdAt?: Date;
+   appUrl?: string | null;
+}
+
+/**
+ * Pure domain function to construct an Obsidian-themed Discord Embed from
+ * dynamic Challenge Feedback form answers.
+ */
+export function buildDynamicChallengeFeedbackEmbed(
+   input: BuildDynamicChallengeFeedbackEmbedInput
+): DiscordEmbed {
+   const firstRating = input.answers.find(
+      (answer) =>
+         answer.type === "RATING" &&
+         typeof answer.ratingValue === "number" &&
+         answer.ratingValue >= 1
+   );
+   const color = firstRating?.ratingValue
+      ? resolveRatingColor(firstRating.ratingValue)
+      : 0x6366f1;
+   const reporterText = formatReporterMention(input.reporter);
+
+   const baseUrl = input.appUrl || "https://holdmetoit.com";
+   const cleanBaseUrl = baseUrl.replace(/\/+$/, "");
+   const challengeUrl = `${cleanBaseUrl}/challenge/${input.challengeId}`;
+
+   const fields: DiscordEmbedField[] = [
+      {
+         name: "👤 Submitter",
+         value: reporterText,
+         inline: true,
+      },
+      {
+         name: "🏆 Challenge",
+         value: `[${input.challengeTitle}](${challengeUrl})`,
+         inline: true,
+      },
+   ];
+
+   for (const answer of input.answers) {
+      if (fields.length >= 25) {
+         break;
+      }
+
+      const trimmed = answer.answerText.trim();
+      if (!trimmed && !answer.ratingValue) {
+         continue;
+      }
+
+      const value =
+         answer.type === "RATING" && typeof answer.ratingValue === "number"
+            ? formatStarRating(answer.ratingValue)
+            : trimmed.slice(0, 1024);
+
+      fields.push({
+         name: answer.prompt.trim().slice(0, 256) || "Question",
+         value: value || "—",
+         inline: answer.type === "RATING",
+      });
+   }
+
+   return {
+      title: `💬 ${input.formTitle?.trim() || "Challenge Feedback"} · ${input.challengeTitle}`,
+      color,
+      author: {
+         name: "HOLDMETOIT CHALLENGE FEEDBACK",
+      },
+      fields,
+      footer: {
+         text: "HoldMeToIt Feedback Engine • Post-Challenge Review",
+      },
+      timestamp: (input.createdAt ?? new Date()).toISOString(),
+   };
+}
+
 export interface BuildChallengeFeedbackEmbedInput {
    challengeTitle: string;
    challengeId: string;

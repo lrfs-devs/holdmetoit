@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 vi.mock(
    "@/features/platform-feedback/api/admin-platform-feedback.actions",
    () => ({
+      createChallengeFeedbackVersionAction: vi.fn(),
       createPlatformFeedbackAction: vi.fn(),
       deletePlatformFeedbackAction: vi.fn(),
       getPlatformFeedbackResponsesAction: vi.fn(),
@@ -28,6 +29,7 @@ const form = {
    id: "cmx1234567890abcdefghij",
    title: "Study routine",
    description: null,
+   kind: "PLATFORM" as const,
    status: "ACTIVE" as const,
    isStrict: false,
    questions: [
@@ -61,6 +63,26 @@ describe("AdminFeedbackView accessibility", () => {
       render(<AdminFeedbackView initialForms={[form]} />);
 
       expect(screen.getByRole("list")).toBeTruthy();
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+   });
+
+   it("surfaces the challenge feedback card at the top when configured", () => {
+      const challengeForm = {
+         ...form,
+         id: "challenge-feedback-default",
+         title: "Challenge Feedback",
+         kind: "CHALLENGE" as const,
+         isStrict: true,
+         hasResponses: true,
+         responseCount: 3,
+      };
+
+      render(<AdminFeedbackView initialForms={[challengeForm, form]} />);
+
+      expect(
+         screen.getByRole("button", { name: "Edit challenge feedback" })
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "New version" })).toBeTruthy();
       expect(screen.getAllByRole("listitem")).toHaveLength(1);
    });
 });

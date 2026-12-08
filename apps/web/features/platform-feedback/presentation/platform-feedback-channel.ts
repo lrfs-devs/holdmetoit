@@ -3,6 +3,7 @@ export const PLATFORM_FEEDBACK_CHANNEL = "hmt:platform-feedback";
 interface HandledMessage {
    type: "handled";
    formId: string;
+   challengeId?: string | null;
 }
 
 function isBroadcastChannelAvailable(): boolean {
@@ -15,7 +16,10 @@ function isBroadcastChannelAvailable(): boolean {
  * Notifies other open tabs that a form was handled (submitted or dismissed)
  * so an already-rendered modal can close without another server call.
  */
-export function broadcastPlatformFeedbackHandled(formId: string): void {
+export function broadcastPlatformFeedbackHandled(
+   formId: string,
+   challengeId?: string | null
+): void {
    if (!isBroadcastChannelAvailable()) {
       return;
    }
@@ -26,6 +30,7 @@ export function broadcastPlatformFeedbackHandled(formId: string): void {
       channel.postMessage({
          type: "handled",
          formId,
+         ...(challengeId ? { challengeId } : {}),
       } satisfies HandledMessage);
    } catch {
       // Cross-tab sync is best-effort; the server cookie/database remains authoritative.
@@ -35,7 +40,7 @@ export function broadcastPlatformFeedbackHandled(formId: string): void {
 }
 
 export function subscribeToPlatformFeedbackHandled(
-   callback: (formId: string) => void
+   callback: (formId: string, challengeId?: string | null) => void
 ): () => void {
    if (!isBroadcastChannelAvailable()) {
       return () => {};
@@ -48,7 +53,7 @@ export function subscribeToPlatformFeedbackHandled(
          event.data?.type === "handled" &&
          typeof event.data.formId === "string"
       ) {
-         callback(event.data.formId);
+         callback(event.data.formId, event.data.challengeId ?? null);
       }
    };
 

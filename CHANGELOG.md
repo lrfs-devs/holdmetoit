@@ -5,9 +5,19 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-08
+
+### Unified Challenge & Platform Feedback with 1–5 ratings [internal]
+
+Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
+
+### Admin Challenge Feedback editor, rating analytics & flag retirement [internal]
+
+Unified Challenge Feedback into `PlatformFeedbackForm` (`kind = CHALLENGE`, `PlatformFeedbackQuestionType.RATING`, and challenge-scoped responses via `challengeId` + `scopeKey`), added a top-level Challenge Feedback management card with version cloning and challenge response filtering in `/admin/feedback`, preserved fail-soft dynamic Discord embeds on challenge submissions, and retired `mandatory_feedback_v1` in favor of `isStrict`.
+
 ## 2026-12-07
 
-### Weekly target cap on challenge leaderboards [user]
+### Weekly target cap on challenge leaderboards [internal]
 
 Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.
 

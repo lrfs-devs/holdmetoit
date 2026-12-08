@@ -35,7 +35,7 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterTeamFilter,
       initialRosterPage,
       isGlobalLeaderboardEnabled,
-      isMandatoryFeedback,
+      challengeFeedbackForm,
    }: {
       initialTab: string;
       isAdmin: boolean;
@@ -44,7 +44,7 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
       initialRosterTeamFilter?: string;
       initialRosterPage?: number;
       isGlobalLeaderboardEnabled?: boolean;
-      isMandatoryFeedback?: boolean;
+      challengeFeedbackForm?: unknown;
    }) =>
       createElement(
          "div",
@@ -59,7 +59,9 @@ vi.mock("@/features/challenges/presentation/challenge-view", () => ({
             "data-is-global-leaderboard-enabled": String(
                isGlobalLeaderboardEnabled
             ),
-            "data-is-mandatory-feedback": String(isMandatoryFeedback),
+            "data-has-challenge-feedback-form": String(
+               Boolean(challengeFeedbackForm)
+            ),
          },
          `ChallengeView: tab=${initialTab}, admin=${isAdmin}`
       ),
@@ -73,6 +75,13 @@ vi.mock("next/link", () => ({
 vi.mock("@/features/feature-flags/api/server", () => ({
    isFeatureEnabled: vi.fn(),
 }));
+
+vi.mock(
+   "@/features/platform-feedback/data/platform-feedback.repository",
+   () => ({
+      getActiveChallengeFeedbackForm: vi.fn(async () => null),
+   })
+);
 
 const mockScoreboard = {
    id: "chal-1",
@@ -225,14 +234,14 @@ describe("ChallengePage (Server Component)", () => {
       expect(html).toContain('data-initial-view-mode="individual"');
    });
 
-   it("passes the global leaderboard and mandatory feedback flags through to ChallengeView when enabled", async () => {
+   it("passes the global leaderboard flag and challenge feedback form through when enabled", async () => {
       const pageJsx = await ChallengePage({
          params: Promise.resolve({ id: "chal-1" }),
       });
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-is-global-leaderboard-enabled="true"');
-      expect(html).toContain('data-is-mandatory-feedback="true"');
+      expect(html).toContain('data-has-challenge-feedback-form="false"');
    });
 
    it("passes a disabled global leaderboard flag through to ChallengeView", async () => {
@@ -244,7 +253,7 @@ describe("ChallengePage (Server Component)", () => {
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-is-global-leaderboard-enabled="false"');
-      expect(html).toContain('data-is-mandatory-feedback="false"');
+      expect(html).toContain('data-has-challenge-feedback-form="false"');
    });
 
    it("passes search, team, and page from searchParams to ChallengeView", async () => {

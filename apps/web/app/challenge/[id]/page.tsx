@@ -19,6 +19,7 @@ import { resolveLeaderboardViewMode } from "@/features/leaderboard/domain/leader
 import { logError, logEvents } from "@/core/observability/logger";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
+import { getActiveChallengeFeedbackForm } from "@/features/platform-feedback/data/platform-feedback.repository";
 
 interface ChallengePageProps {
    params: Promise<{
@@ -95,15 +96,12 @@ export default async function ChallengePage({
       searchParamAs: query.as,
    });
 
-   const [
-      isBettingEnabled,
-      isGlobalLeaderboardEnabled,
-      isMandatoryFeedbackEnabled,
-   ] = await Promise.all([
-      isFeatureEnabled(FEATURE_FLAG_KEYS.betting),
-      isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
-      isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback),
-   ]);
+   const [isBettingEnabled, isGlobalLeaderboardEnabled, isPlatformFormEnabled] =
+      await Promise.all([
+         isFeatureEnabled(FEATURE_FLAG_KEYS.betting),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm),
+      ]);
 
    let challenge: Awaited<ReturnType<typeof getChallengeScoreboard>> = null;
    try {
@@ -127,6 +125,12 @@ export default async function ChallengePage({
    }
 
    const isSummaryVisible = Boolean(challenge.resultsLockedAt);
+   const challengeFeedbackForm =
+      isSummaryVisible &&
+      challenge.currentUser.isEnrolled &&
+      isPlatformFormEnabled
+         ? await getActiveChallengeFeedbackForm().catch(() => null)
+         : null;
 
    const initialTab: ChallengeTab = resolveAllowedChallengeTab(
       query.tab,
@@ -156,7 +160,8 @@ export default async function ChallengePage({
          initialRosterPage={initialRosterPage}
          isBettingEnabled={isBettingEnabled}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
-         isMandatoryFeedback={isMandatoryFeedbackEnabled}
+         challengeFeedbackForm={challengeFeedbackForm}
+         currentUserId={session?.user?.id ?? null}
       />
    );
 }

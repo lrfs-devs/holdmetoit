@@ -25,11 +25,14 @@ import {
    markWrappedSeenAction,
    markWrappedSeenIfExpiredAction,
 } from "@/features/wrapped/api/wrapped.actions";
+import { dismissPlatformFeedbackAction } from "@/features/platform-feedback/api/platform-feedback-response.actions";
+import { broadcastPlatformFeedbackHandled } from "@/features/platform-feedback/presentation/platform-feedback-channel";
+import { PlatformFeedbackPopup } from "@/features/platform-feedback/presentation/platform-feedback-popup";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
    readWrappedLocalState,
    writeWrappedLocalState,
 } from "./wrapped-storage";
-import { ChallengeFeedbackDialog } from "./challenge-feedback-dialog";
 import type {
    WrappedMascotMood,
    WrappedMascotVariant,
@@ -102,23 +105,39 @@ interface ChallengeWrappedModalProps {
    isOpen?: boolean;
    onClose?: () => void;
    mascotVariantOverride?: WrappedMascotVariant;
-   isMandatoryFeedback?: boolean;
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
+   currentUserId?: string | null;
 }
 
 /**
  * Auto-opening story popup shown to enrolled participants once the host locks
  * the results. Visual/motion port of `holdmetoit Wrapped.html` (Obsidian
- * theme). Reappears until the wrapped has been seen (and when mandatory
- * feedback is enabled, until feedback is filled), and never after the 3-day
- * window closes (page-load auto-seen).
+ * theme). Reappears until the wrapped has been seen, and never after the 3-day
+ * window closes (page-load auto-seen). Slide 4 delegates feedback collection
+ * to the unified PlatformFeedbackPopup.
  */
 export function ChallengeWrappedModal({
    challenge,
    isOpen: controlledIsOpen,
    onClose,
    mascotVariantOverride,
-   isMandatoryFeedback = false,
+   challengeFeedbackForm = null,
+   currentUserId = null,
 }: ChallengeWrappedModalProps) {
+   const isStrictFeedback = Boolean(challengeFeedbackForm?.isStrict);
+   const scopedFeedbackForm = useMemo<PendingPlatformFeedback | null>(
+      () =>
+         challengeFeedbackForm
+            ? {
+                 ...challengeFeedbackForm,
+                 challengeContext: {
+                    id: challenge.id,
+                    title: challenge.title,
+                 },
+              }
+            : null,
+      [challengeFeedbackForm, challenge.id, challenge.title]
+   );
    const { variant: mascotVariant } = useWrappedMascotPreference(
       mascotVariantOverride
    );
@@ -255,21 +274,17 @@ export function ChallengeWrappedModal({
          isFeedbackFilled,
          localSeen: currentSeen,
          localFeedback: currentFeedback,
-         isMandatoryFeedback,
+         isStrictFeedback: false,
       });
 
       if (due) {
-         if (isMandatoryFeedback && currentSeen && !currentFeedback) {
-            setIsFeedbackDialogOpen(true);
-         } else {
-            lastFocusRef.current = document.activeElement as HTMLElement | null;
-            revealedRef.current = false;
-            setRevealed(false);
-            setHoverIndex(null);
-            seenReportedRef.current = currentSeen;
-            setSlideIndex(0);
-            setIsOpen(true);
-         }
+         lastFocusRef.current = document.activeElement as HTMLElement | null;
+         revealedRef.current = false;
+         setRevealed(false);
+         setHoverIndex(null);
+         seenReportedRef.current = currentSeen;
+         setSlideIndex(0);
+         setIsOpen(true);
       }
    }, [
       id,
@@ -281,7 +296,6 @@ export function ChallengeWrappedModal({
       isFeedbackFilled,
       dismissedThisVisit,
       isOpen,
-      isMandatoryFeedback,
    ]);
 
    // Reaching the feedback slide counts as "seen" (localStorage + server).
@@ -503,7 +517,7 @@ export function ChallengeWrappedModal({
 
       const onKeyDown = (event: KeyboardEvent) => {
          if (event.key === "Escape") {
-            if (!isMandatoryFeedback || effectiveFeedback) {
+            if (!isStrictFeedback || effectiveFeedback) {
                event.preventDefault();
                close();
             }
@@ -553,7 +567,7 @@ export function ChallengeWrappedModal({
 
       document.addEventListener("keydown", onKeyDown);
       return () => document.removeEventListener("keydown", onKeyDown);
-   }, [isOpen, close, go, slideIndex, effectiveFeedback, isMandatoryFeedback]);
+   }, [isOpen, close, go, slideIndex, effectiveFeedback, isStrictFeedback]);
 
    // Touch swipe between slides.
    const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -713,7 +727,7 @@ export function ChallengeWrappedModal({
                aria-label="Your challenge wrapped"
                onPointerDown={(event) => {
                   if (
-                     (!isMandatoryFeedback || effectiveFeedback) &&
+                     (!isStrictFeedback || effectiveFeedback) &&
                      event.target === event.currentTarget
                   ) {
                      close();
@@ -802,7 +816,7 @@ export function ChallengeWrappedModal({
                   onPointerUp={onCardPointerUp}
                >
                   <div className="absolute z-10 top-0 inset-x-0 flex items-center gap-3 pt-4 px-4 md:pt-4 md:px-6">
-                     {(!isMandatoryFeedback || effectiveFeedback) && (
+                     {(!isStrictFeedback || effectiveFeedback) && (
                         <button
                            type="button"
                            className="w-[38px] h-[38px] rounded-xl border border-border-default bg-surface-elevated text-text-tertiary hover:text-text-primary hover:border-border-strong cursor-pointer grid place-items-center p-0 shrink-0 transition-colors"
@@ -1576,23 +1590,55 @@ export function ChallengeWrappedModal({
                            >
                               <ArrowLeftIcon className="w-4 h-4 shrink-0" />
                            </button>
-                           {(!isMandatoryFeedback || effectiveFeedback) && (
+                           {scopedFeedbackForm ? (
+                              <>
+                                 {(!isStrictFeedback || effectiveFeedback) && (
+                                    <button
+                                       type="button"
+                                       className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
+                                       data-focus-target
+                                       onClick={() => {
+                                          if (
+                                             !isStrictFeedback &&
+                                             !effectiveFeedback
+                                          ) {
+                                             void dismissPlatformFeedbackAction(
+                                                {
+                                                   id: scopedFeedbackForm.id,
+                                                   challengeId: challenge.id,
+                                                }
+                                             );
+                                             broadcastPlatformFeedbackHandled(
+                                                scopedFeedbackForm.id,
+                                                challenge.id
+                                             );
+                                          }
+                                          close();
+                                       }}
+                                    >
+                                       Maybe later
+                                    </button>
+                                 )}
+                                 <button
+                                    type="button"
+                                    className="flex-[1.4] h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center gap-2 transition-all hover:bg-feedback-success hover:-translate-y-0.5 shadow-md shadow-feedback-success/10 whitespace-nowrap"
+                                    onClick={() =>
+                                       setIsFeedbackDialogOpen(true)
+                                    }
+                                 >
+                                    Give feedback
+                                 </button>
+                              </>
+                           ) : (
                               <button
                                  type="button"
-                                 className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
+                                 className="flex-1 h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center transition-all hover:bg-feedback-success whitespace-nowrap"
                                  data-focus-target
                                  onClick={close}
                               >
-                                 Maybe later
+                                 Done
                               </button>
                            )}
-                           <button
-                              type="button"
-                              className="flex-[1.4] h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center gap-2 transition-all hover:bg-feedback-success hover:-translate-y-0.5 shadow-md shadow-feedback-success/10 whitespace-nowrap"
-                              onClick={() => setIsFeedbackDialogOpen(true)}
-                           >
-                              Give feedback
-                           </button>
                         </div>
                      </div>
                   </section>
@@ -1610,20 +1656,28 @@ export function ChallengeWrappedModal({
             {toast}
          </div>
 
-         <ChallengeFeedbackDialog
-            isOpen={isFeedbackDialogOpen}
-            challengeId={challenge.id}
-            challengeTitle={challenge.title}
-            mandatory={Boolean(isMandatoryFeedback && !effectiveFeedback)}
-            onClose={() => setIsFeedbackDialogOpen(false)}
-            onSuccess={() => {
-               setEffectiveFeedback(true);
-               showToast("Thank you for your feedback!");
-               setTimeout(() => {
-                  close();
-               }, 600);
-            }}
-         />
+         {scopedFeedbackForm && isFeedbackDialogOpen ? (
+            <PlatformFeedbackPopup
+               feedback={scopedFeedbackForm}
+               userId={
+                  currentUserId ??
+                  challenge.currentUser.participantId ??
+                  "participant"
+               }
+               controlledOpen={isFeedbackDialogOpen}
+               skipRouteSuppress={true}
+               onDismissed={() => setIsFeedbackDialogOpen(false)}
+               onSubmitted={() => {
+                  writeWrappedLocalState(challenge.id, { feedback: true });
+                  setEffectiveFeedback(true);
+                  setIsFeedbackDialogOpen(false);
+                  showToast("Thank you for your feedback!");
+                  setTimeout(() => {
+                     close();
+                  }, 600);
+               }}
+            />
+         ) : null}
       </>
    );
 }

@@ -123,8 +123,8 @@ export function isWrappedWindowExpired(
 
 /**
  * Popup eligibility. localStorage values take precedence over the server
- * flags when present; the popup is due while unseen, and when mandatory
- * feedback is enabled (`isMandatoryFeedback: true`), remains due until
+ * flags when present; the wrapped story is due while unseen, and when strict
+ * challenge feedback is enabled (`isStrictFeedback: true`), remains due until
  * feedback has been submitted.
  * Outside the 3-day window the popup never opens.
  */
@@ -135,7 +135,7 @@ export function isWrappedPopupDue(input: {
    isFeedbackFilled?: boolean;
    localSeen?: boolean | null;
    localFeedback?: boolean | null;
-   isMandatoryFeedback?: boolean;
+   isStrictFeedback?: boolean;
    now?: Date;
 }): boolean {
    const completionDate =
@@ -146,7 +146,7 @@ export function isWrappedPopupDue(input: {
 
    const seen = input.localSeen ?? input.isWrappedSeen ?? false;
 
-   if (!input.isMandatoryFeedback) {
+   if (!input.isStrictFeedback) {
       return !seen;
    }
 

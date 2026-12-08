@@ -2,14 +2,14 @@
 
 ## 1. Executive Summary & Scope
 
-Platform Feedback is an admin-authored survey system for the HoldMeToIt web app. Hosts create forms with written questions and single-choice poll questions, publish them, and every logged-in participant sees the form in a modal on app open. Hosts review written answers together with the respondent's platform username and display name; poll results are shown only as aggregate percentages.
+Platform Feedback is an admin-authored survey system for the HoldMeToIt web app, powering both **Platform** surveys and post-event **Challenge** surveys (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`). Hosts create forms with written questions, single-choice polls, and 1–5 rating questions, publish them, and participants see them in a session-aware modal. Hosts review written answers together with the respondent's platform username and display name; poll and rating results are shown as aggregates.
 
-- Admin builder: `/admin/feedback` (create, edit, delete, publish, close).
-- Participant prompt: mounted globally from `app/layout.tsx` through `PlatformFeedbackGate`.
-- Question types: `TEXT` (one written answer) and `CHOICE` (one option from an ordered list).
+- Admin builder: `/admin/feedback` (top-level **Challenge Feedback** card with versioning + Platform Feedback list: create, edit, delete, publish, close).
+- Participant prompt: mounted globally from `app/layout.tsx` through `PlatformFeedbackGate` (platform forms first, then post-wrapped challenge feedback), and triggered on Slide 4 of `ChallengeWrappedModal`.
+- Question types: `TEXT` (written answer), `CHOICE` (single choice from an ordered list), and `RATING` (1–5 scale).
 - Poll privacy boundary: the admin API returns percentages and answered counts only, never respondent-to-choice rows.
-- In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL.
-- Strict forms cannot be dismissed until every required question is answered.
+- In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL (`scopeKey` = `"PLATFORM"` or `challengeId`).
+- Strict forms (`isStrict`) cannot be dismissed until every required question is answered (replacing the legacy `mandatory_feedback_v1` feature flag for Challenge Feedback).
 
 > **Guardrail:** the entire slice is behind the `platform_form` feature flag. When the flag is off, the admin route redirects, the nav entry is hidden, the popup is never queried, and all server actions return `FEATURE_DISABLED`.
 
@@ -86,10 +86,10 @@ Answers to “how many were eligible when published / received it / never opened
 
 Defined in `packages/database/prisma/schema.prisma`:
 
-- `PlatformFeedbackForm` — title, description, `isStrict`, `status`, author, timestamps.
-- `PlatformFeedbackQuestion` — `prompt`, `type` (`TEXT`/`CHOICE`, default `TEXT`), `sortOrder`, `isRequired`.
+- `PlatformFeedbackForm` — title, description, `kind` (`PLATFORM`/`CHALLENGE`), `isStrict`, `status`, author, timestamps.
+- `PlatformFeedbackQuestion` — `prompt`, `type` (`TEXT`/`CHOICE`/`RATING`, default `TEXT`), `sortOrder`, `isRequired`.
 - `PlatformFeedbackOption` — ordered option labels, unique per question.
-- `PlatformFeedbackResponse` — unique `(formId, userId)`, `dismissedAt`, `submittedAt`.
+- `PlatformFeedbackResponse` — unique `(formId, userId, scopeKey)`, nullable `challengeId`, `dismissedAt`, `submittedAt`.
 - `PlatformFeedbackAnswer` — unique `(responseId, questionId)`, nullable `value`, nullable `optionId`; a database `CHECK` enforces exactly one.
 
 Migrations:
@@ -98,6 +98,8 @@ Migrations:
 - `packages/database/prisma/migrations/20261203010000_platform_feedback_submission_invariant/migration.sql` (the `CHECK` invariant; hand-written because Prisma cannot express `CHECK`)
 - `packages/database/prisma/migrations/20261203020000_fix_platform_feedback_fk_actions/migration.sql` (reconciles the six foreign keys with the datamodel: `CASCADE` for form/question/response/user children, `SET NULL` for authors)
 - `packages/database/prisma/migrations/20261203030000_add_poll_questions/migration.sql` (question type, ordered options, nullable answer value/optionId, `CHECK (optionId IS NULL) <> (value IS NULL)`)
+- `packages/database/prisma/migrations/20261208010000_streamline_feedback_schema/migration.sql` (`PlatformFeedbackKind`, `RATING` enum value, `challengeId` + `scopeKey`, `scopeKey` CHECK constraint, and soft-delete of `mandatory_feedback_v1`)
+- `packages/database/prisma/migrations/20261208020000_seed_default_challenge_feedback_form/migration.sql` (seeds the default `ACTIVE` `CHALLENGE` form if none exists)
 
 Apply the migrations:
 

@@ -9,7 +9,7 @@ import {
    useTransition,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -43,21 +43,32 @@ import type { PendingPlatformFeedback } from "@/features/platform-feedback/domai
 interface PlatformFeedbackPopupProps {
    feedback: PendingPlatformFeedback;
    userId: string;
+   controlledOpen?: boolean;
+   onSubmitted?: () => void;
+   onDismissed?: () => void;
+   skipRouteSuppress?: boolean;
 }
 
 export function PlatformFeedbackPopup({
    feedback,
    userId,
+   controlledOpen,
+   onSubmitted,
+   onDismissed,
+   skipRouteSuppress = false,
 }: PlatformFeedbackPopupProps) {
    const router = useRouter();
    const pathname = usePathname();
-   const [isOpen, setIsOpen] = useState(true);
+   const isControlled = controlledOpen !== undefined;
+   const challengeId = feedback.challengeContext?.id ?? null;
+   const [isOpen, setIsOpen] = useState(controlledOpen ?? true);
    const [answers, setAnswers] = useState<Record<string, string>>({});
    const [errors, setErrors] = useState<Record<string, string>>({});
    const [isPending, startTransition] = useTransition();
-   const handledFormIds = useRef<Set<string>>(new Set());
+   const handledFormKeys = useRef<Set<string>>(new Set());
    const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
    const hasEditedDraft = useRef(false);
+   const formScopeKey = `${feedback.id}:${challengeId ?? "PLATFORM"}`;
    const questionSignature = useMemo(
       () =>
          feedback.questions
@@ -72,21 +83,35 @@ export function PlatformFeedbackPopup({
    );
 
    const markHandled = useCallback(() => {
-      handledFormIds.current.add(feedback.id);
+      handledFormKeys.current.add(formScopeKey);
       setIsOpen(false);
-   }, [feedback.id]);
+   }, [formScopeKey]);
 
    useEffect(() => {
       const draft = readPlatformFeedbackDraft(
          feedback.id,
          userId,
-         questionSignature
+         questionSignature,
+         Date.now(),
+         challengeId
       );
       hasEditedDraft.current = false;
       setAnswers(draft ?? {});
       setErrors({});
-      setIsOpen(!handledFormIds.current.has(feedback.id));
-   }, [feedback.id, userId, questionSignature]);
+      if (isControlled) {
+         setIsOpen(Boolean(controlledOpen));
+      } else {
+         setIsOpen(!handledFormKeys.current.has(formScopeKey));
+      }
+   }, [
+      feedback.id,
+      userId,
+      questionSignature,
+      challengeId,
+      formScopeKey,
+      isControlled,
+      controlledOpen,
+   ]);
 
    useEffect(() => {
       if (!hasEditedDraft.current) {
@@ -98,22 +123,34 @@ export function PlatformFeedbackPopup({
             feedback.id,
             userId,
             questionSignature,
-            answers
+            answers,
+            challengeId
          );
       }, 400);
 
       return () => window.clearTimeout(timer);
-   }, [answers, feedback.id, userId, questionSignature]);
+   }, [answers, feedback.id, userId, questionSignature, challengeId]);
 
    useEffect(() => {
-      return subscribeToPlatformFeedbackHandled((formId) => {
-         if (formId === feedback.id) {
-            markHandled();
+      return subscribeToPlatformFeedbackHandled(
+         (incomingFormId, incomingChallengeId) => {
+            if (
+               incomingFormId === feedback.id &&
+               (incomingChallengeId ?? null) === challengeId
+            ) {
+               markHandled();
+               if (isControlled) {
+                  onDismissed?.();
+               }
+            }
          }
-      });
-   }, [feedback.id, markHandled]);
+      );
+   }, [feedback.id, challengeId, markHandled, isControlled, onDismissed]);
 
-   if (pathname?.startsWith("/admin") || pathname?.startsWith("/devboard")) {
+   if (
+      !skipRouteSuppress &&
+      (pathname?.startsWith("/admin") || pathname?.startsWith("/devboard"))
+   ) {
       return null;
    }
 
@@ -125,6 +162,7 @@ export function PlatformFeedbackPopup({
       startTransition(async () => {
          const result = await dismissPlatformFeedbackAction({
             id: feedback.id,
+            ...(challengeId ? { challengeId } : {}),
          });
 
          if (!result.ok) {
@@ -132,8 +170,9 @@ export function PlatformFeedbackPopup({
             return;
          }
 
-         broadcastPlatformFeedbackHandled(feedback.id);
+         broadcastPlatformFeedbackHandled(feedback.id, challengeId);
          markHandled();
+         onDismissed?.();
          router.refresh();
       });
    };
@@ -160,6 +199,7 @@ export function PlatformFeedbackPopup({
       startTransition(async () => {
          const result = await submitPlatformFeedbackResponseAction({
             formId: feedback.id,
+            ...(challengeId ? { challengeId } : {}),
             answers: feedback.questions.flatMap<{
                questionId: string;
                value?: string;
@@ -170,6 +210,12 @@ export function PlatformFeedbackPopup({
                if (question.type === "CHOICE") {
                   return answer
                      ? [{ questionId: question.id, optionId: answer }]
+                     : [];
+               }
+
+               if (question.type === "RATING") {
+                  return answer
+                     ? [{ questionId: question.id, value: answer }]
                      : [];
                }
 
@@ -188,17 +234,20 @@ export function PlatformFeedbackPopup({
             return;
          }
 
-         clearPlatformFeedbackDraft(feedback.id, userId);
-         broadcastPlatformFeedbackHandled(feedback.id);
+         clearPlatformFeedbackDraft(feedback.id, userId, challengeId);
+         broadcastPlatformFeedbackHandled(feedback.id, challengeId);
          markHandled();
          toast.success("Thanks for your feedback.");
+         onSubmitted?.();
          router.refresh();
       });
    };
 
+   const dialogOpen = isControlled ? Boolean(controlledOpen) : isOpen;
+
    return (
       <Dialog
-         open={isOpen}
+         open={dialogOpen}
          onOpenChange={(open) => {
             if (!open && !feedback.isStrict && !isPending) {
                handleDismiss();
@@ -224,6 +273,11 @@ export function PlatformFeedbackPopup({
                   <DialogTitle className="font-display text-xl leading-tight text-balance">
                      {feedback.title}
                   </DialogTitle>
+                  {feedback.challengeContext ? (
+                     <span className="inline-flex items-center rounded-full border border-border-default bg-surface-elevated px-2.5 py-0.5 text-meta font-medium text-text-secondary">
+                        {feedback.challengeContext.title}
+                     </span>
+                  ) : null}
                   {feedback.isStrict ? (
                      <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-elevated px-2 py-0.5 text-meta font-semibold text-text-secondary">
                         <Lock aria-hidden="true" className="h-3 w-3" />
@@ -314,6 +368,95 @@ export function PlatformFeedbackPopup({
                                           </Label>
                                        )
                                     )}
+                                 </RadioGroup>
+                              </fieldset>
+                              {fieldError ? (
+                                 <p
+                                    id={`${fieldId}-error`}
+                                    className="text-xs leading-relaxed text-feedback-error-text"
+                                 >
+                                    {fieldError}
+                                 </p>
+                              ) : null}
+                           </li>
+                        );
+                     }
+
+                     if (question.type === "RATING") {
+                        return (
+                           <li key={question.id} className="space-y-2">
+                              <fieldset className="space-y-2">
+                                 <legend
+                                    id={`${fieldId}-prompt`}
+                                    className="flex items-start gap-1 text-sm leading-relaxed text-text-secondary"
+                                 >
+                                    <span className="font-bold text-text-tertiary">
+                                       {index + 1}.
+                                    </span>
+                                    <span>
+                                       {question.prompt}
+                                       {required}
+                                    </span>
+                                 </legend>
+                                 <RadioGroup
+                                    aria-labelledby={`${fieldId}-prompt`}
+                                    aria-required={
+                                       question.isRequired || undefined
+                                    }
+                                    aria-invalid={Boolean(fieldError)}
+                                    aria-describedby={
+                                       fieldError
+                                          ? `${fieldId}-error`
+                                          : undefined
+                                    }
+                                    value={answers[question.id] ?? ""}
+                                    onValueChange={(value) => {
+                                       hasEditedDraft.current = true;
+                                       setAnswers((current) => ({
+                                          ...current,
+                                          [question.id]: value,
+                                       }));
+                                       if (fieldError) {
+                                          setErrors((current) => {
+                                             const next = { ...current };
+                                             delete next[question.id];
+                                             return next;
+                                          });
+                                       }
+                                    }}
+                                    className="grid grid-cols-5 gap-2"
+                                 >
+                                    {[1, 2, 3, 4, 5].map((score, idx) => {
+                                       const value = String(score);
+                                       return (
+                                          <Label
+                                             key={value}
+                                             htmlFor={`${fieldId}-${value}`}
+                                             className="flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-xl border border-input-field-border bg-input-field-bg px-2 py-2.5 text-sm font-semibold text-text-secondary transition-colors focus-within:ring-2 focus-within:ring-border-focus has-[[data-state=checked]]:border-border-focus has-[[data-state=checked]]:bg-surface-elevated has-[[data-state=checked]]:text-white"
+                                          >
+                                             <RadioGroupItem
+                                                id={`${fieldId}-${value}`}
+                                                value={value}
+                                                className="sr-only"
+                                                aria-label={`${score} out of 5`}
+                                                ref={
+                                                   idx === 0
+                                                      ? (node) => {
+                                                           fieldRefs.current[
+                                                              question.id
+                                                           ] = node;
+                                                        }
+                                                      : undefined
+                                                }
+                                             />
+                                             <Star
+                                                aria-hidden="true"
+                                                className="h-3.5 w-3.5 text-amber-400"
+                                             />
+                                             <span>{score}</span>
+                                          </Label>
+                                       );
+                                    })}
                                  </RadioGroup>
                               </fieldset>
                               {fieldError ? (

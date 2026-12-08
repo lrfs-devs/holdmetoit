@@ -204,13 +204,13 @@ describe("isWrappedPopupDue", () => {
       ).toBe(true);
    });
 
-   it("stops once seen when mandatory feedback is off, and remains due until feedback is filled when mandatory feedback is on", () => {
+   it("stops once seen when strict feedback is off, and remains due until feedback is filled when strict feedback is on", () => {
       expect(
          isWrappedPopupDue({
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: false,
-            isMandatoryFeedback: false,
+            isStrictFeedback: false,
             now: openNow,
          })
       ).toBe(false);
@@ -220,7 +220,7 @@ describe("isWrappedPopupDue", () => {
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: false,
-            isMandatoryFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -230,7 +230,7 @@ describe("isWrappedPopupDue", () => {
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: true,
-            isMandatoryFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -244,7 +244,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: false,
             localFeedback: true,
-            isMandatoryFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -256,7 +256,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: false,
             isFeedbackFilled: true,
             localFeedback: false,
-            isMandatoryFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -268,7 +268,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: true,
             localFeedback: false,
-            isMandatoryFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);

@@ -6,6 +6,7 @@ import {
    dismissPlatformFeedback,
    getPendingPlatformFeedbackForUser,
    getPlatformFeedbackPollResults,
+   getPlatformFeedbackRatingResults,
    listPlatformFeedbackForAdmin,
    listPlatformFeedbackTextResponses,
    PlatformFeedbackError,
@@ -22,6 +23,7 @@ vi.mock("@/core/db", () => {
       platformFeedbackResponse: {
          count: vi.fn(),
          create: vi.fn(),
+         findFirst: vi.fn(),
          findMany: vi.fn(),
          findUnique: vi.fn(),
          findUniqueOrThrow: vi.fn(),
@@ -34,6 +36,9 @@ vi.mock("@/core/db", () => {
          deleteMany: vi.fn(),
          createMany: vi.fn(),
          groupBy: vi.fn(),
+      },
+      challengeParticipant: {
+         updateMany: vi.fn(),
       },
       $transaction: vi.fn(),
       $queryRaw: vi.fn(),
@@ -52,6 +57,8 @@ const USER_ID = "clx0987654321zyxwvutsrq";
 
 const activeForm = {
    id: FORM_ID,
+   title: "Study routine",
+   kind: "PLATFORM",
    status: "ACTIVE",
    questions: [
       {
@@ -84,6 +91,7 @@ describe("getPendingPlatformFeedbackForUser", () => {
          .calls[0][0];
 
       expect(query?.where).toEqual({
+         kind: "PLATFORM",
          status: "ACTIVE",
          responses: {
             none: {
@@ -126,6 +134,7 @@ describe("listPlatformFeedbackForAdmin", () => {
             id: FORM_ID,
             title: "Study routine",
             description: null,
+            kind: "PLATFORM",
             status: "ACTIVE",
             isStrict: false,
             questions: [
@@ -183,7 +192,12 @@ describe("submitPlatformFeedbackResponse", () => {
       });
 
       expect(prisma.platformFeedbackResponse.updateMany).toHaveBeenCalledWith({
-         where: { formId: FORM_ID, userId: USER_ID, submittedAt: null },
+         where: {
+            formId: FORM_ID,
+            userId: USER_ID,
+            scopeKey: "PLATFORM",
+            submittedAt: null,
+         },
          data: { submittedAt: expect.any(Date), dismissedAt: null },
       });
       expect(prisma.platformFeedbackAnswer.deleteMany).toHaveBeenCalledWith({
@@ -369,7 +383,12 @@ describe("dismissPlatformFeedback", () => {
 
       expect(result).toEqual({ id: "response-1" });
       expect(prisma.platformFeedbackResponse.updateMany).toHaveBeenCalledWith({
-         where: { formId: FORM_ID, userId: USER_ID, submittedAt: null },
+         where: {
+            formId: FORM_ID,
+            userId: USER_ID,
+            scopeKey: "PLATFORM",
+            submittedAt: null,
+         },
          data: { dismissedAt: expect.any(Date) },
       });
       expect(prisma.platformFeedbackResponse.create).not.toHaveBeenCalled();
@@ -535,5 +554,28 @@ describe("listPlatformFeedbackTextResponses", () => {
             where: { formId: FORM_ID, submittedAt: { not: null } },
          })
       );
+   });
+});
+
+describe("getPlatformFeedbackRatingResults", () => {
+   it("aggregates 1-5 rating questions into average and distribution", async () => {
+      vi.mocked(prisma.platformFeedbackQuestion.findMany).mockResolvedValue([
+         { id: "q-rate", prompt: "Fairness?" },
+      ] as never);
+      vi.mocked(prisma.platformFeedbackAnswer.groupBy).mockResolvedValue([
+         { questionId: "q-rate", value: "5", _count: { _all: 2 } },
+         { questionId: "q-rate", value: "3", _count: { _all: 1 } },
+      ] as never);
+      vi.mocked(prisma.platformFeedbackResponse.count).mockResolvedValue(3);
+
+      const [result] = await getPlatformFeedbackRatingResults(FORM_ID);
+
+      expect(result.averageRating).toBe(4.3);
+      expect(result.answeredCount).toBe(3);
+      expect(result.distribution.find((b) => b.score === 5)).toEqual({
+         score: 5,
+         count: 2,
+         percentage: 66.7,
+      });
    });
 });

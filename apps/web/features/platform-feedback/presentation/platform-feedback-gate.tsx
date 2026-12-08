@@ -2,8 +2,14 @@ import { cookies } from "next/headers";
 
 import { auth } from "@/core/auth";
 
-import { getPendingPlatformFeedbackForUser } from "../data/platform-feedback.repository";
-import { extractDismissedFeedbackFormIds } from "../domain/platform-feedback-cookies";
+import {
+   getPendingChallengeFeedbackForUser,
+   getPendingPlatformFeedbackForUser,
+} from "../data/platform-feedback.repository";
+import {
+   extractDismissedChallengeTargets,
+   extractDismissedFeedbackFormIds,
+} from "../domain/platform-feedback-cookies";
 import { PlatformFeedbackPopup } from "./platform-feedback-popup";
 
 interface PlatformFeedbackGateProps {
@@ -11,8 +17,9 @@ interface PlatformFeedbackGateProps {
 }
 
 /**
- * Server gate for the platform feedback popup. Returns before any auth or
- * database work when the platform_form feature flag is disabled.
+ * Server gate for feedback popups (platform feedback first, then pending
+ * post-wrapped challenge feedback). Returns before any auth or database work
+ * when the platform_form feature flag is disabled.
  */
 export async function PlatformFeedbackGate({
    enabled,
@@ -28,12 +35,18 @@ export async function PlatformFeedbackGate({
    }
 
    const cookieStore = await cookies();
-   const dismissedFormIds = extractDismissedFeedbackFormIds(
-      cookieStore.getAll()
-   );
-   const feedback = await getPendingPlatformFeedbackForUser(session.user.id, {
-      excludeFormIds: dismissedFormIds,
-   });
+   const allCookies = cookieStore.getAll();
+   const dismissedFormIds = extractDismissedFeedbackFormIds(allCookies);
+   const dismissedChallengeTargets =
+      extractDismissedChallengeTargets(allCookies);
+
+   const feedback =
+      (await getPendingPlatformFeedbackForUser(session.user.id, {
+         excludeFormIds: dismissedFormIds,
+      })) ??
+      (await getPendingChallengeFeedbackForUser(session.user.id, {
+         excludeChallengeDismissals: dismissedChallengeTargets,
+      }));
 
    if (!feedback) {
       return null;

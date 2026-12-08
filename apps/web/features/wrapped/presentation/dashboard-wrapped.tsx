@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
    buildChallengeWrappedViewModel,
    isChallengeCompleted,
@@ -15,7 +16,8 @@ import { useWrappedMascotPreference } from "./wrapped-storage";
 interface DashboardWrappedProps {
    challenge: ChallengeScoreboardViewModel;
    variantOverride?: WrappedMascotVariant;
-   isMandatoryFeedback?: boolean;
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
+   currentUserId?: string | null;
 }
 
 /**
@@ -27,7 +29,8 @@ interface DashboardWrappedProps {
 export function DashboardWrapped({
    challenge,
    variantOverride,
-   isMandatoryFeedback = false,
+   challengeFeedbackForm = null,
+   currentUserId = null,
 }: DashboardWrappedProps) {
    const [isModalOpen, setIsModalOpen] = useState(false);
    const { variant: mascotVariant } =
@@ -66,7 +69,8 @@ export function DashboardWrapped({
             isOpen={isModalOpen ? true : undefined}
             onClose={() => setIsModalOpen(false)}
             mascotVariantOverride={mascotVariant}
-            isMandatoryFeedback={isMandatoryFeedback}
+            challengeFeedbackForm={challengeFeedbackForm}
+            currentUserId={currentUserId}
          />
 
          {/* Shy Card parked on the right edge */}

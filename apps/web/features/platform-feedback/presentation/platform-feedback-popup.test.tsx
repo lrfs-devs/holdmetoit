@@ -39,6 +39,7 @@ const nonStrictFeedback = {
    id: "form-1",
    title: "How is the study lounge?",
    description: "Tell us what to improve.",
+   kind: "PLATFORM" as const,
    isStrict: false,
    questions: [
       {
@@ -94,7 +95,7 @@ describe("PlatformFeedbackPopup", () => {
       await waitFor(() => {
          expect(actionMocks.dismiss).toHaveBeenCalledWith({ id: "form-1" });
       });
-      expect(channelMocks.broadcast).toHaveBeenCalledWith("form-1");
+      expect(channelMocks.broadcast).toHaveBeenCalledWith("form-1", null);
    });
 
    it("closes when another tab handles the same form", async () => {
@@ -165,6 +166,7 @@ const pollFeedback = {
    id: "poll-form",
    title: "Quick poll",
    description: null,
+   kind: "PLATFORM" as const,
    isStrict: false,
    questions: [
       {
@@ -219,6 +221,58 @@ describe("PlatformFeedbackPopup poll questions", () => {
          expect(actionMocks.submit).toHaveBeenCalledWith({
             formId: "poll-form",
             answers: [{ questionId: "q1", optionId: "o2" }],
+         });
+      });
+   });
+});
+
+const challengeRatingFeedback = {
+   id: "challenge-feedback-default",
+   title: "Challenge Feedback",
+   description: "Rate your battle experience.",
+   kind: "CHALLENGE" as const,
+   isStrict: false,
+   challengeContext: {
+      id: "chal-1",
+      title: "October Sprint",
+   },
+   questions: [
+      {
+         id: "q-rate",
+         prompt: "How fair was the challenge?",
+         isRequired: true,
+         type: "RATING" as const,
+         options: [],
+      },
+   ],
+};
+
+describe("PlatformFeedbackPopup rating & challenge questions", () => {
+   it("requires a rating selection and submits with challengeId", async () => {
+      const user = userEvent.setup();
+      actionMocks.submit.mockResolvedValue({ ok: true });
+
+      render(
+         <PlatformFeedbackPopup
+            feedback={challengeRatingFeedback}
+            userId="user-1"
+         />
+      );
+
+      expect(screen.getByText("October Sprint")).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+      expect(screen.getByText("Select a rating.")).toBeTruthy();
+      expect(actionMocks.submit).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("radio", { name: "4 out of 5" }));
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+
+      await waitFor(() => {
+         expect(actionMocks.submit).toHaveBeenCalledWith({
+            formId: "challenge-feedback-default",
+            challengeId: "chal-1",
+            answers: [{ questionId: "q-rate", value: "4" }],
          });
       });
    });

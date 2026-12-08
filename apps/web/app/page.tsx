@@ -20,6 +20,7 @@ import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile
 import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
+import { getActiveChallengeFeedbackForm } from "@/features/platform-feedback/data/platform-feedback.repository";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       fetchedUserTasks,
       fetchedUpcomingChallenge,
       eligibleWrapped,
-      isMandatoryFeedbackEnabled,
+      isPlatformFormEnabled,
       platformSettings,
    ] = await Promise.all([
       userId
@@ -90,7 +91,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          ? findLatestCompletedChallengeForWrapped(userId).catch(() => null)
          : Promise.resolve(null),
       userId
-         ? isFeatureEnabled(FEATURE_FLAG_KEYS.mandatoryFeedback)
+         ? isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)
          : Promise.resolve(false),
       getEffectiveYptSettings(),
    ]);
@@ -112,6 +113,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          wrappedChallenge = null;
       }
    }
+
+   const challengeFeedbackForm =
+      wrappedChallenge && isPlatformFormEnabled
+         ? await getActiveChallengeFeedbackForm().catch(() => null)
+         : null;
 
    const displayName = session?.user?.displayName || session?.user?.name || "";
 
@@ -171,7 +177,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
-               isMandatoryFeedback={isMandatoryFeedbackEnabled}
+               challengeFeedbackForm={challengeFeedbackForm}
                studyLimits={{
                   maxCountedDailyStudySeconds:
                      platformSettings.maxCountedDailyStudySeconds,

@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-07 (Session 226 — Cap leaderboard challenge hours at weekly target via Platform Settings on `leaderboard_challenge_hours_cap`)
+> **Last Updated:** 2026-12-08 (Session 227 — Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -185,6 +185,14 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
+
+- **Unified Feedback Engine:** Merged Challenge Feedback into `features/platform-feedback` (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`) with `challengeId` + `scopeKey` (`"PLATFORM"` or `challengeId`) unique scoping on `PlatformFeedbackResponse`.
+- **Rating Field:** Added `PlatformFeedbackQuestionType.RATING` (1–5 scale) across Prisma, Zod validation, pure domain rules (`calculateAverageRating`, `buildRatingDistribution`), editor, preview, accessible participant `RadioGroup`, and `PlatformFeedbackResponsesSheet` analytics.
+- **Admin UI:** Added a top-level Challenge Feedback card on `/admin/feedback` (`AdminFeedbackView`) supporting the same editor, publish/close lifecycle, challenge-filtered responses sheet, and **New version** cloning when locked by prior responses.
+- **Session Popups & Flag Retirement:** `ChallengeWrappedModal` Slide 4 and `PlatformFeedbackGate` now trigger `PlatformFeedbackPopup` with challenge-scoped dismissal cookies/drafts/BroadcastChannel. Removed `mandatory_feedback_v1` (`FEATURE_FLAG_KEYS.mandatoryFeedback`) and replaced it with `isStrict` on the active `CHALLENGE` form (`20261208010000_streamline_feedback_schema`, `20261208020000_seed_default_challenge_feedback_form`).
+- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` against target databases before deploying.
 
 ### Session 223 — 2026-12-06 (Local-only last task category auto-selection on `remember_last_task_category`)
 
