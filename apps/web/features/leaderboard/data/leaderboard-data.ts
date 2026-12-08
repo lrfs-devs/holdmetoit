@@ -707,6 +707,22 @@ async function getCachedChallengeScoreboardPayload(challengeId: string) {
    );
 }
 
+export function resolveScoreboardCapChallengeHoursAtTarget(
+   challenge: {
+      resultsLockedAt?: Date | string | null;
+      lockedCapChallengeHoursAtTarget?: boolean | null;
+   },
+   effectiveCapChallengeHoursAtTarget: boolean
+): boolean {
+   if (
+      challenge.resultsLockedAt != null &&
+      typeof challenge.lockedCapChallengeHoursAtTarget === "boolean"
+   ) {
+      return challenge.lockedCapChallengeHoursAtTarget;
+   }
+   return effectiveCapChallengeHoursAtTarget;
+}
+
 export async function getChallengeScoreboard(
    challengeId: string,
    currentUserId?: string
@@ -728,14 +744,12 @@ export async function getChallengeScoreboard(
          ? challenge.lockedMaxCountedDailyStudySeconds
          : settings.maxCountedDailyStudySeconds;
 
-   // Legacy locked challenges settled before lockedCapChallengeHoursAtTarget
-   // existed stay uncapped (false) so historical outcomes never shift.
-   const capChallengeHoursAtTarget =
-      challenge.resultsLockedAt != null
-         ? typeof challenge.lockedCapChallengeHoursAtTarget === "boolean"
-            ? challenge.lockedCapChallengeHoursAtTarget
-            : false
-         : settings.capChallengeHoursAtTarget;
+   // Use the lock-time cap snapshot when persisted; fall back to effective settings
+   // (default true) so already-ended challenges are also capped unless explicitly locked false.
+   const capChallengeHoursAtTarget = resolveScoreboardCapChallengeHoursAtTarget(
+      challenge,
+      settings.capChallengeHoursAtTarget
+   );
 
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
       maxCountedDailyStudySeconds,
