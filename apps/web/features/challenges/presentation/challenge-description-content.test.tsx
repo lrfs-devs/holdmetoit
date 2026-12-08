@@ -70,7 +70,7 @@ describe("ChallengeDescriptionContent", () => {
       const html = render("");
 
       expect(html).toContain(
-         "Compete in houses ranked by combined study time."
+         "Houses are ranked by the study time credited to their members."
       );
       expect(html).toContain("How it works");
       expect(html).toContain("Results &amp; forfeits");

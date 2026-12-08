@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-06 (Session 224 — Feature flag cleanup: decommission stabilized flags on `chore/scripts-and-feature-flag-cleanup`)
+> **Last Updated:** 2026-12-08 (Session 228 — Leaderboard cumulative hours on Day Selector on `issue281_leaderboard_cumulative_hours`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,9 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **Platform Feedback (Session 213, `feat/platform-feedback`, PR #302):** PR #299 is merged into `dev` (`5456644`), so this branch was brought forward with a merge commit instead of a rebase. Only `HANDOFF.md` and `ypt-settings.repository.ts` conflicted; both took `dev`'s side. The branch now carries only the Platform Feedback feature — the PR diff dropped from 151 files/+14,312 to 74 files/+8,084. **NEXT:** enable the `platform_form` flag in the target DB (`npm run db:seed:platform-form`, then `/devboard` → Feature Flags → `TARGETED`/`GLOBAL`), run `npm run typecheck:web`/`test:web`/`build:web`, and get human review on the reduced diff. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
+> **Current branch: `streamline_feedback_system` (Session 227).** Before deploying, apply the feedback schema and default Challenge form migrations with `npm run db:migrate -w @holdmetoit/database` (`20261208010000_streamline_feedback_schema` and `20261208020000_seed_default_challenge_feedback_form`). Provision system flags with `npm run db:seed:flags`; it seeds `pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, and `platform_form` as `DISABLED` on first insert and does not enable them. Then enable `platform_form` for the intended audience in `/devboard` → Feature Flags and make the active Challenge form strict wherever feedback is mandatory. **NEXT:** complete human review and submit the branch to `dev`. Do **not** mark the issue `Done` until it is merged into `dev` and reaches `main`.
 >
-> 0. **Next.js 16 migration (Session 201, `chore/nextjs-16-upgrade`):** implementation is green — `typecheck:web`, `lint:web`, 2,451 web tests, and the Turbopack `build:web` all pass. Review the branch, run the manual J1–J6 + 360px checks in the PR, then open the PR to `dev` and move the issue to `In Review`. Do **not** mark it `Done` until merged into `dev` and the release PR reaches `main`. Rate limiting is now delegated to an external/platform limiter — configure it before public deploy (see `SECURITY.md` SEC-03).
 > 1. Restore the remaining deleted P0 UIs:
 >    - Host pardon modal (`FEAT-PUN-04`) inside the Manage tab.
 >    - Punishment Wall (`FEAT-PUN-02`).
@@ -185,6 +184,24 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
+
+- **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.
+- **Leaderboard Presentation (`apps/web/features/leaderboard/presentation/challenge-leaderboard-tab.tsx`):** Updated daily view (`today` / `day`) with a dual-column display (`Day X hours` + `Cumulative (as of Day X / Today)` on desktop; `Total: HH:MM:SS` under day hours on mobile), synced the Top 3 Podium cards and Head-to-Head Team Matchup metrics (team clocks, completion bars, leading crown, margin delta, share percentages, and combined log) to cumulative progress through the selected day, placed the Day Selector before the view mode toggle, and removed the redundant `Showing Day X Standings · <Date>` subheading.
+- **Tests & Docs:** Added domain tests in `leaderboard.test.ts` and UI tests in `challenge-leaderboard-tab.test.tsx`; documented in `docs/leaderboard/README.md` §7.8 and `CHANGELOG.md`.
+- **NEXT STEP:** Review and open PR from `issue281_leaderboard_cumulative_hours` to `dev` (do not mark GH #281 Done until merged into `dev` and `main`).
+
+### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
+
+- **Unified Feedback Engine:** Merged Challenge Feedback into `features/platform-feedback` (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`) with `challengeId` + `scopeKey` (`"PLATFORM"` or `challengeId`) unique scoping on `PlatformFeedbackResponse`.
+- **Rating Field:** Added `PlatformFeedbackQuestionType.RATING` (1–5 scale) across Prisma, Zod validation, pure domain rules (`calculateAverageRating`, `buildRatingDistribution`), editor, preview, accessible participant `RadioGroup`, and `PlatformFeedbackResponsesSheet` analytics.
+- **Admin UI:** Added a top-level Challenge Feedback card on `/admin/feedback` (`AdminFeedbackView`) supporting the same editor, publish/close lifecycle, challenge-filtered responses sheet, and **New version** cloning when locked by prior responses.
+- **Session Popups & Flag Retirement:** `ChallengeWrappedModal` Slide 4 and `PlatformFeedbackGate` now trigger `PlatformFeedbackPopup` with challenge-scoped dismissal cookies/drafts/BroadcastChannel. Removed `mandatory_feedback_v1` (`FEATURE_FLAG_KEYS.mandatoryFeedback`) and replaced it with `isStrict` on the active `CHALLENGE` form (`20261208010000_streamline_feedback_schema`, `20261208020000_seed_default_challenge_feedback_form`).
+- **Review fixes:** Corrected Wrapped eligibility for submitted scopes, pending-query exclusions, dismissal ownership, and concurrent Challenge-form publishes; kept host-unlock response scope consistent; added draft editing, popup draft flushing/targeted refresh, accessible rating text, aggregate embed limits, retry-safe Wrapped dismissal, and accurate participant copy/docs/changelog labels.
+- **Verification:** Full `npm run test:web` passed (281 files / 2,968 tests), `npm run typecheck:web` passed, and `npm run build:web` passed before the final active-form ordering adjustment. After that adjustment, the focused repository suite passed (22 tests), `npm run typecheck:web` passed again, and `git diff --check` was clean. The build emitted an existing Node module-type warning.
+- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` against target databases before deploying.
+- **NEXT STEP:** Complete human review, then submit `streamline_feedback_system` to `dev`.
 
 ### Session 223 — 2026-12-06 (Local-only last task category auto-selection on `remember_last_task_category`)
 
@@ -3347,3 +3364,33 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
    5. **Docs & Tests:**
       - Created `docs/changelog/README.md` and added tests across `changelog.test.ts`, `changelog-storage.test.ts`, `changelog-view.test.tsx`, `header.test.tsx`, `header.unread.test.tsx`, and `next.config.test.ts`.
 - **NEXT STEP:** Open PR from `changelog_unread_indicator_plan` to `dev`.
+
+### Session 226 — 2026-12-07 (feat(leaderboard): cap challenge hours at weekly target via Platform Settings — on `leaderboard_challenge_hours_cap`)
+
+- **Context & Objectives:** Cap each participant's counted challenge study hours at their declared weekly `targetSeconds` (`max / max` instead of `max+x / max`) across Overall Rank, View by Team, mobile cards, team totals, and challenge lock evaluation, controlled by a new `DEV`-only toggle in DevBoard → Platform Settings (`capChallengeHoursAtTarget`, default `true`).
+- **Changes Completed:**
+   1. **Prisma Schema & Migration (`packages/database`):**
+      - Added `YptCronSettings.capChallengeHoursAtTarget Boolean?` and `Challenge.lockedCapChallengeHoursAtTarget Boolean?` in `packages/database/prisma/schema.prisma`.
+      - Added migration `packages/database/prisma/migrations/20261207000000_add_cap_challenge_hours_at_target/migration.sql`.
+      - **DB Apply Step:** Run `npm run db:migrate` (or `prisma db push` / `prisma db execute` on push-managed databases) to add `lockedCapChallengeHoursAtTarget` to `"Challenge"` and `capChallengeHoursAtTarget` to `"YptCronSettings"`.
+   2. **Pure Domain Helper (`apps/web/features/study-logs/domain/duration.ts`):**
+      - Added `capChallengeTargetSeconds(totalSeconds, targetSeconds, capAtTarget = true)` with unit tests in `duration.test.ts`.
+   3. **Platform Settings (`apps/web/features/ypt-settings/`):**
+      - Added `capChallengeHoursAtTarget` (default `true`) across `ypt-settings.types.ts`, `ypt-settings.schema.ts`, `ypt-settings.domain.ts`, `ypt-settings.repository.ts`, `ypt-settings.actions.ts` (invalidating all challenge scoreboards on update/reset), and `ypt-settings-panel.tsx` (Switch toggle + Reset in Economy & Weekly Targets).
+   4. **Leaderboard & Lock Settlement (`apps/web/features/leaderboard/`, `apps/web/features/challenges/`):**
+      - Applied `capChallengeTargetSeconds` in `buildScoreboardViewModel` (`leaderboard-data.ts`) for both `scoringLogEntries` (team totals) and `participantRows` (standings/rank/`totalLoggedClock`), while keeping raw `dailyLogs`, `dailyCappedTotalLoggedSeconds` (daily-capped at `maxCountedDailyStudySeconds` without the weekly target cap, used by Challenge Wrapped `wrapped.ts`), and `todayLoggedSeconds` preserved.
+      - Updated `adminEnrollParticipantAction` to validate `targetSeconds` against platform weekly target bounds (blocking `0` targets), and blocked `adminUpdateParticipantTarget` once `resultsLockedAt` is set (`RESULTS_LOCKED`) so locked scoreboards always match settled punishments.
+      - Added `db:seed:flags` script (`tsx prisma/run-seed-feature-flags.ts`) to root `package.json` and `packages/database/package.json`.
+      - Updated `getChallengeScoreboard` (`resolveScoreboardCapChallengeHoursAtTarget`) and `ypt-bot` reconciliation to honor `lockedCapChallengeHoursAtTarget` when present and fall back to `settings.capChallengeHoursAtTarget` (default `true`) when `null`, plus added migration `20261208000000_cap_legacy_locked_challenges` to snapshot `lockedCapChallengeHoursAtTarget` and re-settle `ChallengeParticipant.status` / unpardoned `PunishmentRecord` rows on legacy ended challenges.
+      - Updated `lockChallengeResults`, `unlockChallengeResults`, and `apps/ypt-bot` auto-lock (`lockExpiredChallengesAfterGrace`) to snapshot/clear `lockedCapChallengeHoursAtTarget` and evaluate `teamTotals` and `evaluateLockOutcome` with the capped hours.
+   5. **Mandatory Feedback Flag Restored (`mandatory_feedback_v1`):**
+      - Restored `FEATURE_FLAG_KEYS.mandatoryFeedback` (`feature-flag-keys.ts`), `SYSTEM_FEATURE_FLAGS` entry (`packages/database/prisma/seed-feature-flags.ts`), and idempotent restore migration (`packages/database/prisma/migrations/20261207010000_restore_mandatory_feedback_flag/migration.sql`).
+      - Restored `isMandatoryFeedback` gating across `app/page.tsx`, `app/challenge/[id]/page.tsx`, `HomeCockpitView`, `GuestCockpitView`, `ChallengeView`, `DashboardWrapped`, `isWrappedPopupDue`, and `ChallengeWrappedModal`, plus docs (`docs/feature-flags/README.md`, `docs/feature-flag/README.md`).
+   6. **Docs & Verification:**
+      - Updated `docs/leaderboard/README.md` and `docs/ypt-settings/README.md`.
+      - Updated [punishment.ts](apps/web/features/accountability/domain/punishment.ts), [wrapped-story.ts](apps/web/features/wrapped/domain/wrapped-story.ts), [challenge-wrapped-modal.tsx](apps/web/features/wrapped/presentation/challenge-wrapped-modal.tsx), and [challenge-summary-tab.tsx](apps/web/features/wrapped/presentation/challenge-summary-tab.tsx) with shared `LOCK_REASON_LABELS` and `PunishmentReasonBadges` so punished verdicts clearly display the failed condition(s) (`Missed target hours`, `Incomplete weekly tasks`, `Team finished behind`) and highlight cleared target hours in green even when another condition caused punishment.
+      - `npm run db:validate`: ✅ Schema valid.
+      - `npm run typecheck:web`: ✅ 0 TypeScript errors.
+      - `npm run lint:web`: ✅ 0 errors (11 pre-existing warnings).
+      - `npm run test:web`: ✅ 278 test files (2,942 tests) passing.
+- **NEXT STEP:** Apply migrations `20261207000000_add_cap_challenge_hours_at_target`, `20261207010000_restore_mandatory_feedback_flag`, and `20261208000000_cap_legacy_locked_challenges` (`npm run db:migrate` + `npm run db:seed:flags` if `mandatory_feedback_v1` is not yet in DB) to target databases.

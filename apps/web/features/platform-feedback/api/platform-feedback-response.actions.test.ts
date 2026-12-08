@@ -37,7 +37,51 @@ vi.mock("../data/platform-feedback.repository", () => ({
 
 vi.mock("@/features/auth/api/require-session", () => ({
    AuthError: class AuthError extends Error {},
-   requireSessionUser: vi.fn(async () => ({ id: "user-1" })),
+   requireSessionUser: vi.fn(async () => ({
+      id: "user-1",
+      name: "Afnan",
+      displayName: "Afnan",
+      username: "afnan",
+      discordId: "123",
+   })),
+}));
+
+vi.mock("@/features/auth/api/require-participant", () => ({
+   ParticipantAccessError: class ParticipantAccessError extends Error {
+      code = "NOT_ENROLLED";
+   },
+   requireOwnedParticipant: vi.fn(async () => ({
+      id: "part-1",
+      challenge: { id: "chal-1", title: "October Sprint" },
+   })),
+}));
+
+vi.mock("@/core/db", () => ({
+   prisma: {
+      challenge: { findUnique: vi.fn() },
+   },
+}));
+
+vi.mock("@/core/cache", () => ({
+   cacheTags: { challengeScoreboard: (id: string) => `scoreboard:${id}` },
+   invalidateTags: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({
+   revalidatePath: vi.fn(),
+}));
+
+vi.mock("@/core/env/server", () => ({
+   getServerEnv: () => ({ AUTH_URL: "https://holdmetoit.com" }),
+}));
+
+vi.mock("@/core/observability/logger", () => ({
+   createLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
+   logEvents: { feedbackDiscordDispatchFailed: "feedback.discord.failed" },
+}));
+
+vi.mock("@/features/wrapped/data/challenge-feedback.service", () => ({
+   sendChallengeFeedbackToDiscord: vi.fn(async () => ({ success: true })),
 }));
 
 const featureMocks = vi.hoisted(() => ({
@@ -67,7 +111,12 @@ beforeEach(() => {
 
 describe("submitPlatformFeedbackResponseAction", () => {
    it("passes text and poll answers through with the session user", async () => {
-      repoMocks.submit.mockResolvedValue({ id: "response-1" });
+      repoMocks.submit.mockResolvedValue({
+         id: "response-1",
+         formTitle: "Survey",
+         kind: "PLATFORM",
+         submittedAnswers: [],
+      });
 
       const result = await submitPlatformFeedbackResponseAction({
          formId: FORM_ID,
@@ -81,10 +130,41 @@ describe("submitPlatformFeedbackResponseAction", () => {
       expect(repoMocks.submit).toHaveBeenCalledWith({
          formId: FORM_ID,
          userId: "user-1",
+         challengeId: undefined,
          answers: [
             { questionId: "q-text", value: "Deep work" },
             { questionId: "q-choice", optionId: "option-1" },
          ],
+      });
+   });
+
+   it("scopes challenge feedback submissions and verifies participant ownership", async () => {
+      repoMocks.submit.mockResolvedValue({
+         id: "response-2",
+         formTitle: "Challenge Feedback",
+         kind: "CHALLENGE",
+         submittedAnswers: [
+            {
+               prompt: "Fairness?",
+               type: "RATING",
+               answerText: "5",
+               ratingValue: 5,
+            },
+         ],
+      });
+
+      const result = await submitPlatformFeedbackResponseAction({
+         formId: FORM_ID,
+         challengeId: "chal-1",
+         answers: [{ questionId: "q-rate", value: "5" }],
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(repoMocks.submit).toHaveBeenCalledWith({
+         formId: FORM_ID,
+         userId: "user-1",
+         challengeId: "chal-1",
+         answers: [{ questionId: "q-rate", value: "5" }],
       });
    });
 

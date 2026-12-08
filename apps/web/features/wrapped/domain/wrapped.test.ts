@@ -204,12 +204,23 @@ describe("isWrappedPopupDue", () => {
       ).toBe(true);
    });
 
-   it("remains due if seen but feedback is unfilled, and stops once feedback is filled", () => {
+   it("stops once seen when strict feedback is off, and remains due until feedback is filled when strict feedback is on", () => {
       expect(
          isWrappedPopupDue({
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: false,
+            isStrictFeedback: false,
+            now: openNow,
+         })
+      ).toBe(false);
+
+      expect(
+         isWrappedPopupDue({
+            resultsLockedAt: LOCKED_AT,
+            isWrappedSeen: true,
+            isFeedbackFilled: false,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -219,6 +230,7 @@ describe("isWrappedPopupDue", () => {
             resultsLockedAt: LOCKED_AT,
             isWrappedSeen: true,
             isFeedbackFilled: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -232,6 +244,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: false,
             localFeedback: true,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(false);
@@ -243,6 +256,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: false,
             isFeedbackFilled: true,
             localFeedback: false,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -254,6 +268,7 @@ describe("isWrappedPopupDue", () => {
             localSeen: true,
             isFeedbackFilled: true,
             localFeedback: false,
+            isStrictFeedback: true,
             now: openNow,
          })
       ).toBe(true);
@@ -436,12 +451,18 @@ describe("buildChallengeWrappedViewModel", () => {
       expect(wrapped.viewer?.verdict).toBe("excused");
    });
 
-   it("marks teamless participants as no-team", () => {
+   it("evaluates unassigned participants on individual criteria and unassigned aggregate without failing on losing_team", () => {
       const challenge = buildChallenge({
          standings: [
             buildStanding({
                teamId: "no-assigned",
                teamName: "Unassigned",
+               totalLoggedSeconds: 72_000,
+               targetSeconds: 72_000,
+               weeklyTasksCompletedCount: 2,
+               weeklyTasksTotalCount: 2,
+               paceStatus: "punished", // even if a stale lock marked them punished
+               status: "PUNISHED",
             }),
          ],
       });
@@ -449,7 +470,80 @@ describe("buildChallengeWrappedViewModel", () => {
       const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
 
       expect(wrapped.viewer?.teamResult).toBe("no-team");
-      expect(wrapped.viewer?.reasons).toEqual(["losing_team"]);
-      expect(wrapped.viewer?.contributionPercentage).toBe(0);
+      expect(wrapped.viewer?.verdict).toBe("saved");
+      expect(wrapped.viewer?.reasons).toEqual([]);
+      expect(wrapped.viewer?.contributionPercentage).toBe(100);
+   });
+
+   it("splits contributionPercentage proportionally across multiple unassigned participants and fails only on individual criteria", () => {
+      const challenge = buildChallenge({
+         standings: [
+            buildStanding({
+               participantId: "part-1",
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               totalLoggedSeconds: 36_000,
+               targetSeconds: 72_000,
+               weeklyTasksCompletedCount: 2,
+               weeklyTasksTotalCount: 2,
+               paceStatus: "punished",
+            }),
+            buildStanding({
+               participantId: "part-2",
+               userId: "user-2",
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               totalLoggedSeconds: 12_000,
+               targetSeconds: 36_000,
+            }),
+         ],
+      });
+
+      const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
+
+      expect(wrapped.viewer?.teamResult).toBe("no-team");
+      expect(wrapped.viewer?.verdict).toBe("punished");
+      expect(wrapped.viewer?.reasons).toEqual(["hours_deficit"]);
+      expect(wrapped.viewer?.contributionPercentage).toBe(75);
+   });
+
+   it("displays daily-capped challenge hours from dailyCappedTotalLoggedSeconds while keeping scored team contribution", () => {
+      const challenge = buildChallenge({
+         teams: [
+            buildTeam({
+               id: "team-bees",
+               totalLoggedSeconds: 180_000, // capped 50h
+            }),
+         ],
+         standings: [
+            buildStanding({
+               participantId: "part-1",
+               teamId: "team-bees",
+               totalLoggedSeconds: 180_000, // capped at 50h target
+               dailyCappedTotalLoggedSeconds: 270_000, // daily-capped 75h studied
+               targetSeconds: 180_000,
+            }),
+            buildStanding({
+               participantId: "part-2",
+               userId: "user-2",
+               teamId: "team-bees",
+               totalLoggedSeconds: 90_000, // 25h
+               dailyCappedTotalLoggedSeconds: 90_000,
+               targetSeconds: 180_000,
+            }),
+         ],
+      });
+
+      const wrapped = buildChallengeWrappedViewModel(challenge, "part-1");
+
+      expect(wrapped.viewer?.totalSeconds).toBe(270_000);
+      expect(wrapped.viewer?.totalClock).toBe("75:00:00");
+      expect(wrapped.viewer?.totalHuman).toBe("75h");
+      expect(wrapped.viewer?.targetClock).toBe("50:00:00");
+      // average real = (270k + 90k)/2 = 180k -> 270k / 180k = 1.5x
+      expect(wrapped.viewer?.timesVsAverage).toBe(1.5);
+      expect(wrapped.challengeTotalSeconds).toBe(360_000);
+      // team contribution stays grounded in scored hours: 180k / 180k = 100%
+      expect(wrapped.viewer?.contributionPercentage).toBe(100);
    });
 });

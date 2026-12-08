@@ -21,8 +21,10 @@ describe("ypt-settings domain", () => {
       expect(result.effective.coinSecondsPerCoin).toBe(36);
       expect(result.effective.minWeeklyTargetSeconds).toBe(3_600);
       expect(result.effective.maxWeeklyTargetSeconds).toBe(378_000);
+      expect(result.effective.capChallengeHoursAtTarget).toBe(true);
       expect(result.sources.maxCountedDailyStudySeconds).toBe("DEFAULT");
       expect(result.sources.maxDailyStudySeconds).toBe("DEFAULT");
+      expect(result.sources.capChallengeHoursAtTarget).toBe("DEFAULT");
    });
 
    it("applies DB overrides with provenance DB_OVERRIDE", () => {
@@ -40,6 +42,7 @@ describe("ypt-settings domain", () => {
             backupCatchUpDelaySeconds: 90,
             backupRetentionDays: 45,
             backupPrefix: "nightly",
+            capChallengeHoursAtTarget: false,
          },
          { YPT_GROUP_IDS: "111,222" }
       );
@@ -50,8 +53,10 @@ describe("ypt-settings domain", () => {
       expect(result.effective.maxCountedDailyStudySeconds).toBe(43_200);
       expect(result.effective.maxDailyStudySeconds).toBe(64_800);
       expect(result.effective.maxContinuousSessionSeconds).toBe(7_200);
+      expect(result.effective.capChallengeHoursAtTarget).toBe(false);
       expect(result.sources.yptGroupIds).toBe("DB_OVERRIDE");
       expect(result.sources.backupPrefix).toBe("DB_OVERRIDE");
+      expect(result.sources.capChallengeHoursAtTarget).toBe("DB_OVERRIDE");
    });
 
    it("clamps maxCountedDailyStudySeconds to maxDailyStudySeconds", () => {

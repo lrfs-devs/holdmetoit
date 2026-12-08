@@ -68,21 +68,21 @@ import {
 } from "@/components/ui/tooltip";
 import { SickStatusBadge } from "@/features/participant-status/presentation/sick-status-badge";
 import {
-   calculateTeamDayScores,
-   formatLeaderboardDayHeading,
+   calculateLeadMargin,
+   calculateSharePercentages,
+   calculateTeamCumulativeDayScores,
+   formatLeadMarginDelta,
    getLeaderboardDayOptions,
+   rankByCumulativeDaySeconds,
    rankByDaySeconds,
-   rankByTodaySeconds,
    resolveLeaderboardSelectedDay,
    resolveLeaderboardViewMode,
    supportsTeamView,
+   type CumulativeDayRankedEntry,
    type DayRankedEntry,
    type LeaderboardViewMode,
 } from "../domain/leaderboard";
-import {
-   getChallengeDayBuckets,
-   getChallengeDayDateKey,
-} from "@/features/study-logs/domain/challenge-day";
+import { getChallengeDayDateKey } from "@/features/study-logs/domain/challenge-day";
 
 export type { LeaderboardViewMode };
 
@@ -588,16 +588,6 @@ export function ChallengeLeaderboardTab({
    const teamA = matchHeader.teamA ?? teams[0];
    const teamB = matchHeader.teamB ?? teams[1];
 
-   const isLeadingA =
-      matchHeader.leaderSide === "a" && matchHeader.leadMarginSeconds > 0;
-   const isLeadingB =
-      matchHeader.leaderSide === "b" && matchHeader.leadMarginSeconds > 0;
-   const leadMarginDeltaText =
-      matchHeader.leadMarginDelta ??
-      (matchHeader.leadMarginSeconds > 0
-         ? `+${matchHeader.leadMarginHuman} ahead`
-         : "Tied");
-
    const paletteA = getTeamColorPalette(teamA?.color, 0);
    const paletteB = getTeamColorPalette(teamB?.color, 1);
 
@@ -676,30 +666,115 @@ export function ChallengeLeaderboardTab({
            ? getChallengeDayDateKey(challenge.startAt, challenge.totalDays)
            : getChallengeDayDateKey(challenge.startAt, 1);
 
+   const maxCountedSeconds = challenge.studyLimits?.maxCountedDailyStudySeconds;
+   const capAtTarget = challenge.studyLimits?.capChallengeHoursAtTarget ?? true;
+   const hasDailyLogs = standings.some((s) => s.dailyLogs !== undefined);
+
    const displayStandings: (ScoreboardStandingEntry &
       Partial<DayRankedEntry>)[] = isDailyView
       ? rankByDaySeconds(filteredStandings, selectedDay.dateKey, {
            todayDateKey,
-           maxCountedSeconds:
-              challenge.studyLimits?.maxCountedDailyStudySeconds,
+           maxCountedSeconds,
+           challengeStartAt: challenge.startAt,
+           capAtTarget,
+           tieBreakByCumulative: true,
         })
       : filteredStandings;
 
-   const teamDayScores = calculateTeamDayScores(
-      challenge.teams,
-      displayStandings,
-      selectedDay.dateKey,
-      challenge.studyLimits?.maxCountedDailyStudySeconds
-   );
-   const teamDayScoreMap = new Map(
-      teamDayScores.map((s) => [s.teamId, s.dayLoggedClock])
+   const cumulativeStandings = isDailyView
+      ? rankByCumulativeDaySeconds(
+           standings,
+           selectedDay.dateKey,
+           challenge.startAt,
+           {
+              todayDateKey,
+              maxCountedSeconds,
+              capAtTarget,
+           }
+        )
+      : standings;
+
+   const useDailyMatchup = isDailyView && hasDailyLogs;
+   const teamCumulativeScores = useDailyMatchup
+      ? calculateTeamCumulativeDayScores(
+           challenge.teams,
+           standings,
+           selectedDay.dateKey,
+           {
+              challengeStartAt: challenge.startAt,
+              todayDateKey,
+              maxCountedSeconds,
+              capAtTarget,
+           }
+        )
+      : [];
+   const teamCumulativeScoreMap = new Map(
+      teamCumulativeScores.map((s) => [s.teamId, s])
    );
 
-   const dayHeading = formatLeaderboardDayHeading({
-      dayNumber: selectedDay.dayNumber,
-      dateKey: selectedDay.dateKey,
-      isToday: selectedDay.isToday,
-   });
+   const teamAScore =
+      useDailyMatchup && teamA
+         ? teamCumulativeScoreMap.get(teamA.id)
+         : undefined;
+   const teamBScore =
+      useDailyMatchup && teamB
+         ? teamCumulativeScoreMap.get(teamB.id)
+         : undefined;
+
+   const teamADisplaySeconds = teamAScore
+      ? teamAScore.cumulativeLoggedSeconds
+      : (teamA?.totalLoggedSeconds ?? 0);
+   const teamBDisplaySeconds = teamBScore
+      ? teamBScore.cumulativeLoggedSeconds
+      : (teamB?.totalLoggedSeconds ?? 0);
+
+   const teamADisplayClock = teamAScore
+      ? teamAScore.cumulativeLoggedClock
+      : (teamA?.totalLoggedClock ?? "00:00:00");
+   const teamBDisplayClock = teamBScore
+      ? teamBScore.cumulativeLoggedClock
+      : (teamB?.totalLoggedClock ?? "00:00:00");
+
+   const teamADisplayCompletion =
+      useDailyMatchup && teamA
+         ? teamA.targetSeconds > 0
+            ? Math.min(
+                 100,
+                 Math.round((teamADisplaySeconds / teamA.targetSeconds) * 100)
+              )
+            : 0
+         : (teamA?.completionPercentage ?? 0);
+   const teamBDisplayCompletion =
+      useDailyMatchup && teamB
+         ? teamB.targetSeconds > 0
+            ? Math.min(
+                 100,
+                 Math.round((teamBDisplaySeconds / teamB.targetSeconds) * 100)
+              )
+            : 0
+         : (teamB?.completionPercentage ?? 0);
+
+   const dailyLeadMargin =
+      useDailyMatchup && teamA && teamB
+         ? calculateLeadMargin(teamADisplaySeconds, teamBDisplaySeconds)
+         : null;
+   const dailyShares =
+      useDailyMatchup && teamA && teamB
+         ? calculateSharePercentages(teamADisplaySeconds, teamBDisplaySeconds)
+         : null;
+
+   const isLeadingA = dailyLeadMargin
+      ? dailyLeadMargin.leader === "a" && dailyLeadMargin.marginSeconds > 0
+      : matchHeader.leaderSide === "a" && matchHeader.leadMarginSeconds > 0;
+   const isLeadingB = dailyLeadMargin
+      ? dailyLeadMargin.leader === "b" && dailyLeadMargin.marginSeconds > 0
+      : matchHeader.leaderSide === "b" && matchHeader.leadMarginSeconds > 0;
+   const leadMarginDeltaText = dailyLeadMargin
+      ? formatLeadMarginDelta(dailyLeadMargin.marginSeconds)
+      : (matchHeader.leadMarginDelta ??
+        (matchHeader.leadMarginSeconds > 0
+           ? `+${matchHeader.leadMarginHuman} ahead`
+           : "Tied"));
 
    const totalPages = Math.ceil(displayStandings.length / pageSize);
    const safePage = Math.min(Math.max(1, currentPage), Math.max(1, totalPages));
@@ -708,28 +783,38 @@ export function ChallengeLeaderboardTab({
       safePage * pageSize
    );
 
-   const totalSecondsCombined =
-      (teamA?.totalLoggedSeconds ?? 0) + (teamB?.totalLoggedSeconds ?? 0);
+   const totalSecondsCombined = teamADisplaySeconds + teamBDisplaySeconds;
    const totalHoursCombined = Math.round(totalSecondsCombined / 3600);
 
-   const ratioA = matchHeader.ratioPercentageA ?? 0;
-   const ratioB = matchHeader.ratioPercentageB ?? 0;
+   const ratioA = dailyShares
+      ? dailyShares.ratioPercentageA
+      : (matchHeader.ratioPercentageA ?? 0);
+   const ratioB = dailyShares
+      ? dailyShares.ratioPercentageB
+      : (matchHeader.ratioPercentageB ?? 0);
 
    // Average per person
    const avgHoursA =
       teamA && teamA.companionCount > 0
-         ? Math.round(teamA.totalLoggedSeconds / 3600 / teamA.companionCount)
+         ? Math.round(teamADisplaySeconds / 3600 / teamA.companionCount)
          : 0;
    const avgHoursB =
       teamB && teamB.companionCount > 0
-         ? Math.round(teamB.totalLoggedSeconds / 3600 / teamB.companionCount)
+         ? Math.round(teamBDisplaySeconds / 3600 / teamB.companionCount)
          : 0;
 
-   // Top 3 Podium
-   const top1 = standings[0];
-   const top2 = standings[1];
-   const top3 = standings[2];
+   // Top 3 Podium (cumulative up to selected day when in daily view)
+   const podiumStandings: (ScoreboardStandingEntry &
+      Partial<CumulativeDayRankedEntry>)[] = isDailyView
+      ? cumulativeStandings
+      : standings;
+   const top1 = podiumStandings[0];
+   const top2 = podiumStandings[1];
+   const top3 = podiumStandings[2];
    const top1Palette = getTeamColorPalette(top1?.teamColor, 0);
+   const dayContextLabel = selectedDay.isToday
+      ? "Today"
+      : `Day ${selectedDay.dayNumber}`;
 
    return (
       <div className="space-y-8">
@@ -779,8 +864,11 @@ export function ChallengeLeaderboardTab({
                      <div>
                         <div className="flex items-baseline justify-between gap-2">
                            <div className="flex items-baseline gap-2 flex-wrap">
-                              <span className="text-xl sm:text-2xl font-extrabold text-white font-sans font-sans-tabular">
-                                 {teamA.totalLoggedClock}
+                              <span
+                                 data-testid="team-a-total-clock"
+                                 className="text-xl sm:text-2xl font-extrabold text-white font-sans font-sans-tabular"
+                              >
+                                 {teamADisplayClock}
                               </span>
                               {isLeadingA && (
                                  <span
@@ -796,7 +884,9 @@ export function ChallengeLeaderboardTab({
                            </span>
                         </div>
                         <p className="text-meta text-text-tertiary mt-0.5">
-                           Total hours logged
+                           {useDailyMatchup
+                              ? `Total hours logged (as of ${dayContextLabel})`
+                              : "Total hours logged"}
                         </p>
                      </div>
 
@@ -805,7 +895,7 @@ export function ChallengeLeaderboardTab({
                         <div
                            className="h-full rounded-full transition-all duration-500"
                            style={{
-                              width: `${teamA.completionPercentage}%`,
+                              width: `${teamADisplayCompletion}%`,
                               backgroundColor: paletteA.solid,
                            }}
                         />
@@ -861,8 +951,11 @@ export function ChallengeLeaderboardTab({
                      <div>
                         <div className="flex items-baseline justify-between gap-2">
                            <div className="flex items-baseline gap-2 flex-wrap">
-                              <span className="text-xl sm:text-2xl font-extrabold text-white font-sans font-sans-tabular">
-                                 {teamB.totalLoggedClock}
+                              <span
+                                 data-testid="team-b-total-clock"
+                                 className="text-xl sm:text-2xl font-extrabold text-white font-sans font-sans-tabular"
+                              >
+                                 {teamBDisplayClock}
                               </span>
                               {isLeadingB && (
                                  <span
@@ -878,7 +971,9 @@ export function ChallengeLeaderboardTab({
                            </span>
                         </div>
                         <p className="text-meta text-text-tertiary mt-0.5">
-                           Total hours logged
+                           {useDailyMatchup
+                              ? `Total hours logged (as of ${dayContextLabel})`
+                              : "Total hours logged"}
                         </p>
                      </div>
 
@@ -887,7 +982,7 @@ export function ChallengeLeaderboardTab({
                         <div
                            className="h-full rounded-full transition-all duration-500"
                            style={{
-                              width: `${teamB.completionPercentage}%`,
+                              width: `${teamBDisplayCompletion}%`,
                               backgroundColor: paletteB.solid,
                            }}
                         />
@@ -906,10 +1001,15 @@ export function ChallengeLeaderboardTab({
                      </span>
                      <span className="text-meta sm:text-xs text-text-secondary font-normal text-center whitespace-nowrap px-1">
                         <span className="sm:hidden">
-                           Total: {totalHoursCombined}h
+                           Total{useDailyMatchup ? ` (${dayContextLabel})` : ""}
+                           : {totalHoursCombined}h
                         </span>
                         <span className="hidden sm:inline">
-                           Total Challenge Log: {totalHoursCombined} hours
+                           Total Challenge Log
+                           {useDailyMatchup
+                              ? ` (as of ${dayContextLabel})`
+                              : ""}
+                           : {totalHoursCombined} hours
                         </span>
                      </span>
                      <span
@@ -943,7 +1043,10 @@ export function ChallengeLeaderboardTab({
          {/* 2. Top 3 Highlight / Podium Cards */}
          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* Rank 2 */}
-            <div className="rounded-2xl border border-border-default bg-surface-primary p-4 flex items-center gap-3.5">
+            <div
+               data-testid="podium-rank-2"
+               className="rounded-2xl border border-border-default bg-surface-primary p-4 flex items-center gap-3.5"
+            >
                <div className="h-10 w-10 rounded-xl bg-surface-nested border border-border-strong flex items-center justify-center font-bold text-sm text-text-secondary">
                   2
                </div>
@@ -961,14 +1064,23 @@ export function ChallengeLeaderboardTab({
                         Awaiting...
                      </p>
                   )}
-                  <p className="text-xs font-sans font-sans-tabular text-text-secondary mt-0.5">
-                     {top2 ? top2.totalLoggedClock : "00:00:00"}
+                  <p
+                     data-testid="podium-rank-2-clock"
+                     className="text-xs font-sans font-sans-tabular text-text-secondary mt-0.5"
+                  >
+                     {top2
+                        ? isDailyView
+                           ? (top2.cumulativeLoggedClock ??
+                             top2.totalLoggedClock)
+                           : top2.totalLoggedClock
+                        : "00:00:00"}
                   </p>
                </div>
             </div>
 
             {/* Rank 1 (MVP) */}
             <div
+               data-testid="podium-rank-1"
                className="rounded-2xl border p-4 flex items-center gap-3.5 shadow-md"
                style={{
                   backgroundColor: top1
@@ -1005,16 +1117,25 @@ export function ChallengeLeaderboardTab({
                      </p>
                   )}
                   <p
+                     data-testid="podium-rank-1-clock"
                      className="text-xs font-sans font-sans-tabular mt-0.5"
                      style={{ color: top1 ? top1Palette.text : "#d1d1d1" }}
                   >
-                     {top1 ? top1.totalLoggedClock : "00:00:00"}
+                     {top1
+                        ? isDailyView
+                           ? (top1.cumulativeLoggedClock ??
+                             top1.totalLoggedClock)
+                           : top1.totalLoggedClock
+                        : "00:00:00"}
                   </p>
                </div>
             </div>
 
             {/* Rank 3 */}
-            <div className="rounded-2xl border border-border-default bg-surface-primary p-4 flex items-center gap-3.5">
+            <div
+               data-testid="podium-rank-3"
+               className="rounded-2xl border border-border-default bg-surface-primary p-4 flex items-center gap-3.5"
+            >
                <div className="h-10 w-10 rounded-xl bg-surface-nested border border-border-strong flex items-center justify-center font-bold text-sm text-brand-1">
                   3
                </div>
@@ -1032,8 +1153,16 @@ export function ChallengeLeaderboardTab({
                         Awaiting...
                      </p>
                   )}
-                  <p className="text-xs font-sans font-sans-tabular text-text-secondary mt-0.5">
-                     {top3 ? top3.totalLoggedClock : "00:00:00"}
+                  <p
+                     data-testid="podium-rank-3-clock"
+                     className="text-xs font-sans font-sans-tabular text-text-secondary mt-0.5"
+                  >
+                     {top3
+                        ? isDailyView
+                           ? (top3.cumulativeLoggedClock ??
+                             top3.totalLoggedClock)
+                           : top3.totalLoggedClock
+                        : "00:00:00"}
                   </p>
                </div>
             </div>
@@ -1055,19 +1184,44 @@ export function ChallengeLeaderboardTab({
                               : "scholars"}
                         </span>
                      </div>
-                     {isDailyView && (
-                        <p
-                           data-testid="leaderboard-day-heading"
-                           className="text-xs font-medium text-text-secondary flex items-center gap-1.5 truncate"
-                        >
-                           <Calendar className="h-3.5 w-3.5 text-accent shrink-0" />
-                           <span className="truncate">{dayHeading}</span>
-                        </p>
-                     )}
                   </div>
 
-                  {/* View Mode Controls & Day Selector */}
+                  {/* Day Selector & View Mode Controls */}
                   <div className="flex flex-col xs:flex-row items-stretch xs:items-center gap-2">
+                     {/* Day Selector dropdown (visible when in daily view) */}
+                     {isDailyView && dayOptions.length > 0 && (
+                        <div className="w-full xs:w-auto min-w-dropdown-min">
+                           <Select
+                              value={String(selectedDay.dayNumber)}
+                              onValueChange={(val) =>
+                                 handleDayChange(parseInt(val, 10))
+                              }
+                           >
+                              <SelectTrigger
+                                 data-testid="leaderboard-day-select"
+                                 aria-label="Filter by Challenge Day"
+                                 className="h-8 sm:h-9 rounded-xl border-border-strong bg-surface-elevated text-xs text-white w-full"
+                              >
+                                 <div className="flex items-center gap-1.5 truncate">
+                                    <Calendar className="h-3.5 w-3.5 text-accent shrink-0" />
+                                    <SelectValue placeholder="Select Day" />
+                                 </div>
+                              </SelectTrigger>
+                              <SelectContent>
+                                 {dayOptions.map((opt) => (
+                                    <SelectItem
+                                       key={opt.dayNumber}
+                                       value={String(opt.dayNumber)}
+                                       className="text-xs"
+                                    >
+                                       {opt.label}
+                                    </SelectItem>
+                                 ))}
+                              </SelectContent>
+                           </Select>
+                        </div>
+                     )}
+
                      {/* View Mode Toggle: Overall vs Today's LB vs View by Team */}
                      <div className="inline-flex items-center rounded-xl bg-surface-elevated border border-border-default p-1 self-start sm:self-auto gap-1">
                         <button
@@ -1109,40 +1263,6 @@ export function ChallengeLeaderboardTab({
                            </button>
                         )}
                      </div>
-
-                     {/* Day Selector dropdown (visible when in daily view) */}
-                     {isDailyView && dayOptions.length > 0 && (
-                        <div className="w-full xs:w-auto min-w-dropdown-min">
-                           <Select
-                              value={String(selectedDay.dayNumber)}
-                              onValueChange={(val) =>
-                                 handleDayChange(parseInt(val, 10))
-                              }
-                           >
-                              <SelectTrigger
-                                 data-testid="leaderboard-day-select"
-                                 aria-label="Filter by Challenge Day"
-                                 className="h-8 sm:h-9 rounded-xl border-border-strong bg-surface-elevated text-xs text-white w-full"
-                              >
-                                 <div className="flex items-center gap-1.5 truncate">
-                                    <Calendar className="h-3.5 w-3.5 text-accent shrink-0" />
-                                    <SelectValue placeholder="Select Day" />
-                                 </div>
-                              </SelectTrigger>
-                              <SelectContent>
-                                 {dayOptions.map((opt) => (
-                                    <SelectItem
-                                       key={opt.dayNumber}
-                                       value={String(opt.dayNumber)}
-                                       className="text-xs"
-                                    >
-                                       {opt.label}
-                                    </SelectItem>
-                                 ))}
-                              </SelectContent>
-                           </Select>
-                        </div>
-                     )}
                   </div>
                </div>
 
@@ -1594,6 +1714,9 @@ export function ChallengeLeaderboardTab({
                                                       onOpenPardon={
                                                          handleOpenPardon
                                                       }
+                                                      showTargetOverride={
+                                                         !challenge.resultsLockedAt
+                                                      }
                                                       size="sm"
                                                    />
                                                 )}
@@ -1773,6 +1896,9 @@ export function ChallengeLeaderboardTab({
                                                    handleOpenTargetOverride
                                                 }
                                                 onOpenPardon={handleOpenPardon}
+                                                showTargetOverride={
+                                                   !challenge.resultsLockedAt
+                                                }
                                                 size="sm"
                                              />
                                           )}
@@ -1895,6 +2021,11 @@ export function ChallengeLeaderboardTab({
                                              {entry.dayLoggedClock ??
                                                 entry.todayLoggedClock}
                                           </p>
+                                          <p className="text-meta font-medium text-text-secondary">
+                                             Total:{" "}
+                                             {entry.cumulativeLoggedClock ??
+                                                entry.totalLoggedClock}
+                                          </p>
                                        </div>
                                     ) : (
                                        <div>
@@ -1918,7 +2049,10 @@ export function ChallengeLeaderboardTab({
                                              handleOpenTargetOverride
                                           }
                                           onOpenPardon={handleOpenPardon}
-                                          showTargetOverride={!isDailyView}
+                                          showTargetOverride={
+                                             !isDailyView &&
+                                             !challenge.resultsLockedAt
+                                          }
                                           size="sm"
                                        />
                                     )}
@@ -1939,17 +2073,20 @@ export function ChallengeLeaderboardTab({
                               </TableHead>
                               <TableHead className="px-4 py-3">Name</TableHead>
                               <TableHead className="px-4 py-3">Team</TableHead>
-                              <TableHead
-                                 className={`px-4 py-3 ${
-                                    isDailyView ? "text-right" : ""
-                                 }`}
-                              >
+                              <TableHead className="px-4 py-3">
                                  {isDailyView
                                     ? selectedDay.isToday
                                        ? "Today's hours"
                                        : `Day ${selectedDay.dayNumber} hours`
                                     : "Today's hours"}
                               </TableHead>
+                              {isDailyView && (
+                                 <TableHead className="px-4 py-3 text-right whitespace-nowrap">
+                                    {selectedDay.isToday
+                                       ? "Cumulative (as of Today)"
+                                       : `Cumulative (as of Day ${selectedDay.dayNumber})`}
+                                 </TableHead>
+                              )}
                               {!isDailyView && (
                                  <>
                                     <TableHead className="px-4 py-3 min-w-[120px]">
@@ -2076,27 +2213,33 @@ export function ChallengeLeaderboardTab({
                                     <TableCell
                                        className={`px-4 py-3 font-sans font-sans-tabular ${
                                           isDailyView
-                                             ? "text-right text-sm font-bold text-white"
+                                             ? "text-sm font-semibold text-white"
                                              : "text-xs text-text-secondary"
                                        }`}
                                     >
-                                       {isDailyView ? (
-                                          <div className="inline-flex items-center gap-1.5 justify-end whitespace-nowrap">
-                                             <Clock className="h-3.5 w-3.5 text-text-tertiary" />
+                                       <span className="flex items-center gap-1.5 whitespace-nowrap">
+                                          <Clock className="h-3.5 w-3.5 text-text-tertiary" />
+                                          <span>
+                                             {isDailyView
+                                                ? (entry.dayLoggedClock ??
+                                                  entry.todayLoggedClock)
+                                                : entry.todayLoggedClock}
+                                          </span>
+                                       </span>
+                                    </TableCell>
+
+                                    {/* Cumulative Hours as of Selected Day (Daily View mode) */}
+                                    {isDailyView && (
+                                       <TableCell className="px-4 py-3 text-right font-sans font-sans-tabular text-sm font-bold text-white whitespace-nowrap">
+                                          <div className="inline-flex items-center gap-1.5 whitespace-nowrap justify-end">
+                                             <Clock className="h-3.5 w-3.5 text-feedback-success shrink-0" />
                                              <span>
-                                                {entry.dayLoggedClock ??
-                                                   entry.todayLoggedClock}
+                                                {entry.cumulativeLoggedClock ??
+                                                   entry.totalLoggedClock}
                                              </span>
                                           </div>
-                                       ) : (
-                                          <span className="flex items-center gap-1.5 whitespace-nowrap">
-                                             <Clock className="h-3.5 w-3.5 text-text-tertiary" />
-                                             <span>
-                                                {entry.todayLoggedClock}
-                                             </span>
-                                          </span>
-                                       )}
-                                    </TableCell>
+                                       </TableCell>
+                                    )}
 
                                     {/* Progress & Pace Status (Overall Rank mode) */}
                                     {!isDailyView && (
@@ -2173,7 +2316,8 @@ export function ChallengeLeaderboardTab({
                                                 }
                                                 onOpenPardon={handleOpenPardon}
                                                 showTargetOverride={
-                                                   !isDailyView
+                                                   !isDailyView &&
+                                                   !challenge.resultsLockedAt
                                                 }
                                              />
                                           </div>
@@ -2220,18 +2364,22 @@ export function ChallengeLeaderboardTab({
                   maxDailyLogSeconds={
                      challenge.studyLimits?.maxDailyStudySeconds
                   }
-                  onOpenTargetOverride={() => {
-                     if (overrideParticipant) {
-                        const found = challenge.standings.find(
-                           (s) =>
-                              s.participantId ===
-                              overrideParticipant.participantId
-                        );
-                        if (found) {
-                           handleOpenTargetOverride(found);
-                        }
-                     }
-                  }}
+                  onOpenTargetOverride={
+                     challenge.resultsLockedAt
+                        ? undefined
+                        : () => {
+                             if (overrideParticipant) {
+                                const found = challenge.standings.find(
+                                   (s) =>
+                                      s.participantId ===
+                                      overrideParticipant.participantId
+                                );
+                                if (found) {
+                                   handleOpenTargetOverride(found);
+                                }
+                             }
+                          }
+                  }
                />
 
                <AdminTargetOverrideModal

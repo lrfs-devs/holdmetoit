@@ -25,17 +25,21 @@ import {
    markWrappedSeenAction,
    markWrappedSeenIfExpiredAction,
 } from "@/features/wrapped/api/wrapped.actions";
+import { dismissPlatformFeedbackAction } from "@/features/platform-feedback/api/platform-feedback-response.actions";
+import { broadcastPlatformFeedbackHandled } from "@/features/platform-feedback/presentation/platform-feedback-channel";
+import { PlatformFeedbackPopup } from "@/features/platform-feedback/presentation/platform-feedback-popup";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
    readWrappedLocalState,
    writeWrappedLocalState,
 } from "./wrapped-storage";
-import { ChallengeFeedbackDialog } from "./challenge-feedback-dialog";
 import type {
    WrappedMascotMood,
    WrappedMascotVariant,
 } from "@/features/wrapped/domain/wrapped-mascot.types";
 import { WrappedMascot } from "./wrapped-mascot";
 import { useWrappedMascotPreference } from "./wrapped-storage";
+import { PunishmentReasonBadges } from "./punishment-reason-badges";
 
 const FEEDBACK_SLIDE_INDEX = 4;
 const VERDICT_SLIDE_INDEX = 3;
@@ -101,20 +105,39 @@ interface ChallengeWrappedModalProps {
    isOpen?: boolean;
    onClose?: () => void;
    mascotVariantOverride?: WrappedMascotVariant;
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
+   currentUserId?: string | null;
 }
 
 /**
  * Auto-opening story popup shown to enrolled participants once the host locks
  * the results. Visual/motion port of `holdmetoit Wrapped.html` (Obsidian
- * theme). Reappears until the wrapped has been seen AND the feedback is
- * filled, and never after the 3-day window closes (page-load auto-seen).
+ * theme). Reappears until the wrapped has been seen, and never after the 3-day
+ * window closes (page-load auto-seen). Slide 4 delegates feedback collection
+ * to the unified PlatformFeedbackPopup.
  */
 export function ChallengeWrappedModal({
    challenge,
    isOpen: controlledIsOpen,
    onClose,
    mascotVariantOverride,
+   challengeFeedbackForm = null,
+   currentUserId = null,
 }: ChallengeWrappedModalProps) {
+   const isStrictFeedback = Boolean(challengeFeedbackForm?.isStrict);
+   const scopedFeedbackForm = useMemo<PendingPlatformFeedback | null>(
+      () =>
+         challengeFeedbackForm
+            ? {
+                 ...challengeFeedbackForm,
+                 challengeContext: {
+                    id: challenge.id,
+                    title: challenge.title,
+                 },
+              }
+            : null,
+      [challengeFeedbackForm, challenge.id, challenge.title]
+   );
    const { variant: mascotVariant } = useWrappedMascotPreference(
       mascotVariantOverride
    );
@@ -126,6 +149,8 @@ export function ChallengeWrappedModal({
    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
    const [toast, setToast] = useState<string | null>(null);
    const [isFeedbackDialogOpen, setIsFeedbackDialogOpen] = useState(false);
+   const [isFeedbackDismissPending, setIsFeedbackDismissPending] =
+      useState(false);
 
    const seenReportedRef = useRef(false);
    const lastFocusRef = useRef<HTMLElement | null>(null);
@@ -251,20 +276,17 @@ export function ChallengeWrappedModal({
          isFeedbackFilled,
          localSeen: currentSeen,
          localFeedback: currentFeedback,
+         isStrictFeedback: false,
       });
 
       if (due) {
-         if (currentSeen && !currentFeedback) {
-            setIsFeedbackDialogOpen(true);
-         } else {
-            lastFocusRef.current = document.activeElement as HTMLElement | null;
-            revealedRef.current = false;
-            setRevealed(false);
-            setHoverIndex(null);
-            seenReportedRef.current = currentSeen;
-            setSlideIndex(0);
-            setIsOpen(true);
-         }
+         lastFocusRef.current = document.activeElement as HTMLElement | null;
+         revealedRef.current = false;
+         setRevealed(false);
+         setHoverIndex(null);
+         seenReportedRef.current = currentSeen;
+         setSlideIndex(0);
+         setIsOpen(true);
       }
    }, [
       id,
@@ -304,6 +326,36 @@ export function ChallengeWrappedModal({
          window.requestAnimationFrame(() => previous.focus());
       }
    }, [onClose]);
+
+   const dismissChallengeFeedback = async () => {
+      if (
+         !scopedFeedbackForm ||
+         isStrictFeedback ||
+         effectiveFeedback ||
+         isFeedbackDismissPending
+      ) {
+         return;
+      }
+
+      setIsFeedbackDismissPending(true);
+      try {
+         const result = await dismissPlatformFeedbackAction({
+            id: scopedFeedbackForm.id,
+            challengeId: challenge.id,
+         });
+         if (!result.ok) {
+            showToast(result.message ?? "Could not close the feedback form.");
+            return;
+         }
+
+         broadcastPlatformFeedbackHandled(scopedFeedbackForm.id, challenge.id);
+         close();
+      } catch {
+         showToast("Could not close the feedback form. Please try again.");
+      } finally {
+         setIsFeedbackDismissPending(false);
+      }
+   };
 
    const paintHold = useCallback(() => {
       const progress = holdProgressRef.current;
@@ -497,7 +549,7 @@ export function ChallengeWrappedModal({
 
       const onKeyDown = (event: KeyboardEvent) => {
          if (event.key === "Escape") {
-            if (effectiveFeedback) {
+            if (!isStrictFeedback || effectiveFeedback) {
                event.preventDefault();
                close();
             }
@@ -547,7 +599,7 @@ export function ChallengeWrappedModal({
 
       document.addEventListener("keydown", onKeyDown);
       return () => document.removeEventListener("keydown", onKeyDown);
-   }, [isOpen, close, go, slideIndex, effectiveFeedback]);
+   }, [isOpen, close, go, slideIndex, effectiveFeedback, isStrictFeedback]);
 
    // Touch swipe between slides.
    const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -707,7 +759,7 @@ export function ChallengeWrappedModal({
                aria-label="Your challenge wrapped"
                onPointerDown={(event) => {
                   if (
-                     effectiveFeedback &&
+                     (!isStrictFeedback || effectiveFeedback) &&
                      event.target === event.currentTarget
                   ) {
                      close();
@@ -796,7 +848,7 @@ export function ChallengeWrappedModal({
                   onPointerUp={onCardPointerUp}
                >
                   <div className="absolute z-10 top-0 inset-x-0 flex items-center gap-3 pt-4 px-4 md:pt-4 md:px-6">
-                     {effectiveFeedback && (
+                     {(!isStrictFeedback || effectiveFeedback) && (
                         <button
                            type="button"
                            className="w-[38px] h-[38px] rounded-xl border border-border-default bg-surface-elevated text-text-tertiary hover:text-text-primary hover:border-border-strong cursor-pointer grid place-items-center p-0 shrink-0 transition-colors"
@@ -1270,17 +1322,55 @@ export function ChallengeWrappedModal({
                            )}
                            <p className="font-sans font-medium text-body md:text-body-lg leading-[1.4] text-text-primary m-0 text-pretty">
                               {chart.bestIndex >= 0 ? (
-                                 <>
-                                    Your best day was{" "}
-                                    <span className="font-bold text-feedback-success">
-                                       {chart.bestLabel}
-                                    </span>
-                                    , and you carried{" "}
-                                    <span className="font-bold text-feedback-success">
-                                       {story.chartCopy.contributionPercent}%
-                                    </span>{" "}
-                                    of {story.chartCopy.teamName}&apos;s growth.
-                                 </>
+                                 story.chartCopy.teamResult === "no-team" ? (
+                                    story.chartCopy
+                                       .isSoleUnassignedContributor ? (
+                                       <>
+                                          Your best day was{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {chart.bestLabel}
+                                          </span>
+                                          , and you carried{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {
+                                                story.chartCopy
+                                                   .contributionPercent
+                                             }
+                                             %
+                                          </span>{" "}
+                                          of your solo effort.
+                                       </>
+                                    ) : (
+                                       <>
+                                          Your best day was{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {chart.bestLabel}
+                                          </span>
+                                          , and you carried{" "}
+                                          <span className="font-bold text-feedback-success">
+                                             {
+                                                story.chartCopy
+                                                   .contributionPercent
+                                             }
+                                             %
+                                          </span>{" "}
+                                          of the unassigned group&apos;s growth.
+                                       </>
+                                    )
+                                 ) : (
+                                    <>
+                                       Your best day was{" "}
+                                       <span className="font-bold text-feedback-success">
+                                          {chart.bestLabel}
+                                       </span>
+                                       , and you carried{" "}
+                                       <span className="font-bold text-feedback-success">
+                                          {story.chartCopy.contributionPercent}%
+                                       </span>{" "}
+                                       of {story.chartCopy.teamName}&apos;s
+                                       growth.
+                                    </>
+                                 )
                               ) : (
                                  "No study days were logged this time — the next challenge is a fresh start."
                               )}
@@ -1452,7 +1542,12 @@ export function ChallengeWrappedModal({
                               {revealed ? (
                                  <>
                                     <span
-                                       className={`font-bold ${verdictToneColors.highlight}`}
+                                       className={`font-bold ${
+                                          verdict.tone === "punished" &&
+                                          verdict.isTargetMet
+                                             ? "text-feedback-success"
+                                             : verdictToneColors.highlight
+                                       }`}
                                     >
                                        {verdict.totalHuman}
                                     </span>{" "}
@@ -1462,6 +1557,15 @@ export function ChallengeWrappedModal({
                                  "Press and hold the card until the ring closes."
                               )}
                            </p>
+                           {revealed &&
+                              verdict.tone === "punished" &&
+                              verdict.reasonLabels.length > 0 && (
+                                 <PunishmentReasonBadges
+                                    reasons={verdict.reasonLabels}
+                                    className="pt-0.5"
+                                    testId="wrapped-punishment-reasons"
+                                 />
+                              )}
                            <p className="font-sans text-sm text-text-tertiary m-0 text-pretty font-medium empty:hidden">
                               {revealed ? verdict.note : ""}
                            </p>
@@ -1537,14 +1641,15 @@ export function ChallengeWrappedModal({
                      <div className="flex flex-col justify-between gap-4 md:h-full md:py-3">
                         <div className="grid gap-2.5">
                            <p className="font-sans text-xs font-semibold uppercase tracking-wider text-text-tertiary m-0">
-                              Anonymous · 2 minutes
+                              2 minutes · Written responses are attributed
                            </p>
                            <h2 className="font-display font-extrabold text-[clamp(30px,8vw,40px)] md:text-display-lg leading-[1.05] tracking-tight text-text-primary m-0 text-balance">
                               How was this challenge?
                            </h2>
                            <p className="font-sans font-medium text-body md:text-body-lg leading-[1.4] text-text-tertiary m-0 text-pretty">
-                              Tell us what worked and what didn&apos;t. Your
-                              answers aren&apos;t tied to your name.
+                              Tell us what worked and what didn&apos;t. Admins
+                              can identify participants from written responses;
+                              polls and ratings are shown as aggregates.
                            </p>
                         </div>
                         <div className="flex gap-2.5 mt-auto">
@@ -1556,23 +1661,44 @@ export function ChallengeWrappedModal({
                            >
                               <ArrowLeftIcon className="w-4 h-4 shrink-0" />
                            </button>
-                           {effectiveFeedback && (
+                           {scopedFeedbackForm ? (
+                              <>
+                                 {(!isStrictFeedback || effectiveFeedback) && (
+                                    <button
+                                       type="button"
+                                       className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
+                                       data-focus-target
+                                       disabled={isFeedbackDismissPending}
+                                       onClick={() =>
+                                          void dismissChallengeFeedback()
+                                       }
+                                    >
+                                       Maybe later
+                                    </button>
+                                 )}
+                                 <button
+                                    type="button"
+                                    className="flex-[1.4] h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center gap-2 transition-all hover:bg-feedback-success hover:-translate-y-0.5 shadow-md shadow-feedback-success/10 whitespace-nowrap"
+                                    disabled={effectiveFeedback}
+                                    onClick={() => {
+                                       if (!effectiveFeedback) {
+                                          setIsFeedbackDialogOpen(true);
+                                       }
+                                    }}
+                                 >
+                                    Give feedback
+                                 </button>
+                              </>
+                           ) : (
                               <button
                                  type="button"
-                                 className="flex-1 h-control-md rounded-xl border border-border-default bg-surface-elevated text-text-primary hover:border-border-strong font-semibold text-body cursor-pointer inline-flex items-center justify-center transition-colors whitespace-nowrap"
+                                 className="flex-1 h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center transition-all hover:bg-feedback-success whitespace-nowrap"
                                  data-focus-target
                                  onClick={close}
                               >
-                                 Maybe later
+                                 Done
                               </button>
                            )}
-                           <button
-                              type="button"
-                              className="flex-[1.4] h-control-md rounded-xl bg-feedback-success text-text-inverse font-bold text-body cursor-pointer inline-flex items-center justify-center gap-2 transition-all hover:bg-feedback-success hover:-translate-y-0.5 shadow-md shadow-feedback-success/10 whitespace-nowrap"
-                              onClick={() => setIsFeedbackDialogOpen(true)}
-                           >
-                              Give feedback
-                           </button>
                         </div>
                      </div>
                   </section>
@@ -1590,20 +1716,28 @@ export function ChallengeWrappedModal({
             {toast}
          </div>
 
-         <ChallengeFeedbackDialog
-            isOpen={isFeedbackDialogOpen}
-            challengeId={challenge.id}
-            challengeTitle={challenge.title}
-            mandatory={!effectiveFeedback}
-            onClose={() => setIsFeedbackDialogOpen(false)}
-            onSuccess={() => {
-               setEffectiveFeedback(true);
-               showToast("Thank you for your feedback!");
-               setTimeout(() => {
-                  close();
-               }, 600);
-            }}
-         />
+         {scopedFeedbackForm && isFeedbackDialogOpen ? (
+            <PlatformFeedbackPopup
+               feedback={scopedFeedbackForm}
+               userId={
+                  currentUserId ??
+                  challenge.currentUser.participantId ??
+                  "participant"
+               }
+               controlledOpen={isFeedbackDialogOpen}
+               skipRouteSuppress={true}
+               onDismissed={() => setIsFeedbackDialogOpen(false)}
+               onSubmitted={() => {
+                  writeWrappedLocalState(challenge.id, { feedback: true });
+                  setEffectiveFeedback(true);
+                  setIsFeedbackDialogOpen(false);
+                  showToast("Thank you for your feedback!");
+                  setTimeout(() => {
+                     close();
+                  }, 600);
+               }}
+            />
+         ) : null}
       </>
    );
 }

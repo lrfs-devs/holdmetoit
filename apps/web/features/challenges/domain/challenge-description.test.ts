@@ -132,8 +132,8 @@ describe("parseChallengeDescription", () => {
 
 describe("resolveChallengeDescription", () => {
    it.each([
-      ["TEAM_VS_TEAM", "highest-scoring house", "Houses tied for first"],
-      ["DUOS", "highest-scoring pair", "Pairs tied for first"],
+      ["TEAM_VS_TEAM", "If you belong to a house", "Houses tied for first"],
+      ["DUOS", "If you belong to a pair", "Pairs tied for first"],
       ["SOLOS", "personal study target", "regardless of your leaderboard rank"],
    ] as const)(
       "generates the %s template and uses it for blank or legacy descriptions",

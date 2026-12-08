@@ -14,6 +14,7 @@ import { ChallengeManageTab } from "./challenge-manage-tab";
 import { EventAuditTab } from "@/features/audit/presentation/event-audit-tab";
 import { ChallengeSummaryTab } from "@/features/wrapped/presentation/challenge-summary-tab";
 import { ChallengeWrappedModal } from "@/features/wrapped/presentation/challenge-wrapped-modal";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 
 import {
    resolveLeaderboardViewMode,
@@ -33,6 +34,9 @@ interface ChallengeViewProps {
    isBettingEnabled?: boolean;
    /** Server-evaluated `global_leaderboard_v1`. Gates trophy rank badges in standings. */
    isGlobalLeaderboardEnabled?: boolean;
+   /** Active challenge feedback form when `platform_form` is enabled. */
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
+   currentUserId?: string | null;
 }
 
 /** Renders the challenge shell and coordinates its active tab. */
@@ -47,6 +51,8 @@ export function ChallengeView({
    initialRosterPage = 1,
    isBettingEnabled = true,
    isGlobalLeaderboardEnabled = false,
+   challengeFeedbackForm = null,
+   currentUserId = null,
 }: ChallengeViewProps) {
    const isSummaryVisible = Boolean(challenge.resultsLockedAt);
    const resolvedLeaderboardViewMode =
@@ -203,7 +209,11 @@ export function ChallengeView({
          )}
 
          {isSummaryVisible && challenge.currentUser.isEnrolled && (
-            <ChallengeWrappedModal challenge={challenge} />
+            <ChallengeWrappedModal
+               challenge={challenge}
+               challengeFeedbackForm={challengeFeedbackForm}
+               currentUserId={currentUserId}
+            />
          )}
       </div>
    );

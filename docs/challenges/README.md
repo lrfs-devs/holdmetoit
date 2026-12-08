@@ -42,8 +42,8 @@ tracking, catch-up pace, and results for each format.
 
 | Format       | Accountability                                                                                                                                            |
 | :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Team vs Team | Meet your study target, complete your challenge-linked weekly tasks, and belong to a house tied for or holding first place by combined study time.        |
-| Duos         | Meet your own study target, complete your own challenge-linked weekly tasks, and belong to a pair tied for or holding first place by combined study time. |
+| Team vs Team | Meet your study target and complete your challenge-linked weekly tasks. If assigned to a house, your house must also finish first or tie for first.       |
+| Duos         | Meet your own study target and complete your own challenge-linked weekly tasks. If assigned to a pair, your pair must also finish first or tie for first. |
 | Solos        | Meet your study target and complete your challenge-linked weekly tasks. Forfeit eligibility is independent of individual rank.                            |
 
 `resolveChallengeDescription(description, format)` uses that format's template for null,

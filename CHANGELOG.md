@@ -5,11 +5,49 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-08
+
+### Cumulative hours & synced podium/matchup in Leaderboard Day Selector [user]
+
+Switching days in the challenge leaderboard's **Today's LB** / Day Selector now displays **Cumulative (as of Day X / Today)** alongside daily hours in the standings table and mobile cards, and updates the Top 3 podium and head-to-head team matchup cards to reflect cumulative progress through the selected day.
+
+### Unassigned scholars in team battles & accountability pace clarity [user]
+
+Unassigned participants in team battles are now evaluated on their individual target hours and weekly tasks instead of failing automatically for having no team, Challenge Wrapped accurately shows their solo or unassigned group contribution share, and accountability stats now clearly display **Pace Satisfied** or **Event Concluded** instead of `00:00:00 / day` once goals are met or a challenge ends.
+
+### Unified Challenge & Platform Feedback with 1–5 ratings [user]
+
+Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
+
+### Admin Challenge Feedback editor, rating analytics & flag retirement [internal]
+
+Unified Challenge Feedback into `PlatformFeedbackForm` (`kind = CHALLENGE`, `PlatformFeedbackQuestionType.RATING`, and challenge-scoped responses via `challengeId` + `scopeKey`), added a top-level Challenge Feedback management card with version cloning and challenge response filtering in `/admin/feedback`, preserved fail-soft dynamic Discord embeds on challenge submissions, and retired `mandatory_feedback_v1` in favor of `isStrict`.
+
+### Clearer Challenge Feedback privacy and submission handling [user]
+
+Challenge feedback invitations now explain that admins can identify written responses, already-submitted scoped feedback is not offered again, and a dismissal failure keeps the Wrapped prompt available to retry.
+
 ## 2026-12-07
 
 ### Challenge description templates by format [user]
 
 Team vs Team, Duos, and Solos challenges now have their own description templates and format badges. Hosts can edit the starting text or restore the recommended template.
+
+### Weekly target cap on challenge leaderboards [user]
+
+Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.
+
+### Clearer punishment verdicts in Challenge Wrapped & Summary [user]
+
+Punished verdicts now highlight cleared target hours in green when you met your hours goal and display explicit reason badges (`Missed target hours`, `Incomplete weekly tasks`, `Team finished behind`) on both the Wrapped verdict slide and the Summary tab.
+
+### Platform Settings toggle & lock snapshots for weekly target cap [internal]
+
+Added `capChallengeHoursAtTarget` (default enabled) to `YptCronSettings` and the DevBoard Platform Settings console with scoreboard cache invalidation, immutable `Challenge.lockedCapChallengeHoursAtTarget` snapshots on host and bot challenge locks, and legacy locked challenge backfill/re-settlement.
+
+### Restored mandatory challenge feedback feature flag [internal]
+
+Re-introduced `mandatory_feedback_v1` in the feature flag registry, seed, and migrations to toggle whether post-challenge Wrapped feedback enforces submission before closing.
 
 ### Unread changelog indicator [user]
 

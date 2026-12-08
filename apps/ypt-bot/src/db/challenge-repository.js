@@ -2,6 +2,7 @@ import { prisma } from "./client.js";
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
 import {
+   capChallengeTargetSeconds,
    capCountedDailyStudySeconds,
    MAX_COUNTED_DAILY_STUDY_SECONDS,
 } from "../config/limits.js";
@@ -130,6 +131,11 @@ export async function lockExpiredChallengesAfterGrace(
       return [];
    }
 
+   const settings = options.settings || (await getEffectiveSettings({ log }));
+   const maxCountedDailyStudySeconds =
+      settings.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
+   const capAtTarget = settings.capChallengeHoursAtTarget ?? true;
+
    const locked = [];
 
    for (const challenge of expiredUnlocked) {
@@ -141,6 +147,8 @@ export async function lockExpiredChallengesAfterGrace(
          },
          data: {
             resultsLockedAt: now,
+            lockedMaxCountedDailyStudySeconds: maxCountedDailyStudySeconds,
+            lockedCapChallengeHoursAtTarget: capAtTarget,
          },
       });
 
@@ -158,6 +166,7 @@ export async function lockExpiredChallengesAfterGrace(
                previousValue: { resultsLockedAt: null },
                newValue: {
                   resultsLockedAt: now.toISOString(),
+                  lockedCapChallengeHoursAtTarget: capAtTarget,
                   title: "challenge ended",
                   autoLocked: true,
                },
@@ -170,15 +179,14 @@ export async function lockExpiredChallengesAfterGrace(
             challengeId: challenge.id,
             challengeTitle: challenge.title,
             resultsLockedAt: now.toISOString(),
+            lockedCapChallengeHoursAtTarget: capAtTarget,
          });
 
          try {
-            await reconcileChallengeAccountability(
-               challenge.id,
-               now,
-               log,
-               options
-            );
+            await reconcileChallengeAccountability(challenge.id, now, log, {
+               ...options,
+               settings,
+            });
          } catch (reconcileErr) {
             log.error(
                "Failed to reconcile challenge accountability during auto-lock:",
@@ -213,7 +221,12 @@ export async function lockExpiredChallengesAfterGrace(
             }
          }
 
-         locked.push({ ...challenge, resultsLockedAt: now });
+         locked.push({
+            ...challenge,
+            resultsLockedAt: now,
+            lockedMaxCountedDailyStudySeconds: maxCountedDailyStudySeconds,
+            lockedCapChallengeHoursAtTarget: capAtTarget,
+         });
       }
    }
 
@@ -357,8 +370,6 @@ export async function reconcileChallengeAccountability(
    }
 
    const settings = options.settings || (await getEffectiveSettings({ log }));
-   const maxCountedSeconds =
-      settings.maxCountedDailyStudySeconds ?? MAX_COUNTED_DAILY_STUDY_SECONDS;
 
    const challenge = await prisma.challenge.findUnique({
       where: { id: challengeId },
@@ -376,6 +387,19 @@ export async function reconcileChallengeAccountability(
    if (!challenge) {
       return;
    }
+
+   const maxCountedSeconds =
+      typeof challenge.lockedMaxCountedDailyStudySeconds === "number"
+         ? challenge.lockedMaxCountedDailyStudySeconds
+         : (settings.maxCountedDailyStudySeconds ??
+           MAX_COUNTED_DAILY_STUDY_SECONDS);
+
+   // Honor the locked snapshot when persisted; otherwise fall back to effective
+   // settings (default true) so legacy locked challenges stay consistent with the scoreboard.
+   const capAtTarget =
+      typeof challenge.lockedCapChallengeHoursAtTarget === "boolean"
+         ? challenge.lockedCapChallengeHoursAtTarget
+         : (settings.capChallengeHoursAtTarget ?? true);
 
    const allParticipants = challenge.participants || [];
    const evaluatedParticipants = allParticipants.filter((p) => !p.isWithdrawn);
@@ -436,7 +460,7 @@ export async function reconcileChallengeAccountability(
               })
             : p.dailyStudyLogs || [];
 
-         const loggedSeconds = eligibleLogs.reduce(
+         const dailyCappedSeconds = eligibleLogs.reduce(
             (sum, logEntry) =>
                sum +
                capCountedDailyStudySeconds(
@@ -444,6 +468,11 @@ export async function reconcileChallengeAccountability(
                   maxCountedSeconds
                ),
             0
+         );
+         const loggedSeconds = capChallengeTargetSeconds(
+            dailyCappedSeconds,
+            p.targetSeconds || 0,
+            capAtTarget
          );
          teamTotals.set(p.teamId, teamTotals.get(p.teamId) + loggedSeconds);
       }

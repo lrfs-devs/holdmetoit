@@ -85,7 +85,7 @@ describe("ChallengeDescriptionEditor", () => {
       );
 
       expect(container.textContent).toContain(
-         "Study with a partner and combine your hours to rank as a pair."
+         "Combine your credited study time with your partner to rank as a pair."
       );
    });
 

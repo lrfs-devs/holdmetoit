@@ -12,6 +12,7 @@ import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-
 
 import {
    countPlatformFeedbackResponses,
+   createChallengeFeedbackVersion,
    createPlatformFeedback,
    deletePlatformFeedback,
    getPlatformFeedbackResults,
@@ -22,6 +23,7 @@ import {
 } from "../data/platform-feedback.repository";
 import {
    createPlatformFeedbackSchema,
+   getPlatformFeedbackResponsesSchema,
    platformFeedbackIdSchema,
    setPlatformFeedbackStatusSchema,
    updatePlatformFeedbackSchema,
@@ -49,6 +51,9 @@ function toActionError(
 ): PlatformFeedbackActionResult<never> {
    if (error instanceof AdminAccessError) {
       return { ok: false, code: "FORBIDDEN", message: error.message };
+   }
+   if (error instanceof PlatformFeedbackError) {
+      return { ok: false, code: error.code, message: error.message };
    }
 
    const clientError = toClientError(error, {
@@ -261,15 +266,15 @@ export async function setPlatformFeedbackStatusAction(
    }
 }
 
-export async function getPlatformFeedbackResponsesAction(
+export async function createChallengeFeedbackVersionAction(
    input: unknown
-): Promise<PlatformFeedbackActionResult<PlatformFeedbackResults>> {
+): Promise<PlatformFeedbackActionResult<{ id: string }>> {
    try {
       if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm))) {
          return FEATURE_DISABLED;
       }
 
-      await requireAdminUser();
+      const admin = await requireAdminUser();
       const parsed = platformFeedbackIdSchema.safeParse(input);
 
       if (!parsed.success) {
@@ -280,7 +285,47 @@ export async function getPlatformFeedbackResponsesAction(
          };
       }
 
-      const results = await getPlatformFeedbackResults(parsed.data.id);
+      const cloned = await createChallengeFeedbackVersion({
+         sourceFormId: parsed.data.id,
+         createdById: admin.id,
+      });
+
+      revalidatePath("/admin/feedback");
+      revalidatePath("/");
+
+      return { ok: true, data: { id: cloned.id } };
+   } catch (error) {
+      return toActionError(
+         error,
+         "admin.platform_feedback.clone_challenge",
+         "CLONE_FAILED",
+         "Failed to create a new challenge feedback version."
+      );
+   }
+}
+
+export async function getPlatformFeedbackResponsesAction(
+   input: unknown
+): Promise<PlatformFeedbackActionResult<PlatformFeedbackResults>> {
+   try {
+      if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm))) {
+         return FEATURE_DISABLED;
+      }
+
+      await requireAdminUser();
+      const parsed = getPlatformFeedbackResponsesSchema.safeParse(input);
+
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "VALIDATION_ERROR",
+            message: "Invalid feedback form id.",
+         };
+      }
+
+      const results = await getPlatformFeedbackResults(parsed.data.id, {
+         challengeId: parsed.data.challengeId,
+      });
 
       return { ok: true, data: results };
    } catch (error) {

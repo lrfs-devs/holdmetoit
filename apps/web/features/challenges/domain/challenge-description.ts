@@ -3,15 +3,16 @@ import type { ChallengeFormat } from "./challenge-lifecycle";
 export const CHALLENGE_FORMAT_DETAILS = {
    TEAM_VS_TEAM: {
       badge: "Team vs Team · House standings",
-      summary: "Compete in houses ranked by combined study time.",
+      summary: "Houses are ranked by the study time credited to their members.",
       outcome:
-         "To avoid a forfeit, meet your personal study target, finish your challenge-linked weekly tasks, and finish in a highest-scoring house. Houses tied for first all count as winners.",
+         "To avoid a forfeit, meet your personal study target and finish your challenge-linked weekly tasks. If you belong to a house, your house must also finish first. Houses tied for first all count as winners.",
    },
    DUOS: {
       badge: "Duos · Pair standings",
-      summary: "Study with a partner and combine your hours to rank as a pair.",
+      summary:
+         "Combine your credited study time with your partner to rank as a pair.",
       outcome:
-         "To avoid a forfeit, meet your own study target, finish your own challenge-linked weekly tasks, and finish in a highest-scoring pair. Pairs tied for first all count as winners.",
+         "To avoid a forfeit, meet your own study target and finish your own challenge-linked weekly tasks. If you belong to a pair, your pair must also finish first. Pairs tied for first all count as winners.",
    },
    SOLOS: {
       badge: "Solos · Individual standings",

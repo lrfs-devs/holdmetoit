@@ -123,8 +123,9 @@ export function isWrappedWindowExpired(
 
 /**
  * Popup eligibility. localStorage values take precedence over the server
- * flags when present; the popup remains due until both seen and feedback
- * has been submitted.
+ * flags when present; the wrapped story is due while unseen, and when strict
+ * challenge feedback is enabled (`isStrictFeedback: true`), remains due until
+ * feedback has been submitted.
  * Outside the 3-day window the popup never opens.
  */
 export function isWrappedPopupDue(input: {
@@ -134,6 +135,7 @@ export function isWrappedPopupDue(input: {
    isFeedbackFilled?: boolean;
    localSeen?: boolean | null;
    localFeedback?: boolean | null;
+   isStrictFeedback?: boolean;
    now?: Date;
 }): boolean {
    const completionDate =
@@ -143,6 +145,11 @@ export function isWrappedPopupDue(input: {
    }
 
    const seen = input.localSeen ?? input.isWrappedSeen ?? false;
+
+   if (!input.isStrictFeedback) {
+      return !seen;
+   }
+
    const feedbackCompleted =
       input.localFeedback ?? input.isFeedbackFilled ?? false;
 
@@ -193,6 +200,7 @@ export interface ParticipantWrappedViewModel {
    teamIcon: string | null;
    teamResult: "winner" | "beaten" | "no-team";
    contributionPercentage: number;
+   unassignedParticipantsCount?: number;
    bestDay: WrappedDailyPoint | null;
    timesVsAverage: number | null;
    daily: WrappedDailyPoint[];
@@ -250,9 +258,16 @@ function buildChallengeDays(
    return days;
 }
 
+function resolveWrappedLoggedSeconds(
+   standing: ScoreboardStandingEntry
+): number {
+   return standing.dailyCappedTotalLoggedSeconds ?? standing.totalLoggedSeconds;
+}
+
 function buildParticipantWrapped(input: {
    standing: ScoreboardStandingEntry;
    totalParticipants: number;
+   unassignedParticipantsCount: number;
    winningTeamIds: string[];
    teamTotals: Map<string, number>;
    participantTotals: Array<{ participantId: string; totalSeconds: number }>;
@@ -263,6 +278,7 @@ function buildParticipantWrapped(input: {
    const {
       standing,
       totalParticipants,
+      unassignedParticipantsCount,
       winningTeamIds,
       teamTotals,
       participantTotals,
@@ -274,7 +290,7 @@ function buildParticipantWrapped(input: {
    const isSolo = challengeFormat === "SOLOS";
    const hasTeam = standing.teamId !== "no-assigned";
    const isInWinningTeam =
-      isSolo || (hasTeam && winningTeamIds.includes(standing.teamId));
+      isSolo || !hasTeam || winningTeamIds.includes(standing.teamId);
    const teamResult: ParticipantWrappedViewModel["teamResult"] = isSolo
       ? "winner"
       : !hasTeam
@@ -306,9 +322,11 @@ function buildParticipantWrapped(input: {
    const verdict: WrappedVerdict =
       standing.paceStatus === "excused"
          ? "excused"
-         : standing.paceStatus === "punished"
+         : standing.paceStatus === "punished" && (hasTeam || outcome.isPunished)
            ? "punished"
-           : "saved";
+           : outcome.isPunished
+             ? "punished"
+             : "saved";
 
    const bestDaySeconds = days.reduce((best, day) => {
       const duration = standing.dailyLogs?.[day.dateKey] ?? 0;
@@ -335,6 +353,8 @@ function buildParticipantWrapped(input: {
 
    const bestDay = daily.find((day) => day.isBestDay) ?? null;
 
+   const realTotalSeconds = resolveWrappedLoggedSeconds(standing);
+
    const averageTotalSeconds =
       participantTotals.length > 0
          ? participantTotals.reduce((sum, p) => sum + p.totalSeconds, 0) /
@@ -342,9 +362,7 @@ function buildParticipantWrapped(input: {
          : 0;
    const timesVsAverage =
       averageTotalSeconds > 0
-         ? Math.round(
-              (standing.totalLoggedSeconds / averageTotalSeconds) * 10
-           ) / 10
+         ? Math.round((realTotalSeconds / averageTotalSeconds) * 10) / 10
          : null;
 
    const teamTotalSeconds = teamTotals.get(standing.teamId) ?? 0;
@@ -377,9 +395,9 @@ function buildParticipantWrapped(input: {
       image: standing.image,
       rank: standing.rank,
       totalParticipants,
-      totalSeconds: standing.totalLoggedSeconds,
-      totalClock: formatSecondsToClock(standing.totalLoggedSeconds),
-      totalHuman: formatSecondsToHuman(standing.totalLoggedSeconds),
+      totalSeconds: realTotalSeconds,
+      totalClock: formatSecondsToClock(realTotalSeconds),
+      totalHuman: formatSecondsToHuman(realTotalSeconds),
       targetSeconds: standing.targetSeconds,
       targetClock: formatSecondsToClock(standing.targetSeconds),
       completionPercentage,
@@ -393,6 +411,7 @@ function buildParticipantWrapped(input: {
       teamIcon: standing.teamIcon,
       teamResult,
       contributionPercentage,
+      unassignedParticipantsCount,
       bestDay,
       timesVsAverage,
       daily,
@@ -436,6 +455,20 @@ export function buildChallengeWrappedViewModel(
    const teamTotals = new Map(
       teams.map((team) => [team.id, team.totalLoggedSeconds])
    );
+   const unassignedStandings = challenge.standings.filter(
+      (standing) => standing.teamId === "no-assigned"
+   );
+   const unassignedParticipantsCount = unassignedStandings.length;
+
+   if (!teamTotals.has("no-assigned")) {
+      const unassignedTotalSeconds = unassignedStandings.reduce(
+         (sum, standing) => sum + standing.totalLoggedSeconds,
+         0
+      );
+      if (unassignedTotalSeconds > 0) {
+         teamTotals.set("no-assigned", unassignedTotalSeconds);
+      }
+   }
 
    const days = buildChallengeDays(
       new Date(challenge.startAt),
@@ -453,7 +486,7 @@ export function buildChallengeWrappedViewModel(
 
    const participantTotals = challenge.standings.map((standing) => ({
       participantId: standing.participantId,
-      totalSeconds: standing.totalLoggedSeconds,
+      totalSeconds: resolveWrappedLoggedSeconds(standing),
    }));
 
    const challengeTotalSeconds = participantTotals.reduce(
@@ -471,6 +504,7 @@ export function buildChallengeWrappedViewModel(
       ? buildParticipantWrapped({
            standing: viewerStanding,
            totalParticipants: challenge.standings.length,
+           unassignedParticipantsCount,
            winningTeamIds,
            teamTotals,
            participantTotals,

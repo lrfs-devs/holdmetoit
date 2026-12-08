@@ -136,6 +136,10 @@ model Challenge {
   /// settled standings stay stable across later platform-settings changes.
   lockedMaxCountedDailyStudySeconds Int?
 
+  /// Snapshot of capChallengeHoursAtTarget used when results were locked, so
+  /// settled standings stay stable across later platform-settings changes.
+  lockedCapChallengeHoursAtTarget Boolean?
+
   hostId String?
   host   User?   @relation("ChallengeHost", fields: [hostId], references: [id], onDelete: SetNull)
 
@@ -149,9 +153,10 @@ model Challenge {
   teams            Team[]
   participants     ChallengeParticipant[]
   punishments      PunishmentRecord[]
-  tasks            Task[]
-  auditLogs        AuditLog[]
-  challengeFeedbacks ChallengeFeedback[]
+  tasks                     Task[]
+  auditLogs                 AuditLog[]
+  challengeFeedbacks        ChallengeFeedback[]
+  platformFeedbackResponses PlatformFeedbackResponse[]
 
   rewardCoins      Int             @default(0)
   isRewardSettled  Boolean         @default(false)
@@ -395,8 +400,13 @@ model FeedbackAttachment {
 }
 
 // ---------------------------------------------------------------------------
-// Platform Feedback Forms (Admin-authored, feature-flagged by platform_form)
+// Feedback Forms (Platform & Challenge, feature-flagged by platform_form)
 // ---------------------------------------------------------------------------
+
+enum PlatformFeedbackKind {
+  PLATFORM
+  CHALLENGE
+}
 
 enum PlatformFeedbackStatus {
   DRAFT
@@ -407,12 +417,14 @@ enum PlatformFeedbackStatus {
 enum PlatformFeedbackQuestionType {
   TEXT
   CHOICE
+  RATING
 }
 
 model PlatformFeedbackForm {
   id          String                 @id @default(cuid())
   title       String                 @db.VarChar(120)
   description String?                @db.Text
+  kind        PlatformFeedbackKind   @default(PLATFORM)
   /// Strict forms cannot be dismissed (no X / Esc / outside click).
   isStrict    Boolean                @default(false)
   status      PlatformFeedbackStatus @default(DRAFT)
@@ -427,6 +439,7 @@ model PlatformFeedbackForm {
   responses PlatformFeedbackResponse[]
 
   @@index([status, createdAt])
+  @@index([kind, status, createdAt])
 }
 
 model PlatformFeedbackQuestion {
@@ -459,22 +472,27 @@ model PlatformFeedbackOption {
 }
 
 model PlatformFeedbackResponse {
-  id          String   @id @default(cuid())
+  id          String     @id @default(cuid())
   formId      String
   form        PlatformFeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
   userId      String
-  user        User     @relation("PlatformFeedbackRespondent", fields: [userId], references: [id], onDelete: Cascade)
-  /// Set when the user closed a non-strict form; permanently opts them out.
+  user        User       @relation("PlatformFeedbackRespondent", fields: [userId], references: [id], onDelete: Cascade)
+  challengeId String?
+  challenge   Challenge? @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  /// "PLATFORM" when challengeId is null; otherwise equals challengeId.
+  scopeKey    String     @default("PLATFORM")
+  /// Set when the user closed a non-strict form; suppresses for the browser session.
   dismissedAt DateTime?
-  /// Set when the user submitted; permanently completes the form.
+  /// Set when the user submitted; permanently completes the form for this scope.
   submittedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
 
   answers PlatformFeedbackAnswer[]
 
-  @@unique([formId, userId])
+  @@unique([formId, userId, scopeKey])
   @@index([formId, submittedAt])
+  @@index([challengeId, submittedAt])
   @@index([userId])
 }
 
@@ -1182,6 +1200,7 @@ model YptCronSettings {
   coinSecondsPerCoin          Int?
   minWeeklyTargetSeconds      Int?
   maxWeeklyTargetSeconds      Int?
+  capChallengeHoursAtTarget   Boolean?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt

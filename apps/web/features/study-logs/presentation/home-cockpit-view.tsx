@@ -16,6 +16,7 @@ import type { CockpitViewModel } from "@/features/study-logs/data/cockpit-data";
 import type { UserCategorizedTasks } from "@/features/tasks/domain/task.types";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
 import { DashboardWrapped } from "@/features/wrapped/presentation/dashboard-wrapped";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
    SickModeQuickToggle,
    SickReminderBanner,
@@ -58,6 +59,7 @@ export interface HomeCockpitViewProps {
    profileUrl?: string;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
    studyLimits?: CockpitViewModel["studyLimits"];
 }
 
@@ -75,6 +77,7 @@ export function HomeCockpitView({
    profileUrl,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   challengeFeedbackForm = null,
    studyLimits,
 }: HomeCockpitViewProps) {
    const effectiveIsAdmin = isAdmin ?? hasAdminPrivileges(user?.role);
@@ -311,7 +314,13 @@ export function HomeCockpitView({
             />
          )}
 
-         {wrappedChallenge && <DashboardWrapped challenge={wrappedChallenge} />}
+         {wrappedChallenge && (
+            <DashboardWrapped
+               challenge={wrappedChallenge}
+               challengeFeedbackForm={challengeFeedbackForm}
+               currentUserId={user?.id ?? null}
+            />
+         )}
       </div>
    );
 }

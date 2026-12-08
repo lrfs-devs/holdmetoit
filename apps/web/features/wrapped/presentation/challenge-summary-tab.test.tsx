@@ -177,7 +177,8 @@ describe("ChallengeSummaryTab", () => {
       expect(html).toContain("bg-feedback-error-bg");
       expect(html).toContain("text-feedback-error-text");
       expect(html).toContain("border-feedback-error/40");
-      expect(html).toContain("missed target hours");
+      expect(html).toContain("Punished because:");
+      expect(html).toContain("Missed target hours");
    });
 
    it("renders Excused verdict with Raven theme when participant is excused", () => {
@@ -230,5 +231,23 @@ describe("ChallengeSummaryTab", () => {
          "Sign in and join a challenge to unlock your personal wrapped"
       );
       expect(html).not.toContain("Your wrapped");
+   });
+
+   it("renders Unassigned share and Saved verdict for unassigned participant who met individual criteria", () => {
+      const standing = buildStanding({
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+      });
+      const challenge = buildChallenge({
+         standings: [standing],
+      });
+
+      const html = renderToStaticMarkup(
+         <ChallengeSummaryTab challenge={challenge} />
+      );
+
+      expect(html).toContain("Unassigned share");
+      expect(html).toContain("100%");
+      expect(html).toContain("Saved");
    });
 });

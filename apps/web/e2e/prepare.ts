@@ -145,6 +145,14 @@ async function applyCheckConstraints(): Promise<void> {
          ADD CONSTRAINT "PlatformFeedbackAnswer_value_xor_option"
          CHECK (("optionId" IS NULL) <> ("value" IS NULL));
       `);
+      await client.query(`
+         ALTER TABLE "PlatformFeedbackResponse"
+         ADD CONSTRAINT "PlatformFeedbackResponse_scopeKey_check"
+         CHECK (
+            ("challengeId" IS NULL AND "scopeKey" = 'PLATFORM')
+            OR ("challengeId" IS NOT NULL AND "scopeKey" = "challengeId")
+         );
+      `);
    } finally {
       await client.end();
    }

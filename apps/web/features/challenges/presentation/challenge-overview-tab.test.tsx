@@ -130,9 +130,9 @@ describe("ChallengeOverviewTab", () => {
       [
          "TEAM_VS_TEAM",
          "Team vs Team · House standings",
-         "highest-scoring house",
+         "If you belong to a house",
       ],
-      ["DUOS", "Duos · Pair standings", "highest-scoring pair"],
+      ["DUOS", "Duos · Pair standings", "If you belong to a pair"],
       [
          "SOLOS",
          "Solos · Individual standings",
@@ -166,7 +166,7 @@ describe("ChallengeOverviewTab", () => {
       expect(html).toContain("Duos · Pair standings");
       expect(html).toContain("Host notes");
       expect(html).toContain("Bring a study plan.");
-      expect(html).not.toContain("highest-scoring pair");
+      expect(html).not.toContain("If you belong to a pair");
    });
 
    it("renders challenge title and enrolled participant name", () => {
@@ -179,7 +179,7 @@ describe("ChallengeOverviewTab", () => {
 
       expect(html).toContain("Welcome to the Midterm Sprint!");
       expect(html).toContain(
-         "Compete in houses ranked by combined study time."
+         "Houses are ranked by the study time credited to their members."
       );
       expect(html).toContain("How it works");
       expect(html).toContain("Results &amp; forfeits");
@@ -249,7 +249,7 @@ describe("ChallengeOverviewTab", () => {
       expect(html).toContain("<hr");
       expect(html).toContain('href="https://link.yeolpumta.com"');
       expect(html).not.toContain(
-         "Compete in houses ranked by combined study time."
+         "Houses are ranked by the study time credited to their members."
       );
    });
 

@@ -2,6 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
    clampDailyStudySeconds,
+   capChallengeTargetSeconds,
    capCountedDailyStudySeconds,
    MAX_COUNTED_DAILY_STUDY_SECONDS,
    MAX_DAILY_STUDY_SECONDS,
@@ -101,5 +102,31 @@ describe("MAX_CONTINUOUS_SESSION (4h)", () => {
       assert.strictEqual(cappedLiveStudyMs(3600000, 0), 3600000);
       // negative base floored to 0
       assert.strictEqual(cappedLiveStudyMs(-500, 3600000), 3600000);
+   });
+});
+
+describe("capChallengeTargetSeconds", () => {
+   test("caps totalSeconds at targetSeconds when capAtTarget is enabled and target > 0", () => {
+      assert.strictEqual(
+         capChallengeTargetSeconds(90_000, 72_000, true),
+         72_000
+      );
+      assert.strictEqual(
+         capChallengeTargetSeconds(72_000, 72_000, true),
+         72_000
+      );
+      assert.strictEqual(
+         capChallengeTargetSeconds(50_000, 72_000, true),
+         50_000
+      );
+   });
+
+   test("leaves totalSeconds uncapped when capAtTarget is false or target <= 0", () => {
+      assert.strictEqual(
+         capChallengeTargetSeconds(90_000, 72_000, false),
+         90_000
+      );
+      assert.strictEqual(capChallengeTargetSeconds(90_000, 0, true), 90_000);
+      assert.strictEqual(capChallengeTargetSeconds(-100, 72_000, true), 0);
    });
 });

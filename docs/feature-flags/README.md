@@ -251,7 +251,7 @@ To keep the application free of technical debt, every flag follows a 5-step life
 
 ### 6.1 Flag Registry
 
-Live keys wired into production code, with the surfaces each one gates (`challenge_wrapped_v1`, `mandatory_feedback_v1`, `challenge_withdrawal_v1`, and `platform_username` have been decommissioned after stabilizing):
+Live keys wired into production code, with the surfaces each one gates (`challenge_wrapped_v1`, `challenge_withdrawal_v1`, and `platform_username` have been decommissioned after stabilizing):
 
 See Section 9 below for the canonical list of active system kill switches (`pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, `platform_form`).
 
@@ -305,7 +305,7 @@ until explicitly enabled.
 | `betting_system_v1`     | The overview betting card is not rendered; `placeWagerAction` returns `FEATURE_DISABLED`. **Wager settlement at lock is never gated** — already-placed stakes must resolve so reserved coins cannot get stuck.                                                                                                                                                                                                                                                                                                |
 | `global_leaderboard_v1` | `/leaderboard` renders a locked state; the header Leaderboard link is hidden; `getTrophyLeaderboardAction` and `adminAdjustTrophiesAction` return `FEATURE_DISABLED`; trophy settlement is skipped at lock. Also gates the wallet: `/wallet` is locked, the header Wallet link is hidden, wallet actions return `FEATURE_DISABLED`, and study/challenge reward crediting is paused. Trophy **reversal at unlock stays unconditional** (safe no-op), and stored trophies / profile rank badges remain visible. |
 | `logrocket_v1`          | Master switch for LogRocket. When off, newly loaded tabs do not initialize the SDK, LogRocket wrapper calls are suppressed, and feedback submissions attach `logrocketSessionId: null`. An already-loaded tab keeps its current recording until reload because LogRocket 12 exposes no public shutdown API. Still production-only: even when enabled, development builds never initialize LogRocket.                                                                                                          |
-| `platform_form`         | Gates the admin feedback builder (`/admin/feedback`), the user feedback popup (`PlatformFeedbackGate`), and feedback response collection (`platform-feedback-response.actions.ts`).                                                                                                                                                                                                                                                                                                                           |
+| `platform_form`         | Gates the admin feedback builder (`/admin/feedback`), the user feedback popup (`PlatformFeedbackGate`), and feedback response collection (`platform-feedback-response.actions.ts`) for both Platform and Challenge feedback forms.                                                                                                                                                                                                                                                                            |
 
 The seed creates them as **DISABLED** (`npm run db:seed:flags`, also run by
 `prisma db seed`). Verify the locked UX, then roll out **TARGETED** (testers) →

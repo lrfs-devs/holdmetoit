@@ -19,7 +19,10 @@ import { buildTeamTombstoneName } from "@/features/challenges/domain/team-deleti
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
 import { getEffectiveYptSettingsStrict } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { aggregateTeamScores } from "@/features/leaderboard/domain/leaderboard";
-import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
+import {
+   capChallengeTargetSeconds,
+   formatSecondsToClock,
+} from "@/features/study-logs/domain/duration";
 import { getOrCreateWallet } from "@/features/economy/data/wallet.repository";
 import {
    settleChallengeWagers,
@@ -236,6 +239,7 @@ export async function lockChallengeResults(
       //    transaction so a failed query rolls back before finalizing results.
       const settings = await getEffectiveYptSettingsStrict(tx);
       const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
+      const capAtTarget = settings.capChallengeHoursAtTarget;
 
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
@@ -247,6 +251,7 @@ export async function lockChallengeResults(
                   : challenge.endAt,
             resultsLockedAt: now,
             lockedMaxCountedDailyStudySeconds: maxCountedSeconds,
+            lockedCapChallengeHoursAtTarget: capAtTarget,
          },
       });
 
@@ -296,7 +301,11 @@ export async function lockChallengeResults(
                : (participant.dailyStudyLogs ?? []);
             return {
                teamId: participant.teamId ?? "no-assigned",
-               loggedSeconds: sumLoggedSeconds(eligibleLogs, maxCountedSeconds),
+               loggedSeconds: capChallengeTargetSeconds(
+                  sumLoggedSeconds(eligibleLogs, maxCountedSeconds),
+                  participant.targetSeconds,
+                  capAtTarget
+               ),
             };
          })
       ).filter((aggregate) =>
@@ -319,14 +328,18 @@ export async function lockChallengeResults(
 
          const isInWinningTeam =
             isSoloChallenge ||
-            (participant.teamId != null &&
-               winningTeamIds.includes(participant.teamId));
+            participant.teamId == null ||
+            winningTeamIds.includes(participant.teamId);
 
          const outcome = evaluateLockOutcome({
             targetSeconds: participant.targetSeconds,
-            loggedSeconds: sumLoggedSeconds(
-               participant.dailyStudyLogs ?? [],
-               maxCountedSeconds
+            loggedSeconds: capChallengeTargetSeconds(
+               sumLoggedSeconds(
+                  participant.dailyStudyLogs ?? [],
+                  maxCountedSeconds
+               ),
+               participant.targetSeconds,
+               capAtTarget
             ),
             weeklyTasks: weeklyTasksByUser.get(participant.userId) ?? [],
             isInWinningTeam,
@@ -456,6 +469,7 @@ export async function lockChallengeResults(
             newValue: {
                status: "COMPLETED",
                resultsLockedAt: completedChallenge.resultsLockedAt,
+               lockedCapChallengeHoursAtTarget: capAtTarget,
                participantsEvaluated: evaluatedParticipants.length,
                withdrawnParticipants:
                   challenge.participants.length - evaluatedParticipants.length,
@@ -537,6 +551,7 @@ export async function unlockChallengeResults(
          data: {
             resultsLockedAt: null,
             lockedMaxCountedDailyStudySeconds: null,
+            lockedCapChallengeHoursAtTarget: null,
             ...(restoredEndAt ? { endAt: restoredEndAt } : {}),
          },
       });
@@ -1005,56 +1020,70 @@ export interface AdminUpdateParticipantTargetParams {
 export async function adminUpdateParticipantTarget(
    params: AdminUpdateParticipantTargetParams
 ) {
-   const participant = await prisma.challengeParticipant.findUnique({
-      where: { id: params.participantId },
-      include: { user: true, team: true, challenge: true },
+   return prisma.$transaction(async (tx) => {
+      // Serialise against concurrent lock / unlock transitions on this challenge.
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
+
+      const participant = await tx.challengeParticipant.findUnique({
+         where: { id: params.participantId },
+         include: { user: true, team: true, challenge: true },
+      });
+
+      if (!participant) {
+         throw new Error("Participant not found.");
+      }
+
+      if (participant.challengeId !== params.challengeId) {
+         throw new Error("Participant does not belong to this challenge.");
+      }
+
+      if (participant.challenge?.resultsLockedAt != null) {
+         throw new ChallengeStateError(
+            "Results are locked. Unlock challenge results before editing target hours."
+         );
+      }
+
+      const previousTargetSeconds = participant.targetSeconds;
+
+      const updatedParticipant = await tx.challengeParticipant.update({
+         where: { id: params.participantId },
+         data: { targetSeconds: params.targetSeconds },
+         include: { user: true, team: true, challenge: true },
+      });
+
+      const participantName =
+         participant.user?.displayName ||
+         participant.user?.username ||
+         "Participant";
+
+      const effectiveReason =
+         params.reason?.trim() ||
+         `Host adjusted target hours from ${formatSecondsToClock(previousTargetSeconds)} to ${formatSecondsToClock(params.targetSeconds)}`;
+
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "TARGET_HOURS_OVERRIDE",
+            targetEntityId: participant.id,
+            targetEntityType: "PARTICIPANT",
+            targetEntityName: participantName,
+            challengeId: params.challengeId,
+            previousValue: {
+               targetSeconds: previousTargetSeconds,
+               targetClock: formatSecondsToClock(previousTargetSeconds),
+            },
+            newValue: {
+               targetSeconds: params.targetSeconds,
+               targetClock: formatSecondsToClock(params.targetSeconds),
+            },
+            auditReason: effectiveReason,
+         },
+         { transactionClient: tx }
+      );
+
+      return updatedParticipant;
    });
-
-   if (!participant) {
-      throw new Error("Participant not found.");
-   }
-
-   if (participant.challengeId !== params.challengeId) {
-      throw new Error("Participant does not belong to this challenge.");
-   }
-
-   const previousTargetSeconds = participant.targetSeconds;
-
-   const updatedParticipant = await prisma.challengeParticipant.update({
-      where: { id: params.participantId },
-      data: { targetSeconds: params.targetSeconds },
-      include: { user: true, team: true, challenge: true },
-   });
-
-   const participantName =
-      participant.user?.displayName ||
-      participant.user?.username ||
-      "Participant";
-
-   const effectiveReason =
-      params.reason?.trim() ||
-      `Host adjusted target hours from ${formatSecondsToClock(previousTargetSeconds)} to ${formatSecondsToClock(params.targetSeconds)}`;
-
-   await recordAuditEvent({
-      actorId: params.admin.id,
-      actorUsername: params.admin.username,
-      actionType: "TARGET_HOURS_OVERRIDE",
-      targetEntityId: participant.id,
-      targetEntityType: "PARTICIPANT",
-      targetEntityName: participantName,
-      challengeId: params.challengeId,
-      previousValue: {
-         targetSeconds: previousTargetSeconds,
-         targetClock: formatSecondsToClock(previousTargetSeconds),
-      },
-      newValue: {
-         targetSeconds: params.targetSeconds,
-         targetClock: formatSecondsToClock(params.targetSeconds),
-      },
-      auditReason: effectiveReason,
-   });
-
-   return updatedParticipant;
 }
 
 export async function removeChallengeParticipant(params: {
