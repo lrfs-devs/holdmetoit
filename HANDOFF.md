@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 228 — HTTP Security Response Headers & Nonce-Based CSP on `issue232_security_headers`)
+> **Last Updated:** 2026-12-08 (Session 229 — HTTP Security Response Headers & Nonce-Based CSP on `issue232_security_headers`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -187,7 +187,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-### Session 228 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
+### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
 
 - **Baseline Security Headers (`apps/web/next.config.mjs`):** Added `headers()` on `source: "/(.*)"` returning `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()`.
 - **Per-Request Nonce CSP (`apps/web/core/security/csp.ts`, `apps/web/proxy.ts`, `apps/web/core/env/server.ts`):** Expanded `proxy.ts` matcher to `/((?!api|_next/static|_next/image|favicon.ico|assets/|sounds/).*)` to generate a unique base64 nonce per request, forward `x-nonce` + CSP header on request headers for Next.js automatic script noncing, and emit `Content-Security-Policy-Report-Only` (or enforced `Content-Security-Policy` when `CSP_ENFORCE=true`). Policy allows LogRocket script/connect/worker origins, Discord/Supabase/Pokémon/YPT image CDNs, Supabase direct upload `connect-src`, `blob:` media previews, `frame-ancestors 'none'`, `form-action 'self' https://discord.com`, dev-only `'unsafe-eval'`/`ws:`/`wss:`, and HTTPS-only `upgrade-insecure-requests`.
@@ -195,6 +195,12 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Docs:** Documented architecture in `docs/security/README.md` §6 and `CHANGELOG.md`.
 - **Verification:** `npm run test:web`, `npm run typecheck:web`, `npm run lint:web`, `npm run build:web`, `curl -I` (5 baseline headers across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, `/assets/challenge_hero_battle.jpg`; report-only CSP + unique per-request nonces on matched page routes `/`, `/challenges`, `/changelog`, `/admin`), and headless Chromium with `CSP_ENFORCE=true` (0 CSP errors, 0 inline scripts without nonce).
 - **NEXT STEP:** Merge PR #326 to `dev`, run the browser DevTools Console inspection across main flows (including LogRocket and Supabase/Discord assets) since no `report-uri`/`report-to` endpoint is configured, then set `CSP_ENFORCE=true`.
+### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
+
+- **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.
+- **Leaderboard Presentation (`apps/web/features/leaderboard/presentation/challenge-leaderboard-tab.tsx`):** Updated daily view (`today` / `day`) with a dual-column display (`Day X hours` + `Cumulative (as of Day X / Today)` on desktop; `Total: HH:MM:SS` under day hours on mobile), synced the Top 3 Podium cards and Head-to-Head Team Matchup metrics (team clocks, completion bars, leading crown, margin delta, share percentages, and combined log) to cumulative progress through the selected day, placed the Day Selector before the view mode toggle, and removed the redundant `Showing Day X Standings · <Date>` subheading.
+- **Tests & Docs:** Added domain tests in `leaderboard.test.ts` and UI tests in `challenge-leaderboard-tab.test.tsx`; documented in `docs/leaderboard/README.md` §7.8 and `CHANGELOG.md`.
+- **NEXT STEP:** Review and open PR from `issue281_leaderboard_cumulative_hours` to `dev` (do not mark GH #281 Done until merged into `dev` and `main`).
 
 ### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
 
