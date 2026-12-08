@@ -9,7 +9,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ### Weekly target cap on challenge leaderboards [user]
 
-Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your true uncapped hours inside Challenge Wrapped.
+Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.
 
 ### Clearer punishment verdicts in Challenge Wrapped & Summary [user]
 
@@ -120,8 +120,6 @@ Challenge-linked weekly goals now lock 24 hours after creation to protect accoun
 ### Changelog audience filtering & sanitized client errors [internal]
 
 Added admin audience filter controls on `/changelog`, hardened markdown path resolution, and standardized correlation-ID error sanitization across web actions and the Tasker bot.
-
-> > > > > > > origin/dev
 
 ## 2026-11-02
 

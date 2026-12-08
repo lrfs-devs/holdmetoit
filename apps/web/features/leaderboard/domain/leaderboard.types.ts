@@ -46,8 +46,8 @@ export interface ScoreboardStandingEntry {
    teamIcon: string | null;
    totalLoggedSeconds: number;
    totalLoggedClock: string;
-   /** Uncapped sum of daily study logs (used by Challenge Wrapped to show real hours studied). */
-   rawTotalLoggedSeconds?: number;
+   /** Daily-capped sum of study logs without the weekly target cap (used by Challenge Wrapped). */
+   dailyCappedTotalLoggedSeconds?: number;
    todayLoggedSeconds: number;
    todayLoggedClock: string;
    targetSeconds: number;

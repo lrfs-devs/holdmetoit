@@ -135,6 +135,21 @@ describe("HomePage data loading", () => {
       expect(viewProps.isMandatoryFeedback).toBe(false);
    });
 
+   it("forwards isMandatoryFeedback=true when mandatory_feedback_v1 is enabled", async () => {
+      mocks.isFeatureEnabled.mockResolvedValue(true);
+      mocks.getParticipantCockpit.mockResolvedValue(null);
+      mocks.getUserCategorizedTasks.mockResolvedValue(null);
+      mocks.findLatestAvailableChallenge.mockResolvedValue(null);
+      mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue(null);
+
+      renderToStaticMarkup(await HomePage({}));
+
+      const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
+         isMandatoryFeedback: boolean;
+      };
+      expect(viewProps.isMandatoryFeedback).toBe(true);
+   });
+
    it("loads public upcoming challenge for unauthenticated visitors and passes to HomeCockpitView", async () => {
       mocks.auth.mockResolvedValue(null);
       mocks.findLatestAvailableChallenge.mockResolvedValue({

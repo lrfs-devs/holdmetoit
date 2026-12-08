@@ -468,7 +468,7 @@ describe("buildChallengeWrappedViewModel", () => {
       expect(wrapped.viewer?.contributionPercentage).toBe(0);
    });
 
-   it("displays real uncapped hours from rawTotalLoggedSeconds while keeping scored team contribution", () => {
+   it("displays daily-capped challenge hours from dailyCappedTotalLoggedSeconds while keeping scored team contribution", () => {
       const challenge = buildChallenge({
          teams: [
             buildTeam({
@@ -481,7 +481,7 @@ describe("buildChallengeWrappedViewModel", () => {
                participantId: "part-1",
                teamId: "team-bees",
                totalLoggedSeconds: 180_000, // capped at 50h target
-               rawTotalLoggedSeconds: 270_000, // real 75h studied
+               dailyCappedTotalLoggedSeconds: 270_000, // daily-capped 75h studied
                targetSeconds: 180_000,
             }),
             buildStanding({
@@ -489,7 +489,7 @@ describe("buildChallengeWrappedViewModel", () => {
                userId: "user-2",
                teamId: "team-bees",
                totalLoggedSeconds: 90_000, // 25h
-               rawTotalLoggedSeconds: 90_000,
+               dailyCappedTotalLoggedSeconds: 90_000,
                targetSeconds: 180_000,
             }),
          ],

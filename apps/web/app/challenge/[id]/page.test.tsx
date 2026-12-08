@@ -225,13 +225,14 @@ describe("ChallengePage (Server Component)", () => {
       expect(html).toContain('data-initial-view-mode="individual"');
    });
 
-   it("passes the global leaderboard flag through to ChallengeView", async () => {
+   it("passes the global leaderboard and mandatory feedback flags through to ChallengeView when enabled", async () => {
       const pageJsx = await ChallengePage({
          params: Promise.resolve({ id: "chal-1" }),
       });
       const html = renderToStaticMarkup(pageJsx);
 
       expect(html).toContain('data-is-global-leaderboard-enabled="true"');
+      expect(html).toContain('data-is-mandatory-feedback="true"');
    });
 
    it("passes a disabled global leaderboard flag through to ChallengeView", async () => {

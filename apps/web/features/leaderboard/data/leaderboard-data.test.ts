@@ -798,8 +798,8 @@ describe("buildScoreboardViewModel", () => {
                      { durationSeconds: 50_400 },
                      { durationSeconds: 50_400 },
                      { durationSeconds: 50_400 },
-                     { durationSeconds: 50_400 },
-                     { durationSeconds: 34_154 }, // total = 336,554s = 93:29:14
+                     { durationSeconds: 57_600 }, // 16h raw -> daily-capped to 14h (50,400s)
+                     { durationSeconds: 34_154 }, // daily-capped total = 336,554s = 93:29:14
                   ],
                },
                {
@@ -820,7 +820,9 @@ describe("buildScoreboardViewModel", () => {
          expect(capped.studyLimits?.capChallengeHoursAtTarget).toBe(true);
          expect(capped.standings[0].totalLoggedSeconds).toBe(302_400);
          expect(capped.standings[0].totalLoggedClock).toBe("84:00:00");
-         expect(capped.standings[0].rawTotalLoggedSeconds).toBe(336_554);
+         expect(capped.standings[0].dailyCappedTotalLoggedSeconds).toBe(
+            336_554
+         );
          expect(capped.standings[0].targetClock).toBe("84:00:00");
          expect(capped.standings[0].completionPercentage).toBe(100);
          expect(capped.standings[0].deficitSeconds).toBe(0);

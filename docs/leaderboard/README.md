@@ -275,9 +275,9 @@ clamped to their declared weekly `targetSeconds` via `capChallengeTargetSeconds`
   totals, matchup margins/shares, Challenge Wrapped, and challenge lock evaluation
   (`lockChallengeResults`).
 - **Preserved raw / daily:** `DailyStudyLog` rows, `dailyLogs` for Admin Hours Override,
-  `rawTotalLoggedSeconds` (consumed by Challenge Wrapped so participants see their real
-  uncapped hours studied), participant daily history, and the `Today's LB` / `Day X` daily
-  leaderboard views remain uncapped by weekly target.
+  `dailyCappedTotalLoggedSeconds` (daily-capped at `maxCountedDailyStudySeconds`, without
+  the weekly target cap, consumed by Challenge Wrapped), participant daily history, and the
+  `Today's LB` / `Day X` daily leaderboard views remain uncapped by weekly target.
 - **Immutable locked snapshot:** `Challenge.lockedCapChallengeHoursAtTarget` snapshots the
   setting on lock (and clears on unlock). Legacy locked challenges with a `null` snapshot
   remain uncapped (`false`) so settled outcomes never shift retroactively.

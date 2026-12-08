@@ -422,9 +422,9 @@ export function buildScoreboardViewModel(
          ? filterLogsBeforeWithdrawal(p.dailyStudyLogs, p.withdrawalAt)
          : p.dailyStudyLogs;
 
-      const rawTotalLoggedSeconds = eligibleParticipantLogs.reduce(
-         (sum, log) => sum + Math.max(0, Math.floor(log.durationSeconds)),
-         0
+      const dailyCappedTotalLoggedSeconds = sumLoggedSeconds(
+         eligibleParticipantLogs,
+         maxCountedDailyStudySeconds
       );
 
       const dailyLogs: Record<string, number> = {};
@@ -456,7 +456,7 @@ export function buildScoreboardViewModel(
             team?.iconEmoji ?? (challenge.format === "SOLOS" ? "⚡" : "⏳"),
          totalLoggedSeconds,
          totalLoggedClock: formatSecondsToClock(totalLoggedSeconds),
-         rawTotalLoggedSeconds,
+         dailyCappedTotalLoggedSeconds,
          todayLoggedSeconds,
          todayLoggedClock,
          targetSeconds: p.targetSeconds,

@@ -257,8 +257,10 @@ function buildChallengeDays(
    return days;
 }
 
-function resolveRealLoggedSeconds(standing: ScoreboardStandingEntry): number {
-   return standing.rawTotalLoggedSeconds ?? standing.totalLoggedSeconds;
+function resolveWrappedLoggedSeconds(
+   standing: ScoreboardStandingEntry
+): number {
+   return standing.dailyCappedTotalLoggedSeconds ?? standing.totalLoggedSeconds;
 }
 
 function buildParticipantWrapped(input: {
@@ -346,7 +348,7 @@ function buildParticipantWrapped(input: {
 
    const bestDay = daily.find((day) => day.isBestDay) ?? null;
 
-   const realTotalSeconds = resolveRealLoggedSeconds(standing);
+   const realTotalSeconds = resolveWrappedLoggedSeconds(standing);
 
    const averageTotalSeconds =
       participantTotals.length > 0
@@ -464,7 +466,7 @@ export function buildChallengeWrappedViewModel(
 
    const participantTotals = challenge.standings.map((standing) => ({
       participantId: standing.participantId,
-      totalSeconds: resolveRealLoggedSeconds(standing),
+      totalSeconds: resolveWrappedLoggedSeconds(standing),
    }));
 
    const challengeTotalSeconds = participantTotals.reduce(
