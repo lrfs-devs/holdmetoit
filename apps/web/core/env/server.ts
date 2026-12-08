@@ -64,6 +64,7 @@ const serverEnvSchema = z.object({
    GITHUB_ISSUE_ASSIGNEES: optionalString,
 
    LOG_LEVEL: optionalString,
+   CSP_ENFORCE: optionalBooleanString,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

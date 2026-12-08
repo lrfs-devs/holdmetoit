@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-08
 
+### Security response headers and nonce-based CSP [internal]
+
+Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
+
 ### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
 Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
