@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 227 — Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
+> **Last Updated:** 2026-12-08 (Session 228 — Leaderboard cumulative hours on Day Selector on `issue281_leaderboard_cumulative_hours`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -184,6 +184,13 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
+
+- **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.
+- **Leaderboard Presentation (`apps/web/features/leaderboard/presentation/challenge-leaderboard-tab.tsx`):** Updated daily view (`today` / `day`) with a dual-column display (`Day X hours` + `Cumulative (as of Day X / Today)` on desktop; `Total: HH:MM:SS` under day hours on mobile), synced the Top 3 Podium cards and Head-to-Head Team Matchup metrics (team clocks, completion bars, leading crown, margin delta, share percentages, and combined log) to cumulative progress through the selected day, placed the Day Selector before the view mode toggle, and removed the redundant `Showing Day X Standings · <Date>` subheading.
+- **Tests & Docs:** Added domain tests in `leaderboard.test.ts` and UI tests in `challenge-leaderboard-tab.test.tsx`; documented in `docs/leaderboard/README.md` §7.8 and `CHANGELOG.md`.
+- **NEXT STEP:** Review and open PR from `issue281_leaderboard_cumulative_hours` to `dev` (do not mark GH #281 Done until merged into `dev` and `main`).
 
 ### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
 

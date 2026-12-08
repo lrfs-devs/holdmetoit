@@ -1409,7 +1409,7 @@ describe("ChallengeLeaderboardTab", () => {
          ],
       };
 
-      it("renders day selector dropdown and day heading when in daily view", () => {
+      it("renders day selector dropdown before view selector without redundant day heading when in daily view", () => {
          const html = renderToStaticMarkup(
             createElement(ChallengeLeaderboardTab, {
                challenge: challengeWithDailyLogs,
@@ -1418,8 +1418,10 @@ describe("ChallengeLeaderboardTab", () => {
          );
 
          expect(html).toContain('data-testid="leaderboard-day-select"');
-         expect(html).toContain('data-testid="leaderboard-day-heading"');
-         expect(html).toContain("Showing Today&#x27;s Standings · Oct 3, 2026");
+         expect(html).not.toContain('data-testid="leaderboard-day-heading"');
+         expect(
+            html.indexOf('data-testid="leaderboard-day-select"')
+         ).toBeLessThan(html.indexOf("Overall Rank"));
          expect(html).toContain("Today (Day 3 · Oct 3)");
          expect(html).toContain("Day 1 · Oct 1");
          expect(html).toContain("Day 2 · Oct 2");
@@ -1434,7 +1436,6 @@ describe("ChallengeLeaderboardTab", () => {
             })
          );
 
-         expect(html).toContain("Showing Day 1 Standings · Oct 1, 2026");
          expect(html).toContain("Day 1 hours");
          expect(html).toContain("Day 1 Hours");
 
@@ -1459,7 +1460,7 @@ describe("ChallengeLeaderboardTab", () => {
             })
          );
 
-         expect(html).toContain("Showing Day 2 Standings · Oct 2, 2026");
+         expect(html).toContain("Day 2 hours");
 
          // On Day 2 in standings table: Scholar Two (3h) beats Scholar One (0h)
          const tableBody = html.slice(html.indexOf("<tbody"));
@@ -1482,7 +1483,6 @@ describe("ChallengeLeaderboardTab", () => {
             })
          );
 
-         expect(html).toContain("Showing Day 2 Standings · Oct 2, 2026");
          expect(html).toContain("Day 2 hours");
       });
 
@@ -1526,8 +1526,148 @@ describe("ChallengeLeaderboardTab", () => {
             })
          );
 
-         expect(html).toContain("Showing Day 5 Standings · Oct 5, 2026");
          expect(html).toContain("Day 5 · Oct 5 (Final Day)");
+         expect(html).toContain("Day 5 hours");
+      });
+
+      it("shows dual-column day and cumulative hours, and updates podium and team matchup metrics per selected day (GH-#281)", () => {
+         const twoTeamDailyChallenge: ChallengeScoreboardViewModel = {
+            ...challengeWithDailyLogs,
+            teams: [
+               {
+                  ...mockChallenge.teams[0]!,
+                  id: "team-serpents",
+                  name: "Serpents",
+                  companionCount: 1,
+                  targetSeconds: 126_000,
+                  targetHours: 35,
+               },
+               {
+                  ...mockChallenge.teams[1]!,
+                  id: "team-raven",
+                  name: "Raven",
+                  companionCount: 1,
+                  targetSeconds: 126_000,
+                  targetHours: 35,
+               },
+            ],
+            matchHeader: {
+               ...mockChallenge.matchHeader,
+               teamA: {
+                  ...mockChallenge.teams[0]!,
+                  id: "team-serpents",
+                  name: "Serpents",
+                  companionCount: 1,
+                  targetSeconds: 126_000,
+                  targetHours: 35,
+               },
+               teamB: {
+                  ...mockChallenge.teams[1]!,
+                  id: "team-raven",
+                  name: "Raven",
+                  companionCount: 1,
+                  targetSeconds: 126_000,
+                  targetHours: 35,
+               },
+            },
+            standings: [
+               {
+                  ...challengeWithDailyLogs.standings[0]!,
+                  participantId: "part-1",
+                  displayName: "Scholar One",
+                  teamId: "team-serpents",
+                  teamName: "Serpents",
+                  totalLoggedSeconds: 18_000, // 5h overall
+                  totalLoggedClock: "05:00:00",
+                  dailyLogs: {
+                     "2026-10-01": 14_400, // Day 1: 4h
+                     "2026-10-02": 0, // Day 2: 0h
+                     "2026-10-03": 3_600, // Day 3: 1h
+                  },
+               },
+               {
+                  ...challengeWithDailyLogs.standings[1]!,
+                  participantId: "part-2",
+                  displayName: "Scholar Two",
+                  teamId: "team-raven",
+                  teamName: "Raven",
+                  totalLoggedSeconds: 32_400, // 9h overall
+                  totalLoggedClock: "09:00:00",
+                  dailyLogs: {
+                     "2026-10-01": 7_200, // Day 1: 2h
+                     "2026-10-02": 14_400, // Day 2: 4h (cum 6h > 4h)
+                     "2026-10-03": 10_800, // Day 3: 3h (cum 9h)
+                  },
+               },
+            ],
+         };
+
+         // Day 1: Serpents (Scholar One) leads 04:00:00 vs Raven (Scholar Two) 02:00:00
+         const day1Html = renderToStaticMarkup(
+            createElement(ChallengeLeaderboardTab, {
+               challenge: twoTeamDailyChallenge,
+               initialViewMode: "day",
+               initialDay: 1,
+            })
+         );
+
+         expect(day1Html).toContain("Day 1 hours");
+         expect(day1Html).toContain("Cumulative (as of Day 1)");
+         expect(day1Html).toContain("Total hours logged (as of Day 1)");
+         expect(day1Html).toContain(
+            "Total Challenge Log (as of Day 1): 6 hours"
+         );
+         expect(day1Html).toContain('data-testid="team-a-leading-badge"');
+         expect(day1Html).toContain("+2h ahead");
+         expect(day1Html).not.toContain('data-testid="team-b-leading-badge"');
+         // Podium Rank 1 is Scholar One with 04:00:00 (not overall 05:00:00 or Scholar Two's 09:00:00)
+         const day1Podium1 = day1Html.slice(
+            day1Html.indexOf('data-testid="podium-rank-1"'),
+            day1Html.indexOf('data-testid="podium-rank-3"')
+         );
+         expect(day1Podium1).toContain("Scholar One");
+         expect(day1Podium1).toContain("04:00:00");
+
+         // Day 2: Raven (Scholar Two) overtakes 06:00:00 vs Serpents (Scholar One) 04:00:00
+         const day2Html = renderToStaticMarkup(
+            createElement(ChallengeLeaderboardTab, {
+               challenge: twoTeamDailyChallenge,
+               initialViewMode: "day",
+               initialDay: 2,
+            })
+         );
+
+         expect(day2Html).toContain("Day 2 hours");
+         expect(day2Html).toContain("Cumulative (as of Day 2)");
+         expect(day2Html).toContain(
+            "Total Challenge Log (as of Day 2): 10 hours"
+         );
+         expect(day2Html).toContain('data-testid="team-b-leading-badge"');
+         expect(day2Html).toContain("+2h ahead");
+         expect(day2Html).not.toContain('data-testid="team-a-leading-badge"');
+         // Podium Rank 1 flips to Scholar Two with 06:00:00
+         const day2Podium1 = day2Html.slice(
+            day2Html.indexOf('data-testid="podium-rank-1"'),
+            day2Html.indexOf('data-testid="podium-rank-3"')
+         );
+         expect(day2Podium1).toContain("Scholar Two");
+         expect(day2Podium1).toContain("06:00:00");
+         // Table still shows Day 2 hours (04:00:00 / 00:00:00) alongside Cumulative (06:00:00 / 04:00:00)
+         const day2TableBody = day2Html.slice(day2Html.indexOf("<tbody"));
+         expect(day2TableBody).toContain("04:00:00");
+         expect(day2TableBody).toContain("06:00:00");
+         expect(day2TableBody).toContain("00:00:00");
+
+         // Day 3 (Today): Cumulative (as of Today) column shown alongside Today's hours
+         const todayHtml = renderToStaticMarkup(
+            createElement(ChallengeLeaderboardTab, {
+               challenge: twoTeamDailyChallenge,
+               initialViewMode: "today",
+            })
+         );
+         expect(todayHtml).toContain("Today&#x27;s hours");
+         expect(todayHtml).toContain("Cumulative (as of Today)");
+         expect(todayHtml).toContain("Total hours logged (as of Today)");
       });
    });
 });
