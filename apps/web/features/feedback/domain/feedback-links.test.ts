@@ -14,6 +14,8 @@ describe("isInternalPagePath", () => {
       "/dashboard",
       "/challenge/clxyz123",
       "/profile/abc?tab=1#top",
+      "/@kylethefox",
+      "/@HyperAfnan",
    ])("accepts %s", (path) => {
       expect(isInternalPagePath(path)).toBe(true);
    });
@@ -28,7 +30,6 @@ describe("isInternalPagePath", () => {
       "/has space",
       "/[Click here](https://evil.example)",
       "/<script>alert(1)</script>",
-      "/@everyone",
       "/line\nbreak",
       // Autolinked by GitHub and Discord when they follow ~, *, _, or (.
       "/~https://evil.example/phish",
