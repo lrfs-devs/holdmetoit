@@ -29,6 +29,8 @@ export const logEvents = {
    challengeTargetOverridden: "challenge.target_overridden",
    challengeImageUploaded: "challenge.image_uploaded",
    challengeImageDiscarded: "challenge.image_discarded",
+   autoTeamPresetsRequested: "challenge.auto_team_presets_requested",
+   autoTeamPresetApplied: "challenge.auto_team_preset_applied",
 
    studyLogAdded: "study_log.added",
    studyLogOverride: "study_log.override",
