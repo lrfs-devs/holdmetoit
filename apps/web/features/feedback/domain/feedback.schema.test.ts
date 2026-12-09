@@ -195,16 +195,38 @@ describe("createFeedbackSchema link validation", () => {
       ).toBe(true);
    });
 
+   it.each(["/@kylethefox", "/@HyperAfnan", "/@HyperAfnan?tab=summary#top"])(
+      "accepts scholar profile path %j",
+      (url) => {
+         const parsed = createFeedbackSchema.safeParse({ ...base, url });
+         expect(parsed.success).toBe(true);
+         if (parsed.success) expect(parsed.data.url).toBe(url);
+      }
+   );
+
+   it("falls back to root for preview deployment origins", () => {
+      const parsed = createFeedbackSchema.safeParse({
+         ...base,
+         url: "https://holdmetoit-preview.vercel.app/@HyperAfnan",
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) expect(parsed.data.url).toBe("/");
+   });
+
    it.each([
       "https://holdmetoit.com/x\nhttps://evil.example/phish",
       "https://holdmetoit.com/x\ty",
       "https://holdmetoit.com/<script>",
       "https://holdmetoit.com/~https://evil.example/phish",
-   ])("rejects an absolute URL with hidden or unsafe characters %j", (url) => {
-      expect(createFeedbackSchema.safeParse({ ...base, url }).success).toBe(
-         false
-      );
-   });
+   ])(
+      "falls back to root for an absolute URL with hidden or unsafe characters %j",
+      (url) => {
+         const parsed = createFeedbackSchema.safeParse({ ...base, url });
+         expect(parsed.success).toBe(true);
+         if (parsed.success) expect(parsed.data.url).toBe("/");
+      }
+   );
 
    it.each([
       "https://evil.example/phish",
@@ -214,9 +236,9 @@ describe("createFeedbackSchema link validation", () => {
       "/[Click here](https://evil.example)",
       "/~https://evil.example/phish",
       "dashboard",
-   ])("rejects page URL outside the app %j", (url) => {
-      expect(createFeedbackSchema.safeParse({ ...base, url }).success).toBe(
-         false
-      );
+   ])("falls back to root for page URL outside the app %j", (url) => {
+      const parsed = createFeedbackSchema.safeParse({ ...base, url });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) expect(parsed.data.url).toBe("/");
    });
 });

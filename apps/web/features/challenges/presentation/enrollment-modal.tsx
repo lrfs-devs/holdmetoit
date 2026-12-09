@@ -12,8 +12,13 @@ import {
    trackLogRocketEvent,
 } from "@/core/observability/logrocket";
 import { enrollInChallengeAction } from "@/features/challenges/api/enroll-participant.actions";
-import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 import {
+   parseWeeklyTargetHoursToSeconds,
+   validateWeeklyTargetSeconds,
+} from "@/features/challenges/domain/target-hours.validation";
+import {
+   decomposeSecondsToParts,
+   formatSecondsToClock,
    MAX_WEEKLY_TARGET_SECONDS,
    MIN_WEEKLY_TARGET_SECONDS,
 } from "@/features/study-logs/domain/duration";
@@ -61,31 +66,30 @@ export function EnrollmentModal({
    const [errorMsg, setErrorMsg] = useState<string | null>(null);
    const [isPending, startTransition] = useTransition();
 
-   const bounds = ensureWholeHourTargetRange(
-      minTargetSeconds,
-      maxTargetSeconds
-   );
-   const minHoursInput = Math.max(1, Math.ceil(bounds.minSeconds / 3_600));
-   const maxHoursInput = Math.max(
-      minHoursInput,
-      Math.floor(bounds.maxSeconds / 3_600)
-   );
+   const enteredTargetSeconds = parseWeeklyTargetHoursToSeconds(hours);
+   const targetPreview =
+      enteredTargetSeconds === null
+         ? null
+         : formatSecondsToClock(enteredTargetSeconds);
 
    const handleEnroll = (e: React.FormEvent) => {
       e.preventDefault();
-      const h = parseInt(hours, 10);
-      const enteredSeconds = h * 3_600;
-      if (
-         isNaN(h) ||
-         enteredSeconds < bounds.minSeconds ||
-         enteredSeconds > bounds.maxSeconds
-      ) {
-         setErrorMsg(
-            `Please enter a target between ${minHoursInput} and ${maxHoursInput} hours.`
-         );
+
+      if (enteredTargetSeconds === null) {
+         setErrorMsg("Enter a valid decimal number of hours, such as 24.5.");
          return;
       }
 
+      const targetValidation = validateWeeklyTargetSeconds(
+         enteredTargetSeconds,
+         { minSeconds: minTargetSeconds, maxSeconds: maxTargetSeconds }
+      );
+      if (!targetValidation.ok) {
+         setErrorMsg(targetValidation.message);
+         return;
+      }
+
+      const targetParts = decomposeSecondsToParts(enteredTargetSeconds);
       const l = leaveDays.trim() !== "" ? parseInt(leaveDays, 10) : 0;
       if (isNaN(l) || l < 0 || l > 30) {
          setErrorMsg("Please enter a valid number of leave days (0–30).");
@@ -98,9 +102,9 @@ export function EnrollmentModal({
             const res = await enrollInChallengeAction({
                challengeId,
                teamId: undefined,
-               hours: h,
-               minutes: 0,
-               seconds: 0,
+               hours: targetParts.hours,
+               minutes: targetParts.minutes,
+               seconds: targetParts.seconds,
                leaveDays: l,
             });
 
@@ -111,7 +115,8 @@ export function EnrollmentModal({
 
             trackLogRocketEvent("ChallengeEnrolled", {
                challengeId,
-               hours: h,
+               hours: enteredTargetSeconds / 3_600,
+               targetSeconds: enteredTargetSeconds,
                leaveDays: l,
             });
             setIsOpen(false);
@@ -171,15 +176,38 @@ export function EnrollmentModal({
                      </Label>
                      <Input
                         id="enrollment-target-hours"
-                        type="number"
-                        min={minHoursInput}
-                        max={maxHoursInput}
+                        type="text"
+                        inputMode="decimal"
+                        maxLength={24}
                         value={hours}
-                        onChange={(e) => setHours(e.target.value)}
-                        placeholder="Enter hours..."
+                        onChange={(e) => {
+                           setHours(e.target.value);
+                           setErrorMsg(null);
+                        }}
+                        placeholder="e.g. 24.5"
                         required
+                        aria-describedby="enrollment-target-hours-hint"
                         className="h-12 min-h-0 rounded-full border-border-strong bg-input-bg px-5 text-white placeholder:text-text-tertiary text-sm focus:border-white focus:bg-input-bg"
                      />
+                     <p
+                        id="enrollment-target-hours-hint"
+                        className="text-meta text-text-tertiary"
+                     >
+                        Decimal hours are supported (24.5 = 24:30:00). Allowed
+                        range: {formatSecondsToClock(minTargetSeconds)}–
+                        {formatSecondsToClock(maxTargetSeconds)}.
+                     </p>
+                     {targetPreview && (
+                        <p
+                           aria-live="polite"
+                           className="text-meta text-text-secondary"
+                        >
+                           Target preview:{" "}
+                           <span className="font-mono tabular-nums">
+                              {targetPreview}
+                           </span>
+                        </p>
+                     )}
                   </div>
 
                   <div className="space-y-3">

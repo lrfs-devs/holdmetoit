@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 229 — HTTP Security Response Headers & Nonce-Based CSP on `issue232_security_headers`)
+> **Last Updated:** 2026-12-08 (Session 230 — Fractional Weekly Challenge Targets on `issue331`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -189,7 +189,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-### Session 230 — 2026-12-09 (Feedback attachment upload hardening on `fix/feedback-attachment-upload-hardening`, GH #229 / SEC-07)
+### Session 231 — 2026-12-09 (Feedback attachment upload hardening on `fix/feedback-attachment-upload-hardening`, GH #229 / SEC-07)
 
 - **Stored content-type check (`features/feedback/domain/feedback-attachment.ts`, `data/feedback-attachment.storage.ts`):** Added pure `normalizeContentType` and made `verifyFeedbackAttachment` reject objects whose stored `Content-Type` (from `storage.info`) differs from the extension's MIME type, before the range read. The confirm action already deletes on a failed verification.
 - **Login required (`api/feedback-attachments.actions.ts`):** `requestFeedbackAttachmentUploadAction` now calls `auth()` and returns `UNAUTHORIZED` for guests. The existing per-file error state in `FeedbackAttachmentInput` shows the message; text-only feedback stays open to guests. `confirm`/`discard` are unchanged.
@@ -199,6 +199,12 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Deviation / open decisions:** Guests can no longer attach files (FEATURES.md updated; confirm with maintainers). No per-user quota was added: the in-memory limiter was removed in Session 201 and no storage exists for one. CAPTCHA was rejected because it would add a dependency outside the locked stack.
 - **Verification:** `npm run typecheck:web` (0 errors), `npm run lint:web` (0 errors, 11 pre-existing warnings), `npx vitest run` in `apps/web` (282 files, 3013 tests passing), prettier clean on changed files.
 - **NEXT STEP:** After merging to `dev`, set `CRON_SECRET`, add the `vercel.json` cron entry, apply the Supabase bucket limits, and run one manual `curl` against the sweep route. Do **not** mark GH #229 `Done` until merged into `dev` and `main`.
+### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets on `issue331`, GH #331)
+
+- **Enrollment UI & Conversion:** Decimal weekly targets accept `.` or `,`, convert to integer seconds with half-up rounding, and preview canonical `HH:MM:SS`; enrollment submits integer clock components and retains server-side bounds validation.
+- **YPT Bounds & Tests:** Removed whole-hour-only bound widening. Added conversion, enrollment UI/action, and YPT-settings regression tests; updated `FEATURES.md` and `CHANGELOG.md`. No database migration is required.
+- **Verification:** `npm run test:web` passed (282 files / 3,011 tests), `npm run typecheck:web` passed, and `npm run lint:web` completed with 0 errors and 11 existing warnings. `npm run build:web` could not collect `/admin/challenges/new` page data because `DATABASE_URL` / `DIRECT_URL` is absent.
+- **NEXT STEP:** Run `npm run build:web` with the normal local database environment, then open a PR from `issue331` to `dev` if it passes.
 
 ### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
 

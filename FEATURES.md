@@ -158,8 +158,8 @@ All features are strictly tagged with their planned deployment phase:
 
 ### §5.1 Declared Weekly Target Hours `[P0]`
 
-- **Requirement:** Every enrolled participant enters their target hours in `HH:MM:SS` (e.g., `35h 00m 00s`) during the `UPCOMING` phase.
-- **Constraint:** Minimum $1\text{ hour}$, maximum $105\text{ hours}$ per week.
+- **Requirement:** Every enrolled participant declares their weekly target during the `UPCOMING` phase. The enrollment form accepts decimal hours with either `.` or `,` as the decimal separator (e.g., `24.5` / `24,5`), previews the equivalent clock duration (`24:30:00`), and persists the target as integer seconds. Host overrides continue to use `HH:MM:SS` components.
+- **Constraint:** Minimum $1\text{ hour}$, maximum $105\text{ hours}$ per week; configured bounds are enforced exactly and are not rounded to whole hours.
 
 ### §5.2 Weekly Goals & Tasks Architecture `[P0]`
 
