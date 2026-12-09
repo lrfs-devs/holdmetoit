@@ -10,7 +10,7 @@
 
 The floating feedback button (global in `app/layout.tsx`) opens a dialog that accepts:
 
-- **Bug reports** — category, title, description, auto-captured route, optional LogRocket session URL, and up to **3 image/video attachments**.
+- **Bug reports** — category, title, description, auto-captured route, optional LogRocket session URL, and up to **3 image/video attachments** (attachments require a signed-in user; text-only reports still work for guests).
 - **Suggestions** — category, title, description, route, and optional LogRocket session URL (text only).
 
 The session URL is only attached when the `logrocket_v1` feature flag is enabled in production; otherwise `logrocketSessionId` is submitted as `null`.
@@ -21,7 +21,8 @@ Every submission is persisted to PostgreSQL first (source of truth), assigned a 
 
 - `domain/` stays pure (Law L7): limits, MIME maps, magic-byte sniffing, and path parsing are framework-free.
 - Uploads never flow through a Next.js server action body. Vercel caps request bodies at ~4.5 MB; signed direct uploads keep 50 MB videos viable.
-- The server never trusts client-declared URLs or MIME types. Object existence, size, and magic bytes are re-checked after upload and again at submit.
+- The server never trusts client-declared URLs or MIME types. Object existence, size, stored `Content-Type`, and magic bytes are re-checked after upload and again at submit.
+- Only signed-in users can mint signed upload URLs; unreferenced uploads are swept on a schedule (see §4.9).
 - Feedback never blocks on Discord; storage/discord failures degrade gracefully and are logged.
 
 ### 1.1 Allowed media
@@ -43,7 +44,7 @@ Maximum **3 files** per bug report.
 selected
   ├─ local metadata invalid ──► error (no upload)
   └─ valid
-       ├─ request signed URL (rate limited)
+       ├─ request signed URL (requires sign-in)
        ├─ XHR PUT to Supabase (progress)
        ├─ status: verifying
        └─ confirm (server verifies object)
@@ -60,6 +61,7 @@ Only `ready` drafts are submitted. Submitting is blocked while any draft is `upl
 | Path shape (`<folder>/<uuid>.<ext>`, allow-listed extension) | `null` (no storage call for unmanaged paths)       |
 | Object exists (`storage.info`)                               | `null`                                             |
 | `0 < size <= per-kind cap`                                   | `null`                                             |
+| Stored `Content-Type` equals the extension's MIME type       | `null` (client-chosen type can no longer diverge)  |
 | Range GET returns `206`                                      | `null`                                             |
 | Magic bytes match the path extension                         | `null`                                             |
 | Otherwise                                                    | Returns `{ path, url, kind, mimeType, sizeBytes }` |
@@ -69,6 +71,8 @@ Only `ready` drafts are submitted. Submitting is blocked while any draft is `upl
 ### 2.3 Key decisions
 
 - **Signed direct uploads** instead of proxying bytes through Next (Vercel request ceiling).
+- **Attachments require login.** Guests can still submit text-only reports; a guest dropping a file sees an "Upload failed" draft with a sign-in message. CAPTCHA was rejected because it would add a dependency outside the locked stack (`AGENTS.md` §6.1).
+- **Stored `Content-Type` must match the path extension.** The type is chosen by the uploading client, so `verifyFeedbackAttachment` compares it (lowercased, parameters stripped, `null` rejected) with the MIME type implied by the extension before sniffing bytes. A mismatch fails verification, and the confirm action deletes the object.
 - **Paths, not URLs, are submitted.** The public URL is derived server-side from the configured bucket/folder.
 - **First image is embedded inline in Discord; videos are links.** Discord cannot inline-play arbitrary video URLs without a multipart file upload.
 - **MOV is allowed** for iPhone camera-library uploads; it is treated as a video link.
@@ -241,7 +245,7 @@ discardFeedbackAttachmentAction({ path });
 // → { ok: true } (idempotent; never deletes a persisted attachment)
 ```
 
-All three are unauthenticated (feedback supports guests) and rate-limited per IP (30 requests / 10 minutes). They return discriminated results; they never throw across the action boundary.
+`requestFeedbackAttachmentUploadAction` requires a session and returns `{ ok: false, code: "UNAUTHORIZED" }` for guests. `confirm` and `discard` do not require a session: they only act on managed paths, `confirm` deletes on failed verification, and `discard` never deletes a referenced attachment. There is no rate limiter (in-memory limiting was removed). All three return discriminated results and never throw across the action boundary.
 
 ### 4.3 Storage helpers
 
@@ -274,6 +278,7 @@ const verified = await uploadFeedbackAttachment(file, {
 | `SUPABASE_SERVICE_ROLE_KEY`            |   yes    | —                                         |
 | `SUPABASE_STORAGE_BUCKET`              |   yes    | `holdmetoit-bucket` (template value)      |
 | `SUPABASE_FEEDBACK_ATTACHMENTS_FOLDER` |    no    | `feedback-attachments`                    |
+| `CRON_SECRET`                          |    no    | — (orphan-sweep route refuses to run)     |
 | `GITHUB_TOKEN`                         |    no    | — (GitHub sync disabled when absent)      |
 | `GITHUB_REPO`                          |    no    | — (`owner/repo`; required with the token) |
 | `GITHUB_ISSUE_LABELS_BUG`              |    no    | `bug`                                     |
@@ -293,6 +298,7 @@ const verified = await uploadFeedbackAttachment(file, {
 2. Per-object size limit is **≥ 50 MB**.
 3. Storage CORS allows `PUT` from the web origin (Supabase's default is `*`).
 4. No explicit folder creation is needed; `feedback-attachments/` appears on first upload.
+5. Recommended (dashboard setting, not enforced by code): set the bucket's allowed MIME types to the seven types in §1.1 and its file size limit to 50 MB, so Supabase rejects other uploads itself. Check an existing object with `curl -I <public url>` for `X-Content-Type-Options: nosniff`; if absent, ask Supabase support or serve attachments through a proxy before relying on it.
 
 ### 4.6 Manual verification
 
@@ -333,9 +339,20 @@ const verified = await uploadFeedbackAttachment(file, {
 
 ---
 
+### 4.9 Orphan cleanup
+
+`GET /api/cron/feedback-attachments` deletes uploads in the feedback folder that are older than `FEEDBACK_ORPHAN_MIN_AGE_MINUTES` (120) and not referenced by any `FeedbackAttachment` row.
+
+- Auth: `Authorization: Bearer <CRON_SECRET>` (Vercel Cron sends this automatically). The route returns `503` when `CRON_SECRET` is unset and `401` for a wrong token.
+- Logic: `selectOrphanCandidates` (pure, `domain/`) picks old managed files; `sweepOrphanedFeedbackAttachments` (`data/`) lists the folder (capped at 2,000 objects per run, oldest first), drops referenced paths with one query, then re-checks each path before deleting, so a submission landing mid-sweep is never broken.
+- Scheduling is deployment config, not code. To run it daily on Vercel, add to `vercel.json` (and set `CRON_SECRET` in the project's environment): `{ "crons": [{ "path": "/api/cron/feedback-attachments", "schedule": "0 3 * * *" }] }`.
+- Manual run: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/feedback-attachments` returns `{ ok, scanned, candidates, deleted }`.
+
+---
+
 ## 5. Security & Authorization Rules
 
-- **Anonymous uploads are allowed** by product design; abuse is mitigated with per-IP rate limits (`feedback-upload`, `feedback-confirm`, `feedback-discard`) and hard size/type caps.
+- **Uploads require login.** Anonymous callers cannot obtain signed upload URLs. Text-only feedback remains open to guests. There is no per-user quota yet; abuse is bounded by the 3-file / size / type caps and the orphan sweep (§4.9).
 - **No client trust:** MIME and extension are derived from magic bytes; the submitted `path` must match the configured folder and an allow-listed extension.
 - **Signed URLs are short-lived** and single-object (`upsert: false`); the service-role key never reaches the browser.
 - **Discard is reference-guarded:** `isFeedbackAttachmentReferenced(path)` prevents deletion once a `FeedbackAttachment` row exists.
@@ -344,7 +361,7 @@ const verified = await uploadFeedbackAttachment(file, {
 - **GitHub token:** stored server-side only, scoped to a single repository, and never logged, returned, or bundled into client code. Issue content is user-supplied markdown; GitHub itself sanitizes rendered HTML. @mentions only notify accounts with repository access.
 - **Jira credentials:** the API token and email are server-only, used solely for Basic auth against the configured Jira Cloud site, and never logged, returned, or bundled into client code.
 
-Known limitation: the rate limiter is in-memory per serverless instance (same as the existing feedback route).
+Known limitations: there is no per-user upload quota, and a polyglot with a genuine image header uploaded as the matching image type passes verification (it is served as that image type; keep `nosniff` in place).
 
 ---
 

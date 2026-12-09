@@ -158,6 +158,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 >
 > **Current branch: `issue232_security_headers` (Session 228, GH #232 / SEC-10).** Baseline security headers (`next.config.mjs`) and per-request nonce-based `Content-Security-Policy-Report-Only` (`proxy.ts` + `core/security/csp.ts`, toggleable via `CSP_ENFORCE=true`) are implemented and verified. Note: no `report-uri`/`report-to` collector is configured, so **do not** rely on empty server logs as evidence the policy is clean. **NEXT:** After merging PR #326 to `dev`, inspect browser DevTools Console (and Network/Security tabs) in staging/preview with `Content-Security-Policy-Report-Only` active across main flows—`/` (including cockpit rollover banner and Discord/Supabase images), `/challenges`, `/challenge/[id]`, `/pokemon`, `/admin`, feedback image/video uploads, and an active LogRocket session—confirm zero report-only CSP violations in the browser console, and then set `CSP_ENFORCE=true`. Do **not** mark GH #232 `Done` until merged into `dev` and `main`.
 >
+> _(Pending ops for GH #229 / SEC-07, Session 230: set `CRON_SECRET` in the deploy environment, add the `crons` entry to `vercel.json` (see `docs/feedback/README.md` §4.9), and apply the bucket MIME/size limits in the Supabase dashboard.)_
+>
 > _(Pending deploy note carried from `dev` Session 227: apply `npm run db:migrate -w @holdmetoit/database` and `npm run db:seed:flags` on target environments before deploying the streamlined feedback release.)_
 >
 > 1. Restore the remaining deleted P0 UIs:
@@ -187,6 +189,17 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### Session 230 — 2026-12-09 (Feedback attachment upload hardening on `fix/feedback-attachment-upload-hardening`, GH #229 / SEC-07)
+
+- **Stored content-type check (`features/feedback/domain/feedback-attachment.ts`, `data/feedback-attachment.storage.ts`):** Added pure `normalizeContentType` and made `verifyFeedbackAttachment` reject objects whose stored `Content-Type` (from `storage.info`) differs from the extension's MIME type, before the range read. The confirm action already deletes on a failed verification.
+- **Login required (`api/feedback-attachments.actions.ts`):** `requestFeedbackAttachmentUploadAction` now calls `auth()` and returns `UNAUTHORIZED` for guests. The existing per-file error state in `FeedbackAttachmentInput` shows the message; text-only feedback stays open to guests. `confirm`/`discard` are unchanged.
+- **Orphan sweep:** Added pure `selectOrphanCandidates` (`domain/`), `listStorageObjects` (`core/storage/supabase-storage.ts`), `findReferencedFeedbackAttachmentPaths` (repository), `sweepOrphanedFeedbackAttachments` (`data/`), and `GET /api/cron/feedback-attachments` guarded by `CRON_SECRET` (new optional env var; the route returns 503 when unset). Each deletion re-checks the reference first.
+- **Tests:** New cases in `feedback-attachment.test.ts`, `feedback-attachment.storage.test.ts`, `feedback-attachments.actions.test.ts`, and a new `app/api/cron/feedback-attachments/route.test.ts`; `feedback-form.test.tsx` and `feedback-dialog.test.tsx` now mock the attachment actions module (it imports `@/core/auth`).
+- **Docs:** `docs/feedback/README.md` (verification table, decisions, env, Supabase checklist, new §4.9, security rules; removed stale rate-limiter claims), `CHANGELOG.md`, `FEATURES.md` §13.1, `ISSUES.md` SEC-07 status.
+- **Deviation / open decisions:** Guests can no longer attach files (FEATURES.md updated; confirm with maintainers). No per-user quota was added: the in-memory limiter was removed in Session 201 and no storage exists for one. CAPTCHA was rejected because it would add a dependency outside the locked stack.
+- **Verification:** `npm run typecheck:web` (0 errors), `npm run lint:web` (0 errors, 11 pre-existing warnings), `npx vitest run` in `apps/web` (282 files, 3013 tests passing), prettier clean on changed files.
+- **NEXT STEP:** After merging to `dev`, set `CRON_SECRET`, add the `vercel.json` cron entry, apply the Supabase bucket limits, and run one manual `curl` against the sweep route. Do **not** mark GH #229 `Done` until merged into `dev` and `main`.
+
 ### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
 
 - **Baseline Security Headers (`apps/web/next.config.mjs`):** Added `headers()` on `source: "/(.*)"` returning `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()`.
@@ -195,6 +208,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Docs:** Documented architecture in `docs/security/README.md` §6 and `CHANGELOG.md`.
 - **Verification:** `npm run test:web`, `npm run typecheck:web`, `npm run lint:web`, `npm run build:web`, `curl -I` (5 baseline headers across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, `/assets/challenge_hero_battle.jpg`; report-only CSP + unique per-request nonces on matched page routes `/`, `/challenges`, `/changelog`, `/admin`), and headless Chromium with `CSP_ENFORCE=true` (0 CSP errors, 0 inline scripts without nonce).
 - **NEXT STEP:** Merge PR #326 to `dev`, run the browser DevTools Console inspection across main flows (including LogRocket and Supabase/Discord assets) since no `report-uri`/`report-to` endpoint is configured, then set `CSP_ENFORCE=true`.
+
 ### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
 
 - **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.

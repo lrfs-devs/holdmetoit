@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-09
+
+### Feedback attachment upload hardening [internal]
+
+Feedback attachment uploads now require a signed-in user (text-only reports still work for guests), verification rejects and deletes objects whose stored `Content-Type` does not match the file extension, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+
 ## 2026-12-08
 
 ### Security response headers and nonce-based CSP [internal]

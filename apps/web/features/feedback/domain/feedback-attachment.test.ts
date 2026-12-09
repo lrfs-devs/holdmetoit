@@ -4,8 +4,10 @@ import {
    FEEDBACK_VIDEO_MAX_BYTES,
    buildFeedbackAttachmentObjectPath,
    extractFeedbackAttachmentObjectPath,
+   normalizeContentType,
    parseFeedbackAttachmentPath,
    resolveFeedbackAttachmentKind,
+   selectOrphanCandidates,
    sniffFeedbackAttachmentExt,
    validateFeedbackAttachmentMeta,
 } from "./feedback-attachment";
@@ -176,5 +178,60 @@ describe("extractFeedbackAttachmentObjectPath", () => {
       "https://abc.supabase.co.evil.com/storage/v1/object/public/holdmetoit-bucket/feedback-attachments/abc.png",
    ])("rejects unmanaged url %s", (url) => {
       expect(extractFeedbackAttachmentObjectPath(url, config)).toBeNull();
+   });
+});
+
+describe("normalizeContentType", () => {
+   it("lowercases and strips parameters", () => {
+      expect(normalizeContentType("Image/PNG; charset=binary")).toBe(
+         "image/png"
+      );
+      expect(normalizeContentType("video/mp4")).toBe("video/mp4");
+   });
+
+   it("returns null for empty values", () => {
+      expect(normalizeContentType(null)).toBeNull();
+      expect(normalizeContentType(undefined)).toBeNull();
+      expect(normalizeContentType("")).toBeNull();
+      expect(normalizeContentType(" ; charset=utf-8")).toBeNull();
+   });
+});
+
+describe("selectOrphanCandidates", () => {
+   const now = new Date("2026-12-09T12:00:00.000Z");
+   const minutesAgo = (minutes: number) =>
+      new Date(now.getTime() - minutes * 60_000).toISOString();
+
+   it("selects only managed files older than the threshold", () => {
+      const result = selectOrphanCandidates(
+         [
+            { name: "old.png", createdAt: minutesAgo(200) },
+            { name: "fresh.png", createdAt: minutesAgo(5) },
+            { name: "edge.mp4", createdAt: minutesAgo(120) },
+         ],
+         "/feedback-attachments/",
+         now,
+         120
+      );
+      expect(result).toEqual([
+         "feedback-attachments/old.png",
+         "feedback-attachments/edge.mp4",
+      ]);
+   });
+
+   it("never selects unmanaged names or unknown/invalid timestamps", () => {
+      const result = selectOrphanCandidates(
+         [
+            { name: "notes.txt", createdAt: minutesAgo(999) },
+            { name: "../escape.png", createdAt: minutesAgo(999) },
+            { name: "nodate.png", createdAt: null },
+            { name: "garbage.png", createdAt: "not-a-date" },
+            { name: "future.png", createdAt: minutesAgo(-30) },
+         ],
+         folder,
+         now,
+         120
+      );
+      expect(result).toEqual([]);
    });
 });

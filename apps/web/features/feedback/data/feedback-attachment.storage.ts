@@ -3,14 +3,21 @@ import {
    getFeedbackAttachmentsUrlConfig,
    getStorageObjectInfo,
    getStoragePublicUrl,
+   listStorageObjects,
 } from "@/core/storage/supabase-storage";
 import {
    maxBytesForKind,
+   normalizeContentType,
    parseFeedbackAttachmentPath,
+   selectOrphanCandidates,
    sniffFeedbackAttachmentExt,
+   FEEDBACK_ORPHAN_MIN_AGE_MINUTES,
 } from "@/features/feedback/domain/feedback-attachment";
 import type { VerifiedFeedbackAttachment } from "@/features/feedback/domain/feedback.types";
-import { isFeedbackAttachmentReferenced } from "@/features/feedback/data/feedback-attachment.repository";
+import {
+   findReferencedFeedbackAttachmentPaths,
+   isFeedbackAttachmentReferenced,
+} from "@/features/feedback/data/feedback-attachment.repository";
 
 const SNIFF_BYTES = 32;
 
@@ -29,6 +36,12 @@ export async function verifyFeedbackAttachment(
       const info = await getStorageObjectInfo(path);
       if (!info || info.sizeBytes <= 0) return null;
       if (info.sizeBytes > maxBytesForKind(parsed.kind)) return null;
+
+      // The stored Content-Type is chosen by the uploading client. It must agree
+      // with what the path extension claims, or a polyglot could be served as HTML.
+      if (normalizeContentType(info.contentType) !== parsed.mimeType) {
+         return null;
+      }
 
       const url = getStoragePublicUrl(path);
       const response = await fetch(url, {
@@ -69,4 +82,41 @@ export async function discardFeedbackAttachment(path: string): Promise<void> {
    } catch {
       // Cleanup is best-effort.
    }
+}
+
+export interface OrphanSweepResult {
+   scanned: number;
+   candidates: number;
+   deleted: number;
+}
+
+/**
+ * Deletes uploads in the feedback folder that are older than `minAgeMinutes`
+ * and not linked to any feedback row. Each deletion goes through
+ * `discardFeedbackAttachment`, which re-checks the reference first, so a
+ * submission landing mid-sweep is never broken.
+ */
+export async function sweepOrphanedFeedbackAttachments(
+   options: { minAgeMinutes?: number; now?: Date } = {}
+): Promise<OrphanSweepResult> {
+   const { folder } = getFeedbackAttachmentsUrlConfig();
+   const objects = await listStorageObjects(folder);
+   const candidates = selectOrphanCandidates(
+      objects,
+      folder,
+      options.now ?? new Date(),
+      options.minAgeMinutes ?? FEEDBACK_ORPHAN_MIN_AGE_MINUTES
+   );
+
+   const referenced = await findReferencedFeedbackAttachmentPaths(candidates);
+   const orphans = candidates.filter((path) => !referenced.has(path));
+
+   let deleted = 0;
+   for (const path of orphans) {
+      if (await isFeedbackAttachmentReferenced(path)) continue;
+      await deleteStorageObject(path);
+      deleted += 1;
+   }
+
+   return { scanned: objects.length, candidates: candidates.length, deleted };
 }

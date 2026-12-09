@@ -298,3 +298,47 @@ export async function deleteStorageObject(
       logger.error(logEvents.storageCleanupSkipped, { error });
    }
 }
+
+export interface ListedStorageObject {
+   name: string;
+   createdAt: string | null;
+}
+
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 20;
+
+/**
+ * Lists files (not sub-folders) directly inside `folder`, oldest first. Capped
+ * at `LIST_PAGE_SIZE * LIST_MAX_PAGES` objects so one sweep stays bounded.
+ */
+export async function listStorageObjects(
+   folder: string,
+   config = getStorageConfig()
+): Promise<ListedStorageObject[]> {
+   const bucket = getSupabaseAdminClient(config).storage.from(config.bucket);
+   const objects: ListedStorageObject[] = [];
+
+   for (let page = 0; page < LIST_MAX_PAGES; page += 1) {
+      const { data, error } = await bucket.list(folder, {
+         limit: LIST_PAGE_SIZE,
+         offset: page * LIST_PAGE_SIZE,
+         sortBy: { column: "created_at", order: "asc" },
+      });
+      if (error) {
+         throw new Error(`Failed to list storage objects: ${error.message}`);
+      }
+      if (!data || data.length === 0) break;
+
+      for (const entry of data) {
+         // Folders come back without an id.
+         if (!entry.id) continue;
+         objects.push({
+            name: entry.name,
+            createdAt: entry.created_at ?? null,
+         });
+      }
+      if (data.length < LIST_PAGE_SIZE) break;
+   }
+
+   return objects;
+}

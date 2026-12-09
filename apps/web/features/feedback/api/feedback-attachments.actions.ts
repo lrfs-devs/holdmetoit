@@ -1,5 +1,6 @@
 "use server";
 
+import { auth } from "@/core/auth";
 import {
    createSignedStorageUpload,
    deleteStorageObject,
@@ -22,7 +23,7 @@ export type FeedbackAttachmentActionResult<T = undefined> =
    | { ok: true; data: T }
    | {
         ok: false;
-        code: "INVALID_INPUT" | "UPLOAD_FAILED";
+        code: "INVALID_INPUT" | "UPLOAD_FAILED" | "UNAUTHORIZED";
         message: string;
      };
 
@@ -38,11 +39,23 @@ export interface FeedbackAttachmentUploadTarget {
    publicUrl: string;
 }
 
-/** Validates declared metadata and issues a short-lived signed upload URL. */
+/**
+ * Validates declared metadata and issues a short-lived signed upload URL.
+ * Requires a signed-in user so anonymous callers cannot mint upload URLs.
+ */
 export async function requestFeedbackAttachmentUploadAction(
    input: RequestFeedbackAttachmentUploadInput
 ): Promise<FeedbackAttachmentActionResult<FeedbackAttachmentUploadTarget>> {
    try {
+      const session = await auth();
+      if (!session?.user?.id) {
+         return {
+            ok: false,
+            code: "UNAUTHORIZED",
+            message: "Sign in with Discord to attach files to your report.",
+         };
+      }
+
       if (
          !input ||
          typeof input.mimeType !== "string" ||

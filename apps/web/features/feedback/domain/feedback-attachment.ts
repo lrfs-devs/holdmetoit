@@ -83,6 +83,15 @@ export function maxBytesForKind(kind: FeedbackAttachmentKind): number {
       : FEEDBACK_VIDEO_MAX_BYTES;
 }
 
+/** Normalizes a stored Content-Type value: lowercased, parameters stripped. */
+export function normalizeContentType(
+   value: string | null | undefined
+): string | null {
+   if (!value) return null;
+   const base = value.split(";")[0]?.trim().toLowerCase();
+   return base ? base : null;
+}
+
 /** Validates client-declared metadata. Contents are verified server-side after upload. */
 export function validateFeedbackAttachmentMeta(file: {
    mimeType: string;
@@ -251,4 +260,38 @@ export function extractFeedbackAttachmentObjectPath(
 
    const folder = config.folder.replace(/^\/+|\/+$/g, "");
    return `${folder}/${fileName}`;
+}
+
+/** Unreferenced uploads younger than this are left alone (dialog may still be open). */
+export const FEEDBACK_ORPHAN_MIN_AGE_MINUTES = 120;
+
+export interface StoredFeedbackAttachmentObject {
+   /** File name inside the managed folder (no folder prefix). */
+   name: string;
+   /** ISO timestamp from storage; `null` when unknown. */
+   createdAt: string | null;
+}
+
+/**
+ * Picks object paths old enough to be orphan-sweep candidates. Only managed
+ * file names qualify, and objects with an unknown or future creation time are
+ * never selected. Reference checks happen later, against the database.
+ */
+export function selectOrphanCandidates(
+   objects: readonly StoredFeedbackAttachmentObject[],
+   folder: string,
+   now: Date,
+   minAgeMinutes: number = FEEDBACK_ORPHAN_MIN_AGE_MINUTES
+): string[] {
+   const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
+   const cutoff = now.getTime() - minAgeMinutes * 60_000;
+
+   return objects
+      .filter((object) => {
+         if (!EXT_FILE_PATTERN.test(object.name)) return false;
+         if (!object.createdAt) return false;
+         const created = Date.parse(object.createdAt);
+         return Number.isFinite(created) && created <= cutoff;
+      })
+      .map((object) => `${cleanFolder}/${object.name}`);
 }
