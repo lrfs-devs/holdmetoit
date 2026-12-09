@@ -21,20 +21,29 @@ function formatBoundLabel(seconds: number): string {
 }
 
 /**
- * Guarantees the range contains at least one whole-hour target so the
- * whole-hour enrollment input always has something valid to submit.
- * If the configured range straddles no hour boundary, the upper bound widens
- * to the next whole hour (the minimum stays untouched).
+ * Parses decimal weekly hours into integer seconds. A comma or period may be
+ * used as the decimal separator, and fractional seconds are rounded half up.
  */
-export function ensureWholeHourTargetRange(
-   minSeconds: number,
-   maxSeconds: number
-): { minSeconds: number; maxSeconds: number } {
-   const minWholeHour = Math.ceil(minSeconds / 3_600) * 3_600;
-   if (minWholeHour <= maxSeconds) {
-      return { minSeconds, maxSeconds };
-   }
-   return { minSeconds, maxSeconds: minWholeHour };
+export function parseWeeklyTargetHoursToSeconds(input: string): number | null {
+   const trimmed = input.trim();
+   if (trimmed.length === 0 || trimmed.length > 24) return null;
+
+   const match = /^(\d+)(?:[.,](\d+))?$/.exec(trimmed);
+   if (!match) return null;
+
+   const wholeHours = BigInt(match[1]);
+   const fractionDigits = match[2] ?? "";
+   const denominator = BigInt(10) ** BigInt(fractionDigits.length);
+   const fractionNumerator = BigInt(fractionDigits || "0");
+   const fractionalSeconds =
+      fractionDigits.length === 0
+         ? BigInt(0)
+         : (fractionNumerator * BigInt(7_200) + denominator) /
+           (BigInt(2) * denominator);
+   const totalSeconds = wholeHours * BigInt(3_600) + fractionalSeconds;
+
+   if (totalSeconds > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+   return Number(totalSeconds);
 }
 
 /**
