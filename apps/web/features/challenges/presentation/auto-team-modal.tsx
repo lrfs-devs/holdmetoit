@@ -21,6 +21,7 @@ import type {
    AutoTeamCandidateInput,
    AutoTeamPreset,
 } from "@/features/challenges/domain/auto-team-creation";
+import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 
 interface AutoTeamModalProps {
    challengeId: string;
@@ -28,34 +29,55 @@ interface AutoTeamModalProps {
    onOpenChange: (open: boolean) => void;
 }
 
-function participantName(
-   participantId: string,
-   candidates: AutoTeamCandidateInput[]
-): string {
-   return (
-      candidates.find((candidate) => candidate.participantId === participantId)
-         ?.name ?? participantId
-   );
+interface TeamRosterColumn {
+   teamId: string;
+   teamName: string;
+   participantIds: string[];
 }
 
-function describePreset(
-   preset: AutoTeamPreset,
+function groupPresetTeams(preset: AutoTeamPreset): TeamRosterColumn[] {
+   const teams = new Map<string, TeamRosterColumn>();
+
+   for (const assignment of preset.assignments) {
+      let team = teams.get(assignment.teamId);
+      if (!team) {
+         team = {
+            teamId: assignment.teamId,
+            teamName: assignment.teamName,
+            participantIds: [],
+         };
+         teams.set(team.teamId, team);
+      }
+      team.participantIds.push(...assignment.participantIds);
+   }
+
+   return Array.from(teams.values());
+}
+
+function averageTargetSeconds(
+   team: TeamRosterColumn,
    candidates: AutoTeamCandidateInput[]
-): string {
-   return preset.assignments
-      .map((assignment) => {
-         if (assignment.kind === "team") {
-            const members = assignment.participantIds
-               .map((participantId) =>
-                  participantName(participantId, candidates)
-               )
-               .join(", ");
-            return `${assignment.teamName}: ${members}`;
-         }
-         const [first, second] = assignment.participantIds;
-         return `${assignment.teamName} (${participantName(first, candidates)} + ${participantName(second, candidates)})`;
-      })
-      .join(" | ");
+): number | null {
+   const targets = team.participantIds
+      .map((participantId) =>
+         candidates.find(
+            (candidate) => candidate.participantId === participantId
+         )
+      )
+      .filter(
+         (candidate): candidate is AutoTeamCandidateInput =>
+            candidate !== undefined
+      )
+      .map((candidate) => candidate.targetSeconds);
+
+   if (targets.length === 0) {
+      return null;
+   }
+
+   return Math.round(
+      targets.reduce((total, targetSeconds) => total + targetSeconds, 0) /
+         targets.length
+   );
 }
 
 /** Admin dialog that lists auto team creation presets and applies a selection. */
@@ -135,7 +157,7 @@ export function AutoTeamModal({
 
    return (
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-         <DialogContent>
+         <DialogContent className="w-[calc(100%-2rem)] max-w-6xl p-4 sm:p-6">
             <DialogHeader>
                <DialogTitle className="flex items-center gap-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border-strong bg-surface-nested text-text-secondary">
@@ -149,7 +171,7 @@ export function AutoTeamModal({
                </DialogDescription>
             </DialogHeader>
 
-            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[min(62vh,36rem)] overflow-y-auto pr-1">
                {isLoading && (
                   <div
                      role="status"
@@ -175,29 +197,115 @@ export function AutoTeamModal({
                   </div>
                )}
 
-               {!isLoading &&
-                  !errorMsg &&
-                  presets.map((preset, index) => (
-                     <button
-                        key={preset.id}
-                        type="button"
-                        data-testid={`auto-team-preset-option-${index}`}
-                        onClick={() => setSelectedPresetIndex(index)}
-                        aria-pressed={selectedPresetIndex === index}
-                        className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                           selectedPresetIndex === index
-                              ? "border-white bg-surface-primary shadow-md"
-                              : "border-border-default bg-surface-nested hover:border-white/30"
-                        }`}
-                     >
-                        <span className="block text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                           Preset {index + 1}
-                        </span>
-                        <span className="mt-1 block text-sm font-medium text-text-primary">
-                           {describePreset(preset, candidates)}
-                        </span>
-                     </button>
-                  ))}
+               {!isLoading && !errorMsg && presets.length > 0 && (
+                  <div
+                     data-testid="auto-team-preset-list"
+                     className="flex gap-3 overflow-x-auto pb-2 xl:grid xl:grid-cols-3 xl:overflow-visible"
+                  >
+                     {presets.map((preset, index) => (
+                        <button
+                           key={preset.id}
+                           type="button"
+                           data-testid={`auto-team-preset-option-${index}`}
+                           onClick={() => setSelectedPresetIndex(index)}
+                           aria-pressed={selectedPresetIndex === index}
+                           className={`w-[min(82vw,24rem)] shrink-0 rounded-xl border p-3 text-left transition-colors xl:w-full xl:min-w-0 xl:p-4 ${
+                              selectedPresetIndex === index
+                                 ? "border-white bg-surface-primary shadow-md"
+                                 : "border-border-default bg-surface-nested hover:border-white/30"
+                           }`}
+                        >
+                           <span className="block text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                              Preset {index + 1}
+                           </span>
+                           <span className="mt-1 block text-xs text-text-secondary">
+                              Select this roster arrangement
+                           </span>
+
+                           <span
+                              data-testid={`auto-team-roster-columns-${index}`}
+                              className="mt-3 grid grid-flow-col auto-cols-[minmax(10rem,1fr)] gap-2 overflow-x-auto pb-1"
+                           >
+                              {groupPresetTeams(preset).map((team) => {
+                                 const average = averageTargetSeconds(
+                                    team,
+                                    candidates
+                                 );
+
+                                 return (
+                                    <span
+                                       key={team.teamId}
+                                       data-testid={`auto-team-column-${index}-${team.teamId}`}
+                                       className="block min-w-0 rounded-lg border border-border-default bg-surface-primary p-2 xl:p-3"
+                                    >
+                                       <span
+                                          className="block truncate text-xs font-semibold text-text-primary"
+                                          title={team.teamName}
+                                       >
+                                          {team.teamName}
+                                       </span>
+                                       <span className="mt-1 block text-label leading-tight text-text-tertiary">
+                                          Avg target{" "}
+                                          <span
+                                             data-testid={`auto-team-average-${index}-${team.teamId}`}
+                                             className="font-mono tabular-nums text-text-secondary"
+                                          >
+                                             {average === null
+                                                ? "—"
+                                                : formatSecondsToClock(average)}
+                                          </span>
+                                       </span>
+
+                                       <span className="mt-2 block space-y-1.5">
+                                          {team.participantIds.map(
+                                             (participantId) => {
+                                                const candidate =
+                                                   candidates.find(
+                                                      (entry) =>
+                                                         entry.participantId ===
+                                                         participantId
+                                                   );
+
+                                                return (
+                                                   <span
+                                                      key={participantId}
+                                                      className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-surface-nested px-2 py-1.5"
+                                                   >
+                                                      <span
+                                                         className="min-w-0 truncate text-meta text-text-primary"
+                                                         title={
+                                                            candidate?.name ??
+                                                            participantId
+                                                         }
+                                                      >
+                                                         {candidate?.name ??
+                                                            participantId}
+                                                      </span>
+                                                      <span className="shrink-0 font-mono text-label tabular-nums text-text-secondary">
+                                                         {candidate
+                                                            ? formatSecondsToClock(
+                                                                 candidate.targetSeconds
+                                                              )
+                                                            : "—"}
+                                                      </span>
+                                                   </span>
+                                                );
+                                             }
+                                          )}
+                                          {team.participantIds.length === 0 && (
+                                             <span className="block rounded-md bg-surface-nested px-2 py-1.5 text-label text-text-tertiary">
+                                                No unassigned members
+                                             </span>
+                                          )}
+                                       </span>
+                                    </span>
+                                 );
+                              })}
+                           </span>
+                        </button>
+                     ))}
+                  </div>
+               )}
             </div>
 
             <DialogFooter>

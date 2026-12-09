@@ -37,12 +37,20 @@ const PRESET: AutoTeamPreset = {
          teamName: "Team A",
          participantIds: ["p1", "p2"],
       },
+      {
+         kind: "team",
+         teamId: "team-2",
+         teamName: "Team B",
+         participantIds: ["p3", "p4"],
+      },
    ],
 };
 
 const CANDIDATES = [
    { participantId: "p1", targetSeconds: 3600, name: "Alice" },
    { participantId: "p2", targetSeconds: 1800, name: "Bob" },
+   { participantId: "p3", targetSeconds: 7200, name: "Casey" },
+   { participantId: "p4", targetSeconds: 5400, name: "Dana" },
 ];
 
 function renderModal() {
@@ -65,16 +73,48 @@ describe("AutoTeamModal", () => {
       vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({ ok: true });
    });
 
-   it("loads presets and shows their summary", async () => {
+   it("shows horizontal team cards with participant targets and team averages", async () => {
       renderModal();
 
       await waitFor(() =>
          expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
       );
+
+      const presetList = screen.getByTestId("auto-team-preset-list");
+      expect(presetList.className).toContain("overflow-x-auto");
       expect(
-         (screen.getByTestId("auto-team-preset-option-0") as HTMLElement)
-            .textContent
-      ).toContain("Team A: Alice, Bob");
+         screen.getByTestId("auto-team-roster-columns-0").className
+      ).toContain("grid-flow-col");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("Alice");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("01:00:00");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("Bob");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("00:30:00");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("00:45:00");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-2").textContent
+      ).toContain("Casey");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-2").textContent
+      ).toContain("02:00:00");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-2").textContent
+      ).toContain("Dana");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-2").textContent
+      ).toContain("01:30:00");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-2").textContent
+      ).toContain("01:45:00");
    });
 
    it("applies the selected preset", async () => {

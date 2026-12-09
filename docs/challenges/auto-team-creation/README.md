@@ -82,8 +82,11 @@ const plan = buildAutoTeamPlan({
 
 UI: the challenge hero banner (`challenge-hero-banner.tsx`) renders the admin-only
 "Auto Create Teams" button (data-testid `hero-auto-team-button`) and opens
-`AutoTeamModal` (`auto-team-modal.tsx`), which lists presets and applies the
-selection via `applyAutoTeamPresetAction`.
+`AutoTeamModal` (`auto-team-modal.tsx`). Preset choices are arranged horizontally
+(with horizontal scrolling on narrow screens). Each preset shows its team rosters
+as horizontal cards, listing every assigned participant's target in `HH:MM:SS`
+and the team's average target, rounded to the nearest second. The selected preset
+is applied via `applyAutoTeamPresetAction`.
 
 Tests: `apps/web/features/challenges/domain/auto-team-creation.test.ts`,
 `apps/web/features/challenges/data/auto-team.repository.test.ts`,

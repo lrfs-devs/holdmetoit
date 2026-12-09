@@ -9,7 +9,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ### Auto Team Creation for Team Battles [user]
 
-Admins can now sort unassigned participants into balanced teams from the challenge header via the "Auto Create Teams" button (admin-only, hidden for Solo challenges). Team vs Team challenges offer up to 3 preset rosters (greedy least-loaded, snake draft, reverse fill) over the wizard-created teams; Duos pair the highest with the lowest declared target hours so pair averages stay close. Solo challenges hide the button.
+Admins can sort unassigned participants into balanced teams from the challenge header. Preset choices now display side by side, with each roster showing every member's target (`HH:MM:SS`) and the team's average target. Team vs Team offers up to 3 presets; Duos pair the highest and lowest declared targets. The button remains hidden for Solo challenges.
 
 ## 2026-12-08
 

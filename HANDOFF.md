@@ -3423,6 +3423,14 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
    4. **UI:** `ChallengeHeroBanner` accepts `isAdmin` and renders the admin-only "Auto Create Teams" button (data-testid `hero-auto-team-button`) for `TEAM_VS_TEAM`/`DUOS` while unlocked; new `AutoTeamModal` lists presets (member names from returned candidates) and applies the selection. `ChallengeView` passes `isAdmin` down.
    5. **Audit vocabulary:** added `ROSTER_AUTO_ASSIGNED` to `AuditEventType` + human label in `apps/web/features/audit/domain/audit-log.ts`.
    6. **Docs/Changelog:** `CHANGELOG.md` entry, `FEATURES.md` row `FEAT-TEAM-01`, `docs/challenges/auto-team-creation/README.md`.
-- **Quality Gates & Verification:**
-   - Targeted tests for the new domain, repository, actions, modal, and hero banner button (pending full run).
-- **NEXT STEP:** Run `npm run typecheck`, `npm run test`, `npm run build`; fix fallout; open PR from this branch to `dev`.
+- **Verification at implementation:** The five auto-team test files passed (42 tests) before the subsequent UI refinement; see Session 232 for current full verification.
+- **Commits:** `42591fc` adds domain/data/actions; `ed5b72c` adds the original presentation and docs.
+- **NEXT STEP:** Continue with the UI follow-up recorded in Session 232.
+
+### Session 232 — 2026-12-09 (auto-team roster comparison UI)
+
+- **Context & Objectives:** Refine the auto-team modal so admins can compare team proposals and target hours at a glance.
+- **Changes Completed:** Preset choices now form a horizontal row (scrollable until the viewport can fit three columns). Team rosters are horizontal cards with each participant's target clock and team average target (rounded to the nearest second). Widened the dialog to `max-w-6xl` and gave team cards a larger minimum width to prevent squeezed content. Updated modal tests, feature documentation, and changelog.
+- **Quality Gates & Verification:** Modal tests: 3 passed, including after the sizing adjustment; `npm run typecheck -w @holdmetoit/web`: passed; `npm run test:web`: 286 files / 3,043 tests passed; `npm run build:web`: passed; `npm run lint:web`: 0 errors, 11 existing warnings.
+- **Working State:** UI/documentation follow-up is uncommitted. `bun.lock` remains untracked and was excluded from the two feature commits.
+- **NEXT STEP:** Preview `AutoTeamModal` at a 360px viewport to confirm the nested horizontal scrolling, then commit this UI follow-up separately if it matches the intended layout.
