@@ -5,11 +5,18 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-09
+
+### Auto Team Creation for Team Battles [user]
+
+Admins can now sort unassigned participants into balanced teams from the challenge header via the "Auto Create Teams" button (admin-only, hidden for Solo challenges). Team vs Team challenges offer up to 3 preset rosters (greedy least-loaded, snake draft, reverse fill) over the wizard-created teams; Duos pair the highest with the lowest declared target hours so pair averages stay close. Solo challenges hide the button.
+
 ## 2026-12-08
 
 ### Fractional weekly challenge targets [user]
 
 Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
 ### Feedback submissions from scholar profile pages [internal]
 
 Fixed the feedback dialog rejecting profile paths such as `/@username` with "URL must be a page within the app". Invalid, foreign, or preview-origin page URLs now fall back to `/` instead of blocking feedback submission.

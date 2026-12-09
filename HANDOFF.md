@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 230 — Fractional Weekly Challenge Targets on `issue331`)
+> **Last Updated:** 2026-12-09 (Session 231 — Auto Team Creation on `issue160`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -3412,3 +3412,17 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
       - `npm run lint:web`: ✅ 0 errors (11 pre-existing warnings).
       - `npm run test:web`: ✅ 278 test files (2,942 tests) passing.
 - **NEXT STEP:** Apply migrations `20261207000000_add_cap_challenge_hours_at_target`, `20261207010000_restore_mandatory_feedback_flag`, and `20261208000000_cap_legacy_locked_challenges` (`npm run db:migrate` + `npm run db:seed:flags` if `mandatory_feedback_v1` is not yet in DB) to target databases.
+
+### Session 231 — 2026-12-09 (feat(challenges): auto team creation — GH #160 / KAN-22)
+
+- **Context & Objectives:** Implement issue #160 "auto team creating": admins get a button on the challenge header image to sort unassigned participants into balanced teams. Team vs Team offers up to 3 preset rosters; Duos pair largest-with-smallest by declared target hours; Solo shows nothing.
+- **Changes Completed:**
+   1. **Pure domain (`apps/web/features/challenges/domain/auto-team-creation.ts`):** `isAutoTeamFormatSupported`, `canAutoCreateTeams`, `selectAutoTeamCandidates`, `buildAutoTeamPlan` (TEAM_VS_TEAM presets via greedy least-loaded / snake draft / reverse fill, deduped, max 3; DUOS two-pointer pairing, median left unassigned, capacity via `maxMembers`). Tests in `auto-team-creation.test.ts`.
+   2. **Data repository (`apps/web/features/challenges/data/auto-team.repository.ts`):** `getAutoTeamPlanContext` (challenge/teams/unassigned candidates) and `applyAutoTeamPreset` (Challenge row locked `FOR UPDATE`, stale-plan and capacity guards, per-participant `ROSTER_AUTO_ASSIGNED` audit events). Tests in `auto-team.repository.test.ts`.
+   3. **Server actions (`apps/web/features/challenges/api/auto-team.actions.ts`):** `getAutoTeamPresetsAction` and `applyAutoTeamPresetAction` (admin-gated, zod schemas, cache tag + path revalidation, new log events `challenge.auto_team_presets_requested` / `challenge.auto_team_preset_applied`). Tests in `auto-team.actions.test.ts`.
+   4. **UI:** `ChallengeHeroBanner` accepts `isAdmin` and renders the admin-only "Auto Create Teams" button (data-testid `hero-auto-team-button`) for `TEAM_VS_TEAM`/`DUOS` while unlocked; new `AutoTeamModal` lists presets (member names from returned candidates) and applies the selection. `ChallengeView` passes `isAdmin` down.
+   5. **Audit vocabulary:** added `ROSTER_AUTO_ASSIGNED` to `AuditEventType` + human label in `apps/web/features/audit/domain/audit-log.ts`.
+   6. **Docs/Changelog:** `CHANGELOG.md` entry, `FEATURES.md` row `FEAT-TEAM-01`, `docs/challenges/auto-team-creation/README.md`.
+- **Quality Gates & Verification:**
+   - Targeted tests for the new domain, repository, actions, modal, and hero banner button (pending full run).
+- **NEXT STEP:** Run `npm run typecheck`, `npm run test`, `npm run build`; fix fallout; open PR from this branch to `dev`.
