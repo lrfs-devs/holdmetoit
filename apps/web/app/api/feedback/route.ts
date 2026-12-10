@@ -19,7 +19,10 @@ import {
    type JiraIssueResult,
 } from "@/features/feedback/data/jira-issue.service";
 import { GitHubDeliveryStatus, JiraDeliveryStatus } from "@prisma/client";
-import { verifyFeedbackAttachment } from "@/features/feedback/data/feedback-attachment.storage";
+import {
+   discardFeedbackAttachment,
+   verifyFeedbackAttachment,
+} from "@/features/feedback/data/feedback-attachment.storage";
 import { formatFeedbackCode } from "@/features/feedback/domain/feedback-code";
 import { createFeedbackSchema } from "@/features/feedback/domain/feedback.schema";
 import type { VerifiedFeedbackAttachment } from "@/features/feedback/domain/feedback.types";
@@ -82,14 +85,8 @@ export async function POST(req: NextRequest) {
       for (const path of attachmentPaths) {
          const verified = await verifyFeedbackAttachment(path);
          if (!verified) {
-            try {
-               const { folder } = getFeedbackAttachmentsUrlConfig();
-               if (parseFeedbackAttachmentPath(path, folder)) {
-                  await deleteStorageObject(path);
-               }
-            } catch {
-               // Cleanup is best-effort.
-            }
+            // Reference-guarded and best-effort: linked media is never deleted.
+            await discardFeedbackAttachment(path);
             return NextResponse.json(
                {
                   success: false,

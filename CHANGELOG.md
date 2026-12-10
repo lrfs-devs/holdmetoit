@@ -13,7 +13,7 @@ Attaching screenshots or videos to a bug report now requires signing in with Dis
 
 ### Feedback attachment upload hardening [internal]
 
-Signed upload URLs are now issued only to signed-in users, verification rejects and deletes objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+Signed upload URLs are now issued only to signed-in users, verification rejects (and discards, when unreferenced) objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
 
 ## 2026-12-08
 

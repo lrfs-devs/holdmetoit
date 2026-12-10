@@ -25,6 +25,9 @@ beforeEach(() => {
       scanned: 3,
       candidates: 2,
       deleted: 1,
+      failed: 0,
+      nextOffset: 0,
+      cursorSaved: true,
    });
 });
 
@@ -50,6 +53,26 @@ describe("GET /api/cron/feedback-attachments", () => {
          scanned: 3,
          candidates: 2,
          deleted: 1,
+         failed: 0,
+         nextOffset: 0,
+         cursorSaved: true,
+      });
+   });
+
+   it("does not report success when the progress cursor could not be saved", async () => {
+      sweepOrphanedFeedbackAttachments.mockResolvedValue({
+         scanned: 3,
+         candidates: 2,
+         deleted: 1,
+         failed: 0,
+         nextOffset: 2000,
+         cursorSaved: false,
+      });
+      const response = await GET(request("Bearer s3cret"));
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toMatchObject({
+         ok: false,
+         cursorSaved: false,
       });
    });
 

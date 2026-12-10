@@ -75,7 +75,7 @@ beforeEach(() => {
    getStoragePublicUrl.mockReturnValue(
       "https://abc.supabase.co/storage/v1/object/public/holdmetoit-bucket/feedback-attachments/abc.png"
    );
-   deleteStorageObject.mockResolvedValue(undefined);
+   deleteStorageObject.mockResolvedValue(true);
    isFeedbackAttachmentReferenced.mockResolvedValue(false);
    listStorageObjects.mockResolvedValue(emptyWindow);
    readStorageText.mockResolvedValue(null);
@@ -265,6 +265,23 @@ describe("discardFeedbackAttachment", () => {
    });
 });
 
+describe("expired attachments that are already linked to feedback", () => {
+   it("fail verification but are never deleted by the guarded cleanup", async () => {
+      const path = "feedback-attachments/linked.png";
+      getStorageObjectInfo.mockResolvedValueOnce({
+         sizeBytes: 1024,
+         contentType: "image/png",
+         createdAt: minutesAgoIso(90),
+      });
+      isFeedbackAttachmentReferenced.mockResolvedValue(true);
+
+      await expect(verifyFeedbackAttachment(path)).resolves.toBeNull();
+      await discardFeedbackAttachment(path);
+
+      expect(deleteStorageObject).not.toHaveBeenCalled();
+   });
+});
+
 describe("sweepOrphanedFeedbackAttachments", () => {
    const now = new Date("2026-12-09T12:00:00.000Z");
    const old = "2026-12-09T08:00:00.000Z";
@@ -295,7 +312,9 @@ describe("sweepOrphanedFeedbackAttachments", () => {
          scanned: 4,
          candidates: 2,
          deleted: 1,
+         failed: 0,
          nextOffset: 0,
+         cursorSaved: true,
       });
       expect(deleteStorageObject).toHaveBeenCalledTimes(1);
       expect(deleteStorageObject).toHaveBeenCalledWith(
@@ -322,7 +341,9 @@ describe("sweepOrphanedFeedbackAttachments", () => {
          scanned: 0,
          candidates: 0,
          deleted: 0,
+         failed: 0,
          nextOffset: 0,
+         cursorSaved: true,
       });
       expect(deleteStorageObject).not.toHaveBeenCalled();
    });
@@ -417,6 +438,34 @@ describe("sweepOrphanedFeedbackAttachments", () => {
          { offset: 0 }
       );
       expect(result.deleted).toBe(1);
+   });
+
+   it("counts only confirmed deletions and reports failures separately", async () => {
+      listStorageObjects.mockResolvedValue({
+         objects: [
+            { name: "gone.png", createdAt: old },
+            { name: "stuck.png", createdAt: old },
+         ],
+         entriesRead: 2000,
+         reachedEnd: false,
+      });
+      deleteStorageObject.mockImplementation(async (path: string) =>
+         path.endsWith("gone.png")
+      );
+
+      const result = await sweepOrphanedFeedbackAttachments({ now });
+
+      expect(result).toMatchObject({ deleted: 1, failed: 1 });
+      // Only the confirmed removal shifts the window; the failed one stays put.
+      expect(result.nextOffset).toBe(1999);
+   });
+
+   it("reports when the cursor could not be saved", async () => {
+      writeStorageText.mockResolvedValue(false);
+
+      const result = await sweepOrphanedFeedbackAttachments({ now });
+
+      expect(result.cursorSaved).toBe(false);
    });
 
    it("ignores a corrupt cursor and starts from 0", async () => {

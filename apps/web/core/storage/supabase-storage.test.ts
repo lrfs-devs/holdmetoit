@@ -245,14 +245,21 @@ describe("feedback attachment storage", () => {
       ).toBeNull();
    });
 
-   it("deletes objects and swallows storage errors", async () => {
-      await deleteStorageObject("feedback-attachments/abc.mp4");
+   it("reports whether a deletion succeeded and never throws", async () => {
+      await expect(
+         deleteStorageObject("feedback-attachments/abc.mp4")
+      ).resolves.toBe(true);
       expect(remove).toHaveBeenCalledWith(["feedback-attachments/abc.mp4"]);
+
+      remove.mockResolvedValueOnce({ error: { message: "denied" } });
+      await expect(
+         deleteStorageObject("feedback-attachments/abc.mp4")
+      ).resolves.toBe(false);
 
       vi.spyOn(console, "error").mockImplementation(() => {});
       remove.mockRejectedValue(new Error("network"));
       await expect(
          deleteStorageObject("feedback-attachments/abc.mp4")
-      ).resolves.toBeUndefined();
+      ).resolves.toBe(false);
    });
 });

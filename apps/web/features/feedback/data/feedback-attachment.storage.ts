@@ -101,9 +101,14 @@ export async function discardFeedbackAttachment(path: string): Promise<void> {
 export interface OrphanSweepResult {
    scanned: number;
    candidates: number;
+   /** Objects whose removal storage confirmed. */
    deleted: number;
+   /** Orphans whose removal failed; they are retried on a later cycle. */
+   failed: number;
    /** Offset the next run resumes from (0 after reaching the end). */
    nextOffset: number;
+   /** False when the resume offset could not be saved (progress is stuck). */
+   cursorSaved: boolean;
 }
 
 /**
@@ -143,10 +148,14 @@ export async function sweepOrphanedFeedbackAttachments(
    const orphans = candidates.filter((path) => !referenced.has(path));
 
    let deleted = 0;
+   let failed = 0;
    for (const path of orphans) {
       if (await isFeedbackAttachmentReferenced(path)) continue;
-      await deleteStorageObject(path);
-      deleted += 1;
+      if (await deleteStorageObject(path)) {
+         deleted += 1;
+      } else {
+         failed += 1;
+      }
    }
 
    const nextOffset = nextSweepOffset({
@@ -155,7 +164,7 @@ export async function sweepOrphanedFeedbackAttachments(
       deleted,
       reachedEnd: window.reachedEnd,
    });
-   await writeStorageText(
+   const cursorSaved = await writeStorageText(
       cursorPath,
       serializeSweepCursor(nextOffset),
       "application/json"
@@ -165,6 +174,8 @@ export async function sweepOrphanedFeedbackAttachments(
       scanned: window.objects.length,
       candidates: candidates.length,
       deleted,
+      failed,
       nextOffset,
+      cursorSaved,
    };
 }

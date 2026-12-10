@@ -39,6 +39,22 @@ export async function GET(request: Request) {
       logger.info(logEvents.feedbackAttachmentOrphansSwept, {
          context: { ...result },
       });
+
+      if (!result.cursorSaved) {
+         // Without the saved offset the next run rescans the same window.
+         logger.warn(logEvents.feedbackAttachmentSweepCursorFailed, {
+            context: { ...result },
+         });
+         return NextResponse.json(
+            {
+               ok: false,
+               error: "Sweep finished but its progress cursor could not be saved.",
+               ...result,
+            },
+            { status: 500 }
+         );
+      }
+
       return NextResponse.json({ ok: true, ...result });
    } catch (error) {
       logger.error(logEvents.storageCleanupSkipped, { error });

@@ -283,11 +283,15 @@ export async function getStorageObjectInfo(
    };
 }
 
-/** Deletes a single object. Fail-soft: storage cleanup never breaks a flow. */
+/**
+ * Deletes a single object. Fail-soft: storage cleanup never breaks a flow, so
+ * errors are logged and reported as `false` instead of thrown. Interactive
+ * callers can ignore the result; the orphan sweep counts only `true`.
+ */
 export async function deleteStorageObject(
    path: string,
    config = getStorageConfig()
-): Promise<void> {
+): Promise<boolean> {
    try {
       const { error } = await getSupabaseAdminClient(config)
          .storage.from(config.bucket)
@@ -296,9 +300,12 @@ export async function deleteStorageObject(
          logger.warn(logEvents.storageCleanupSkipped, {
             context: { path, reason: error.message },
          });
+         return false;
       }
+      return true;
    } catch (error) {
       logger.error(logEvents.storageCleanupSkipped, { error });
+      return false;
    }
 }
 

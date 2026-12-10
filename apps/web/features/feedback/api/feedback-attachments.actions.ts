@@ -102,7 +102,11 @@ export async function requestFeedbackAttachmentUploadAction(
    }
 }
 
-/** Verifies an uploaded object and deletes it when validation fails. */
+/**
+ * Verifies an uploaded object and discards it when validation fails. Cleanup is
+ * reference-guarded: an object already linked to feedback is rejected (for
+ * example once it is past the link window) but never deleted.
+ */
 export async function confirmFeedbackAttachmentAction(input: {
    path: string;
 }): Promise<FeedbackAttachmentActionResult<VerifiedFeedbackAttachment>> {
@@ -117,10 +121,7 @@ export async function confirmFeedbackAttachmentAction(input: {
 
       const verified = await verifyFeedbackAttachment(input.path);
       if (!verified) {
-         const { folder } = getFeedbackAttachmentsUrlConfig();
-         if (parseFeedbackAttachmentPath(input.path, folder)) {
-            await deleteStorageObject(input.path);
-         }
+         await discardFeedbackAttachment(input.path);
          logger.warn(logEvents.feedbackAttachmentRejected, {
             context: { path: input.path },
          });

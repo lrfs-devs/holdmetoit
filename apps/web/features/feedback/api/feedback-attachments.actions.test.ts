@@ -125,19 +125,21 @@ describe("confirmFeedbackAttachmentAction", () => {
       expect(result).toEqual({ ok: true, data: verified });
    });
 
-   it("deletes managed objects that fail verification", async () => {
+   it("discards objects that fail verification through the reference-guarded path", async () => {
       verifyFeedbackAttachment.mockResolvedValue(null);
       const result = await confirmFeedbackAttachmentAction({
          path: "feedback-attachments/abc.png",
       });
 
       expect(result).toMatchObject({ ok: false, code: "INVALID_INPUT" });
-      expect(deleteStorageObject).toHaveBeenCalledWith(
+      expect(discardFeedbackAttachment).toHaveBeenCalledWith(
          "feedback-attachments/abc.png"
       );
+      // Never an unguarded delete: a linked object that merely expired must survive.
+      expect(deleteStorageObject).not.toHaveBeenCalled();
    });
 
-   it("never deletes unmanaged paths", async () => {
+   it("never issues an unguarded delete for unmanaged paths", async () => {
       verifyFeedbackAttachment.mockResolvedValue(null);
       await confirmFeedbackAttachmentAction({ path: "../secret.png" });
       expect(deleteStorageObject).not.toHaveBeenCalled();

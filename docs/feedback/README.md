@@ -67,14 +67,14 @@ Only `ready` drafts are submitted. Submitting is blocked while any draft is `upl
 | Magic bytes match the path extension                         | `null`                                             |
 | Otherwise                                                    | Returns `{ path, url, kind, mimeType, sizeBytes }` |
 
-`POST /api/feedback` repeats every check and rejects the whole submission if any path fails (best-effort deletes the offending managed object). Attachments are rejected outright when `type === "enhancement"`.
+`POST /api/feedback` repeats every check and rejects the whole submission if any path fails (best-effort, reference-guarded discard of the offending managed object: an object already linked to feedback is rejected but never deleted). Attachments are rejected outright when `type === "enhancement"`.
 
 ### 2.3 Key decisions
 
 - **Signed direct uploads** instead of proxying bytes through Next (Vercel request ceiling).
 - **Attachments require login.** Guests can still submit text-only reports; a guest dropping a file sees an "Upload failed" draft with a sign-in message. CAPTCHA was rejected because it would add a dependency outside the locked stack (`AGENTS.md` §6.1).
 - **Unlinked uploads can be linked for 60 minutes and are deleted after 120.** `verifyFeedbackAttachment` rejects uploads older than `FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES` (60, from storage `createdAt`; unknown times are rejected), while the sweep only deletes uploads older than `FEEDBACK_ORPHAN_MIN_AGE_MINUTES` (120). The two windows never overlap, so a sweep cannot delete media that a concurrent submission has just verified and is about to link. A user who keeps the dialog open for over an hour gets the existing "invalid or expired, please re-upload" error. Tradeoff: this needs no new table; an atomic claim row would remove the time dependency but needs a migration.
-- **Stored `Content-Type` must match the path extension.** The type is chosen by the uploading client, so `verifyFeedbackAttachment` compares it (lowercased, parameters stripped, `null` rejected) with the MIME type implied by the extension before sniffing bytes. A mismatch fails verification, and the confirm action deletes the object.
+- **Stored `Content-Type` must match the path extension.** The type is chosen by the uploading client, so `verifyFeedbackAttachment` compares it (lowercased, parameters stripped, `null` rejected) with the MIME type implied by the extension before sniffing bytes. A mismatch fails verification, and the confirm action discards the object (reference-guarded).
 - **Paths, not URLs, are submitted.** The public URL is derived server-side from the configured bucket/folder.
 - **First image is embedded inline in Discord; videos are links.** Discord cannot inline-play arbitrary video URLs without a multipart file upload.
 - **MOV is allowed** for iPhone camera-library uploads; it is treated as a video link.
@@ -247,7 +247,7 @@ discardFeedbackAttachmentAction({ path });
 // → { ok: true } (idempotent; never deletes a persisted attachment)
 ```
 
-`requestFeedbackAttachmentUploadAction` requires a session and returns `{ ok: false, code: "UNAUTHORIZED" }` for guests. `confirm` and `discard` do not require a session: they only act on managed paths, `confirm` deletes on failed verification, and `discard` never deletes a referenced attachment. There is no rate limiter (in-memory limiting was removed). All three return discriminated results and never throw across the action boundary.
+`requestFeedbackAttachmentUploadAction` requires a session and returns `{ ok: false, code: "UNAUTHORIZED" }` for guests. `confirm` and `discard` do not require a session: they only act on managed paths, `confirm` and the submit route clean up failed verifications through the reference-guarded `discardFeedbackAttachment`, so an expired but already-linked object is rejected and never deleted. There is no rate limiter (in-memory limiting was removed). All three return discriminated results and never throw across the action boundary.
 
 ### 4.3 Storage helpers
 
@@ -300,7 +300,7 @@ const verified = await uploadFeedbackAttachment(file, {
 2. Per-object size limit is **≥ 50 MB**.
 3. Storage CORS allows `PUT` from the web origin (Supabase's default is `*`).
 4. No explicit folder creation is needed; `feedback-attachments/` appears on first upload.
-5. Recommended (dashboard setting, not enforced by code): set the bucket's allowed MIME types to the seven types in §1.1 and its file size limit to 50 MB, so Supabase rejects other uploads itself. Check an existing object with `curl -I <public url>` for `X-Content-Type-Options: nosniff`; if absent, ask Supabase support or serve attachments through a proxy before relying on it.
+5. Recommended (dashboard setting, not enforced by code): set the bucket's allowed MIME types to the seven types in §1.1 plus `application/json` (the orphan sweep stores its progress cursor as JSON; bucket restrictions also apply to service-role writes, and without it every cursor write fails and the cron route returns 500) and its file size limit to 50 MB, so Supabase rejects other uploads itself. Check an existing object with `curl -I <public url>` for `X-Content-Type-Options: nosniff`; if absent, ask Supabase support or serve attachments through a proxy before relying on it.
 
 ### 4.6 Manual verification
 
@@ -350,7 +350,7 @@ const verified = await uploadFeedbackAttachment(file, {
 - Progress: each run resumes from an offset stored in `feedback-attachments/_sweep-cursor.json` (not a managed file name, so it is never selected or deletable through the feedback flow). The next offset is the start plus entries read minus objects deleted, and wraps to 0 at the end of the folder, so retained uploads at the front cannot hide older orphans further in. A missing or corrupt cursor restarts from 0. Deletions that fail silently can shift the window slightly; the next cycle covers any skipped object.
 - Scheduling note: Vercel applies new environment variables only to new deployments. Set `CRON_SECRET` before (or redeploy after) the deployment that adds the `vercel.json` cron entry, and run the manual check only after that deployment is live.
 - Scheduling is deployment config, not code. To run it daily on Vercel, add to `vercel.json` (and set `CRON_SECRET` in the project's environment): `{ "crons": [{ "path": "/api/cron/feedback-attachments", "schedule": "0 3 * * *" }] }`.
-- Manual run: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/feedback-attachments` returns `{ ok, scanned, candidates, deleted, nextOffset }`.
+- Manual run: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/feedback-attachments` returns `{ ok, scanned, candidates, deleted, failed, nextOffset, cursorSaved }`. `deleted` counts only removals storage confirmed; `failed` counts orphans whose removal failed (retried on a later cycle). If the resume offset cannot be saved the route returns `500` with `ok: false`, so the cron run is not reported as successful.
 
 ---
 
