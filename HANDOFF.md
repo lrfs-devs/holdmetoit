@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 230 — Fractional Weekly Challenge Targets on `issue331`)
+> **Last Updated:** 2026-12-11 (Session 231 — Profile Page Fixes & Study Activity Heatmap on `issue340_profile_page_fixes`)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -3427,3 +3427,13 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
       - `npm run lint:web`: ✅ 0 errors (11 pre-existing warnings).
       - `npm run test:web`: ✅ 278 test files (2,942 tests) passing.
 - **NEXT STEP:** Apply migrations `20261207000000_add_cap_challenge_hours_at_target`, `20261207010000_restore_mandatory_feedback_flag`, and `20261208000000_cap_legacy_locked_challenges` (`npm run db:migrate` + `npm run db:seed:flags` if `mandatory_feedback_v1` is not yet in DB) to target databases.
+
+### Session 231 — 2026-12-11 (fix(profile): default overview tab, pokemon gating & study activity heatmap — on `issue340_profile_page_fixes`)
+
+- **Context & Objectives:** Address GitHub Issue `#340` on scholar profiles (`/@[userHandle]`): open Overview by default, remove the redundant leaderboard back-link in Challenge History, gate Pokédex Collection behind `FEATURE_FLAG_KEYS.pokemon`, and add a GitHub-style daily study activity heatmap with hover/focus/tap day readouts.
+- **Changes Completed:**
+   1. **Default Tab & URL Sync (`apps/web/app/[userHandle]/page.tsx`, `global-profile-view.tsx`):** Separated URL-requested `selectedChallengeId` from snapshot preloading (`snapshotChallengeId`) so `/@username` opens **Overview** by default while keeping `initialChallengeSnapshot` preloaded, and synced tab switches cleanly via `window.history.replaceState`.
+   2. **Challenge History Cleanup & Feature Flag Gating (`global-profile-view.tsx`, `app/[userHandle]/page.tsx`):** Removed `back-to-challenge-link` from Challenge History (`View Full Challenge Cockpit` stays in `ChallengeSnapshot`) and gated `pokedex-collection-card` behind `FEATURE_FLAG_KEYS.pokemon`.
+   3. **GitHub-Style Study Heatmap (`study-heatmap.ts`, `global-profile.repository.ts`, `study-activity-heatmap.tsx`):** Added pure UTC 53-week heatmap grid builder (`0..4` intensity levels), reused `participations[].dailyStudyLogs` in `getGlobalUserProfile` to aggregate daily study seconds without extra queries, and rendered `StudyActivityHeatmap` on Overview with semantic tokens, horizontal mobile scrolling, and an unclipped floating tooltip.
+   4. **Docs & Tests:** Added `study-heatmap.test.ts`, `study-activity-heatmap.test.tsx`, `docs/profile/README.md`, and updated `global-profile.repository.test.ts`, `global-profile-view.test.tsx`, `app/[userHandle]/page.test.tsx`, and `CHANGELOG.md`.
+- **NEXT STEP:** Open PR from `issue340_profile_page_fixes` to `dev` once CI checks pass.

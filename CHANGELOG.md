@@ -5,6 +5,16 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-11
+
+### Profile Overview default tab & daily study activity heatmap [user]
+
+Opening a scholar profile (`/@username`) now defaults to the **Overview** tab instead of Challenge History, removes the redundant "Back to Challenge Leaderboard" link from Challenge History, and adds a GitHub-style 53-week **Study Activity** heatmap on Overview showing each day's study duration on hover or tap.
+
+### Gate Pokédex profile card behind pokemon feature flag [internal]
+
+Evaluated `FEATURE_FLAG_KEYS.pokemon` (`pokemon_system_v1`) on `/@[userHandle]` and gated the `Pokédex Collection` career card in `GlobalProfileView` behind `isPokemonEnabled` (`GH #340`).
+
 ## 2026-12-09
 
 ### Sign in to attach files to bug reports [user]
