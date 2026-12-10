@@ -29,6 +29,7 @@ import type { ParticipantStatsViewModel } from "../domain/participant-stats.type
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { EditUsernameDialog } from "@/features/auth/presentation/edit-username-dialog";
 import { ChallengeSnapshot } from "./challenge-snapshot";
+import { StudyActivityHeatmap } from "./study-activity-heatmap";
 import { EmptyState } from "@/components/state/empty-state";
 import { CockpitSkeleton } from "@/components/state/cockpit-skeleton";
 import { YptSettingsCard } from "@/features/ypt/presentation/ypt-settings-card";
@@ -432,6 +433,9 @@ export function GlobalProfileView({
                      )}
                   </div>
                </div>
+
+               {/* GitHub-Style Daily Study Activity Heatmap */}
+               <StudyActivityHeatmap studyActivity={profile.studyActivity} />
 
                {/* Recent Challenge Spotlight / Call to Action */}
                {challengeHistory.length > 0 ? (

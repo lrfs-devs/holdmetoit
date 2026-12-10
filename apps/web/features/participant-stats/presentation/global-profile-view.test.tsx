@@ -203,6 +203,20 @@ describe("GlobalProfileView", () => {
       expect(html).toContain("19 Pokémon");
    });
 
+   it("renders the Study Activity heatmap on the Overview tab", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView
+            profile={{
+               ...mockProfile,
+               studyActivity: [{ date: "2026-12-10", durationSeconds: 14400 }],
+            }}
+         />
+      );
+
+      expect(html).toContain('data-testid="overview-content"');
+      expect(html).toContain('data-testid="study-activity-heatmap"');
+   });
+
    it("renders Settings tab for profile owner and omits sync avatar button", () => {
       const html = renderToStaticMarkup(
          <GlobalProfileView profile={mockProfile} isOwnProfile={true} />
