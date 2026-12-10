@@ -115,6 +115,17 @@ export function GlobalProfileView({
       return "overview";
    });
 
+   // Challenge selection and snapshot state
+   const defaultChallengeId =
+      selectedChallengeId || challengeHistory[0]?.challengeId || "";
+
+   const [currentChallengeId, setCurrentChallengeId] =
+      useState<string>(defaultChallengeId);
+   const [currentSnapshot, setCurrentSnapshot] =
+      useState<ParticipantStatsViewModel | null>(initialChallengeSnapshot);
+   const [isPending, startTransition] = useTransition();
+   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+
    const handleTabChange = (nextTab: "overview" | "history" | "settings") => {
       if (nextTab === "settings" && !isOwnProfile) return;
       setActiveTab(nextTab);
@@ -127,7 +138,9 @@ export function GlobalProfileView({
             url.searchParams.delete("view");
          } else {
             url.searchParams.set("tab", nextTab);
-            if (nextTab === "settings") {
+            if (nextTab === "history" && currentChallengeId) {
+               url.searchParams.set("challengeId", currentChallengeId);
+            } else if (nextTab === "settings") {
                url.searchParams.delete("challengeId");
                url.searchParams.delete("view");
             }
@@ -139,17 +152,6 @@ export function GlobalProfileView({
          );
       }
    };
-
-   // Challenge selection and snapshot state
-   const defaultChallengeId =
-      selectedChallengeId || challengeHistory[0]?.challengeId || "";
-
-   const [currentChallengeId, setCurrentChallengeId] =
-      useState<string>(defaultChallengeId);
-   const [currentSnapshot, setCurrentSnapshot] =
-      useState<ParticipantStatsViewModel | null>(initialChallengeSnapshot);
-   const [isPending, startTransition] = useTransition();
-   const [snapshotError, setSnapshotError] = useState<string | null>(null);
 
    const handleChallengeChange = (newChallengeId: string) => {
       setCurrentChallengeId(newChallengeId);
@@ -503,7 +505,7 @@ export function GlobalProfileView({
                {!isAuthorizedHistory ? (
                   <EmptyState
                      title="Private Challenge History"
-                     description="Detailed challenge performance, targets, and day-by-day study history are only visible to accepted friends and administrators."
+                     description="Detailed challenge performance, targets, and challenge-specific daily study logs are only visible to accepted friends and administrators."
                   />
                ) : challengeHistory.length === 0 ? (
                   <EmptyState

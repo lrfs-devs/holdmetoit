@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GlobalProfileView } from "./global-profile-view";
 import type { GlobalUserProfile } from "../domain/global-profile.types";
 
@@ -67,6 +69,10 @@ vi.mock("@/features/preferences/presentation/audio-settings-card", () => ({
 }));
 
 describe("GlobalProfileView", () => {
+   afterEach(() => {
+      cleanup();
+   });
+
    const mockProfile: GlobalUserProfile = {
       user: {
          id: "user_alice",
@@ -298,6 +304,40 @@ describe("GlobalProfileView", () => {
 
       expect(html).toContain('data-testid="history-content"');
       expect(html).not.toContain('data-testid="back-to-challenge-link"');
+      mockSearchParams = new URLSearchParams();
+   });
+
+   it("restores challengeId when switching back to Challenge History after Overview cleans URL params", () => {
+      window.history.replaceState(
+         null,
+         "",
+         "/@alicescholar?challengeId=chal_recent&tab=history"
+      );
+
+      render(
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+
+      fireEvent.click(screen.getByTestId("tab-overview"));
+      expect(window.location.search).toBe("");
+
+      fireEvent.click(screen.getByTestId("tab-history"));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("tab")).toBe("history");
+      expect(params.get("challengeId")).toBe("chal_recent");
+   });
+
+   it("clarifies that private history restricts challenge-specific daily study logs while overview heatmap stays visible", () => {
+      mockSearchParams = new URLSearchParams("tab=history");
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
+      );
+
+      expect(html).toContain("Private Challenge History");
+      expect(html).toContain("challenge-specific daily study logs");
       mockSearchParams = new URLSearchParams();
    });
 });
