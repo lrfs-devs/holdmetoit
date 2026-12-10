@@ -144,31 +144,30 @@ export default async function ScholarProfilePage({
    });
 
    let initialSnapshot: ParticipantStatsViewModel | null = null;
-   let selectedChallengeId = query.challengeId;
+   const requestedChallengeMatch = query.challengeId
+      ? profile.challengeHistory.find(
+           (c) => c.challengeId === query.challengeId
+        )
+      : undefined;
+   const selectedChallengeId = requestedChallengeMatch?.challengeId;
+   const snapshotChallengeId =
+      selectedChallengeId ?? profile.challengeHistory[0]?.challengeId;
 
-   if (isAuthorizedHistory && profile.challengeHistory.length > 0) {
-      const match = profile.challengeHistory.find(
-         (c) => c.challengeId === selectedChallengeId
+   if (isAuthorizedHistory && snapshotChallengeId) {
+      initialSnapshot = await getChallengeSnapshotForUser(
+         targetUserId,
+         snapshotChallengeId,
+         {
+            currentUserId: session.user.id,
+            isAdmin: hasAdminPrivileges(session.user.role),
+         }
       );
-      if (!match) {
-         selectedChallengeId = profile.challengeHistory[0].challengeId;
-      }
-
-      if (selectedChallengeId) {
-         initialSnapshot = await getChallengeSnapshotForUser(
-            targetUserId,
-            selectedChallengeId,
-            {
-               currentUserId: session.user.id,
-               isAdmin: hasAdminPrivileges(session.user.role),
-            }
-         );
-      }
    }
 
-   const isGlobalLeaderboardEnabled = await isFeatureEnabled(
-      FEATURE_FLAG_KEYS.globalLeaderboard
-   );
+   const [isGlobalLeaderboardEnabled, isPokemonEnabled] = await Promise.all([
+      isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+      isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
+   ]);
 
    return (
       <GlobalProfileView
@@ -180,6 +179,7 @@ export default async function ScholarProfilePage({
          viewerRole={session.user.role}
          initialYptId={isOwnProfile ? profile.user.yptId : undefined}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
+         isPokemonEnabled={isPokemonEnabled}
       />
    );
 }

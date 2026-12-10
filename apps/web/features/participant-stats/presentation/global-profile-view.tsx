@@ -18,7 +18,6 @@ import {
    Shield,
    Share2,
    Check,
-   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { buildUserProfileUrl } from "../domain/profile-url";
@@ -58,6 +57,7 @@ export interface GlobalProfileViewProps {
    viewerRole?: string | null;
    initialYptId?: string | null;
    isGlobalLeaderboardEnabled?: boolean;
+   isPokemonEnabled?: boolean;
 }
 
 export function GlobalProfileView({
@@ -68,6 +68,7 @@ export function GlobalProfileView({
    isOwnProfile = false,
    initialYptId,
    isGlobalLeaderboardEnabled = true,
+   isPokemonEnabled = false,
 }: GlobalProfileViewProps) {
    const router = useRouter();
    const searchParams = useSearchParams();
@@ -112,6 +113,31 @@ export function GlobalProfileView({
       if (selectedChallengeId) return "history";
       return "overview";
    });
+
+   const handleTabChange = (nextTab: "overview" | "history" | "settings") => {
+      if (nextTab === "settings" && !isOwnProfile) return;
+      setActiveTab(nextTab);
+
+      if (typeof window !== "undefined") {
+         const url = new URL(window.location.href);
+         if (nextTab === "overview") {
+            url.searchParams.delete("tab");
+            url.searchParams.delete("challengeId");
+            url.searchParams.delete("view");
+         } else {
+            url.searchParams.set("tab", nextTab);
+            if (nextTab === "settings") {
+               url.searchParams.delete("challengeId");
+               url.searchParams.delete("view");
+            }
+         }
+         window.history.replaceState(
+            null,
+            "",
+            `${url.pathname}${url.search}${url.hash}`
+         );
+      }
+   };
 
    // Challenge selection and snapshot state
    const defaultChallengeId =
@@ -252,7 +278,7 @@ export function GlobalProfileView({
          <div className="flex items-center gap-2 border-b border-border-default pb-2">
             <button
                type="button"
-               onClick={() => setActiveTab("overview")}
+               onClick={() => handleTabChange("overview")}
                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                   activeTab === "overview"
                      ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -266,7 +292,7 @@ export function GlobalProfileView({
 
             <button
                type="button"
-               onClick={() => setActiveTab("history")}
+               onClick={() => handleTabChange("history")}
                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                   activeTab === "history"
                      ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -286,7 +312,7 @@ export function GlobalProfileView({
             {isOwnProfile && (
                <button
                   type="button"
-                  onClick={() => setActiveTab("settings")}
+                  onClick={() => handleTabChange("settings")}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                      activeTab === "settings"
                         ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -386,19 +412,24 @@ export function GlobalProfileView({
                         </p>
                      </div>
 
-                     {/* Pokédex Collection */}
-                     <div className="rounded-2xl border border-border-default bg-surface-primary p-5 space-y-1.5 shadow-md">
-                        <span className="text-xs text-text-tertiary flex items-center gap-1.5">
-                           <Sparkles className="h-3.5 w-3.5 text-yellow-400" />
-                           Pokédex Collection
-                        </span>
-                        <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-white">
-                           {careerStats.pokedexCount} Pokémon
-                        </p>
-                        <p className="text-xs text-text-tertiary">
-                           Collected through daily study rewards
-                        </p>
-                     </div>
+                     {/* Pokédex Collection — gated behind pokemon feature flag */}
+                     {isPokemonEnabled && (
+                        <div
+                           className="rounded-2xl border border-border-default bg-surface-primary p-5 space-y-1.5 shadow-md"
+                           data-testid="pokedex-collection-card"
+                        >
+                           <span className="text-xs text-text-tertiary flex items-center gap-1.5">
+                              <Sparkles className="h-3.5 w-3.5 text-yellow-400" />
+                              Pokédex Collection
+                           </span>
+                           <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-white">
+                              {careerStats.pokedexCount} Pokémon
+                           </p>
+                           <p className="text-xs text-text-tertiary">
+                              Collected through daily study rewards
+                           </p>
+                        </div>
+                     )}
                   </div>
                </div>
 
@@ -412,7 +443,7 @@ export function GlobalProfileView({
                         <Button
                            variant="outline"
                            size="sm"
-                           onClick={() => setActiveTab("history")}
+                           onClick={() => handleTabChange("history")}
                            className="text-xs rounded-xl"
                         >
                            Browse Full History
@@ -484,28 +515,6 @@ export function GlobalProfileView({
                   />
                ) : (
                   <div className="space-y-6">
-                     {currentChallengeId && (
-                        <div className="flex items-center justify-between">
-                           <Link
-                              href={
-                                 searchParams?.get("view")
-                                    ? `/challenge/${currentChallengeId}?tab=leaderboard&view=${encodeURIComponent(searchParams.get("view")!)}`
-                                    : `/challenge/${currentChallengeId}?tab=leaderboard`
-                              }
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-tertiary hover:text-white transition-colors"
-                              data-testid="back-to-challenge-link"
-                           >
-                              <ArrowLeft className="h-3.5 w-3.5" />
-                              <span>
-                                 Back to{" "}
-                                 {currentSnapshot?.profile.challengeTitle
-                                    ? `${currentSnapshot.profile.challengeTitle} Leaderboard`
-                                    : "Challenge Leaderboard"}
-                              </span>
-                           </Link>
-                        </div>
-                     )}
-
                      {/* Selector Bar */}
                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-border-default bg-surface-primary">
                         <div className="min-w-0">
