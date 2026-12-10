@@ -62,6 +62,7 @@ Only `ready` drafts are submitted. Submitting is blocked while any draft is `upl
 | Object exists (`storage.info`)                               | `null`                                             |
 | `0 < size <= per-kind cap`                                   | `null`                                             |
 | Stored `Content-Type` equals the extension's MIME type       | `null` (client-chosen type can no longer diverge)  |
+| Upload is at most 60 minutes old (storage `createdAt`)       | `null` (expired; the user re-uploads)              |
 | Range GET returns `206`                                      | `null`                                             |
 | Magic bytes match the path extension                         | `null`                                             |
 | Otherwise                                                    | Returns `{ path, url, kind, mimeType, sizeBytes }` |
@@ -72,6 +73,7 @@ Only `ready` drafts are submitted. Submitting is blocked while any draft is `upl
 
 - **Signed direct uploads** instead of proxying bytes through Next (Vercel request ceiling).
 - **Attachments require login.** Guests can still submit text-only reports; a guest dropping a file sees an "Upload failed" draft with a sign-in message. CAPTCHA was rejected because it would add a dependency outside the locked stack (`AGENTS.md` §6.1).
+- **Unlinked uploads can be linked for 60 minutes and are deleted after 120.** `verifyFeedbackAttachment` rejects uploads older than `FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES` (60, from storage `createdAt`; unknown times are rejected), while the sweep only deletes uploads older than `FEEDBACK_ORPHAN_MIN_AGE_MINUTES` (120). The two windows never overlap, so a sweep cannot delete media that a concurrent submission has just verified and is about to link. A user who keeps the dialog open for over an hour gets the existing "invalid or expired, please re-upload" error. Tradeoff: this needs no new table; an atomic claim row would remove the time dependency but needs a migration.
 - **Stored `Content-Type` must match the path extension.** The type is chosen by the uploading client, so `verifyFeedbackAttachment` compares it (lowercased, parameters stripped, `null` rejected) with the MIME type implied by the extension before sniffing bytes. A mismatch fails verification, and the confirm action deletes the object.
 - **Paths, not URLs, are submitted.** The public URL is derived server-side from the configured bucket/folder.
 - **First image is embedded inline in Discord; videos are links.** Discord cannot inline-play arbitrary video URLs without a multipart file upload.
@@ -344,15 +346,18 @@ const verified = await uploadFeedbackAttachment(file, {
 `GET /api/cron/feedback-attachments` deletes uploads in the feedback folder that are older than `FEEDBACK_ORPHAN_MIN_AGE_MINUTES` (120) and not referenced by any `FeedbackAttachment` row.
 
 - Auth: `Authorization: Bearer <CRON_SECRET>` (Vercel Cron sends this automatically). The route returns `503` when `CRON_SECRET` is unset and `401` for a wrong token.
-- Logic: `selectOrphanCandidates` (pure, `domain/`) picks old managed files; `sweepOrphanedFeedbackAttachments` (`data/`) lists the folder (capped at 2,000 objects per run, oldest first), drops referenced paths with one query, then re-checks each path before deleting, so a submission landing mid-sweep is never broken.
+- Logic: `selectOrphanCandidates` (pure, `domain/`) picks old managed files; `sweepOrphanedFeedbackAttachments` (`data/`) reads one window of the folder (up to 2,000 entries, oldest first), drops referenced paths with one query, re-checks each path, and deletes the rest. Safety against a concurrent submission comes from the link window (60 min) being shorter than the sweep age (120 min); the re-check is an extra guard.
+- Progress: each run resumes from an offset stored in `feedback-attachments/_sweep-cursor.json` (not a managed file name, so it is never selected or deletable through the feedback flow). The next offset is the start plus entries read minus objects deleted, and wraps to 0 at the end of the folder, so retained uploads at the front cannot hide older orphans further in. A missing or corrupt cursor restarts from 0. Deletions that fail silently can shift the window slightly; the next cycle covers any skipped object.
+- Scheduling note: Vercel applies new environment variables only to new deployments. Set `CRON_SECRET` before (or redeploy after) the deployment that adds the `vercel.json` cron entry, and run the manual check only after that deployment is live.
 - Scheduling is deployment config, not code. To run it daily on Vercel, add to `vercel.json` (and set `CRON_SECRET` in the project's environment): `{ "crons": [{ "path": "/api/cron/feedback-attachments", "schedule": "0 3 * * *" }] }`.
-- Manual run: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/feedback-attachments` returns `{ ok, scanned, candidates, deleted }`.
+- Manual run: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/feedback-attachments` returns `{ ok, scanned, candidates, deleted, nextOffset }`.
 
 ---
 
 ## 5. Security & Authorization Rules
 
-- **Uploads require login.** Anonymous callers cannot obtain signed upload URLs. Text-only feedback remains open to guests. There is no per-user quota yet; abuse is bounded by the 3-file / size / type caps and the orphan sweep (§4.9).
+- **Uploads require login.** Anonymous callers cannot obtain signed upload URLs. Text-only feedback remains open to guests.
+- **Current abuse limits (and gaps).** The 3-file cap is enforced by the form and at submit, not on signed-URL requests, so a signed-in caller can still request more URLs than that without submitting feedback. Size and type caps apply per object. There is no per-user quota or rate limit. Unlinked uploads are removed only by the orphan sweep (§4.9), and only once an operator has configured its schedule.
 - **No client trust:** MIME and extension are derived from magic bytes; the submitted `path` must match the configured folder and an allow-listed extension.
 - **Signed URLs are short-lived** and single-object (`upsert: false`); the service-role key never reaches the browser.
 - **Discard is reference-guarded:** `isFeedbackAttachmentReferenced(path)` prevents deletion once a `FeedbackAttachment` row exists.
@@ -361,7 +366,7 @@ const verified = await uploadFeedbackAttachment(file, {
 - **GitHub token:** stored server-side only, scoped to a single repository, and never logged, returned, or bundled into client code. Issue content is user-supplied markdown; GitHub itself sanitizes rendered HTML. @mentions only notify accounts with repository access.
 - **Jira credentials:** the API token and email are server-only, used solely for Basic auth against the configured Jira Cloud site, and never logged, returned, or bundled into client code.
 
-Known limitations: there is no per-user upload quota, and a polyglot with a genuine image header uploaded as the matching image type passes verification (it is served as that image type; keep `nosniff` in place).
+Known limitations: there is no per-user upload quota or rate limit, and a polyglot with a genuine image header uploaded as the matching image type passes verification (it is served as that image type; keep `nosniff` in place).
 
 ---
 
@@ -372,4 +377,4 @@ Known limitations: there is no per-user upload quota, and a polyglot with a genu
 3. **Global GA** — current state; bug reports only.
 4. **Decommission & prune** — remove the UI first, keep the actions read-only for a release, then delete `feedback-attachments/` objects, drop the `FeedbackAttachment` table via migration, and remove the folder env var. Remove `GITHUB_TOKEN`/`GITHUB_REPO` (and `JIRA_*` credentials) to stop issue creation independently; the `Feedback.github*` / `Feedback.jira*` columns can stay for historical audit. Feedback rows remain valid without attachments.
 
-**Orphan cleanup:** removal/close/discard handles the common cases. If an upload completes after the tab closes, the object may linger. A future sweeper can list `feedback-attachments/` and delete objects with no matching `FeedbackAttachment.path`; feedback rows are never deleted by this feature.
+**Orphan cleanup:** removal/close/discard handles the common cases. If an upload completes after the tab closes, the object may linger. The scheduled sweep (§4.9) lists `feedback-attachments/` and deletes objects with no matching `FeedbackAttachment.path` once they are older than two hours; feedback rows are never deleted by this feature.

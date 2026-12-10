@@ -295,3 +295,65 @@ export function selectOrphanCandidates(
       })
       .map((object) => `${cleanFolder}/${object.name}`);
 }
+
+/**
+ * Unreferenced uploads can only be linked to feedback while younger than this.
+ * It must stay well below `FEEDBACK_ORPHAN_MIN_AGE_MINUTES`: submission and the
+ * orphan sweep then never act on the same object, so a sweep cannot delete
+ * media that a concurrent submission is about to link.
+ */
+export const FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES = 60;
+
+/** True when an upload is still young enough to be linked to feedback. */
+export function isWithinFeedbackAttachmentLinkWindow(
+   createdAt: string | null | undefined,
+   now: Date,
+   maxAgeMinutes: number = FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES
+): boolean {
+   if (!createdAt) return false;
+   const created = Date.parse(createdAt);
+   if (!Number.isFinite(created)) return false;
+   return now.getTime() - created <= maxAgeMinutes * 60_000;
+}
+
+/** Name of the sweep's progress marker inside the managed folder (not a managed file name). */
+export const FEEDBACK_SWEEP_CURSOR_FILE = "_sweep-cursor.json";
+
+/** Parses a stored sweep offset; anything invalid restarts from 0. */
+export function parseSweepCursor(raw: string | null | undefined): number {
+   if (!raw) return 0;
+   try {
+      const value: unknown = JSON.parse(raw);
+      const offset =
+         value && typeof value === "object"
+            ? (value as { offset?: unknown }).offset
+            : undefined;
+      return typeof offset === "number" &&
+         Number.isInteger(offset) &&
+         offset >= 0
+         ? offset
+         : 0;
+   } catch {
+      return 0;
+   }
+}
+
+export function serializeSweepCursor(offset: number): string {
+   return JSON.stringify({ offset: Math.max(0, Math.floor(offset)) });
+}
+
+/**
+ * Where the next sweep resumes. Reaching the end of the folder wraps to 0.
+ * Otherwise the window start advances by the entries read, minus the objects
+ * deleted from it (deletions shift later entries down), so every object is
+ * eventually visited even when the oldest ones are all retained.
+ */
+export function nextSweepOffset(input: {
+   startOffset: number;
+   entriesRead: number;
+   deleted: number;
+   reachedEnd: boolean;
+}): number {
+   if (input.reachedEnd) return 0;
+   return Math.max(0, input.startOffset + input.entriesRead - input.deleted);
+}

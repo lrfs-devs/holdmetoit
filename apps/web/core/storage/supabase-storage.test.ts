@@ -51,7 +51,11 @@ beforeEach(() => {
       error: null,
    });
    info.mockResolvedValue({
-      data: { size: 2048, contentType: "video/mp4" },
+      data: {
+         size: 2048,
+         contentType: "video/mp4",
+         createdAt: "2026-12-09T10:00:00.000Z",
+      },
       error: null,
    });
    getPublicUrl.mockImplementation((path: string) => ({
@@ -224,7 +228,11 @@ describe("feedback attachment storage", () => {
    it("returns object info and public URLs", async () => {
       expect(
          await getStorageObjectInfo("feedback-attachments/abc.mp4")
-      ).toEqual({ sizeBytes: 2048, contentType: "video/mp4" });
+      ).toEqual({
+         sizeBytes: 2048,
+         contentType: "video/mp4",
+         createdAt: "2026-12-09T10:00:00.000Z",
+      });
       expect(getStoragePublicUrl("feedback-attachments/abc.mp4")).toBe(
          `${base}/feedback-attachments/abc.mp4`
       );
