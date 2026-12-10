@@ -6,12 +6,14 @@ import * as discordService from "@/features/feedback/data/discord-feedback.servi
 
 const {
    verifyFeedbackAttachment,
+   discardFeedbackAttachment,
    deleteStorageObject,
    getFeedbackAttachmentsUrlConfig,
    createGitHubIssue,
    createJiraIssue,
 } = vi.hoisted(() => ({
    verifyFeedbackAttachment: vi.fn(),
+   discardFeedbackAttachment: vi.fn(),
    deleteStorageObject: vi.fn(),
    getFeedbackAttachmentsUrlConfig: vi.fn(),
    createGitHubIssue: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock("@/features/feedback/data/jira-issue.service", () => ({
 
 vi.mock("@/features/feedback/data/feedback-attachment.storage", () => ({
    verifyFeedbackAttachment,
+   discardFeedbackAttachment,
 }));
 
 vi.mock("@/core/storage/supabase-storage", () => ({
@@ -63,7 +66,8 @@ describe("POST /api/feedback", () => {
       vi.stubEnv("AUTH_URL", "https://holdmetoit.com");
       vi.clearAllMocks();
       verifyFeedbackAttachment.mockResolvedValue(null);
-      deleteStorageObject.mockResolvedValue(undefined);
+      discardFeedbackAttachment.mockResolvedValue(undefined);
+      deleteStorageObject.mockResolvedValue(true);
       getFeedbackAttachmentsUrlConfig.mockReturnValue({
          supabaseUrl: "https://abc.supabase.co",
          bucket: "holdmetoit-bucket",
@@ -235,7 +239,7 @@ describe("POST /api/feedback", () => {
       expect(verifyFeedbackAttachment).not.toHaveBeenCalled();
    });
 
-   it("rejects invalid attachments and cleans up the object", async () => {
+   it("rejects invalid attachments and discards them through the reference-guarded path", async () => {
       verifyFeedbackAttachment.mockResolvedValue(null);
 
       const res = await POST(
@@ -249,7 +253,9 @@ describe("POST /api/feedback", () => {
       );
 
       expect(res.status).toBe(400);
-      expect(deleteStorageObject).toHaveBeenCalledWith(attachment.path);
+      expect(discardFeedbackAttachment).toHaveBeenCalledWith(attachment.path);
+      // An unguarded delete could remove media that is already linked to feedback.
+      expect(deleteStorageObject).not.toHaveBeenCalled();
       expect(feedbackRepo.createFeedbackRecord).not.toHaveBeenCalled();
    });
 

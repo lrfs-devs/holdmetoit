@@ -5,11 +5,22 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-09
+
+### Sign in to attach files to bug reports [user]
+
+Attaching screenshots or videos to a bug report now requires signing in with Discord. Guests can still send text-only feedback.
+
+### Feedback attachment upload hardening [internal]
+
+Signed upload URLs are now issued only to signed-in users, verification rejects (and discards, when unreferenced) objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+
 ## 2026-12-08
 
 ### Fractional weekly challenge targets [user]
 
 Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
 ### Feedback submissions from scholar profile pages [internal]
 
 Fixed the feedback dialog rejecting profile paths such as `/@username` with "URL must be a page within the app". Invalid, foreign, or preview-origin page URLs now fall back to `/` instead of blocking feedback submission.

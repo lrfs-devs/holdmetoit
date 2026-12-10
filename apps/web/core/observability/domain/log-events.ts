@@ -57,6 +57,9 @@ export const logEvents = {
    feedbackAttachmentConfirmed: "feedback.attachment_confirmed",
    feedbackAttachmentRejected: "feedback.attachment_rejected",
    feedbackAttachmentDiscarded: "feedback.attachment_discarded",
+   feedbackAttachmentOrphansSwept: "feedback.attachment_orphans_swept",
+   feedbackAttachmentSweepCursorFailed:
+      "feedback.attachment_sweep_cursor_failed",
    feedbackGitHubIssueCreated: "feedback.github_issue_created",
    feedbackGitHubDispatchFailed: "feedback.github_dispatch_failed",
    feedbackGitHubDispatchSkipped: "feedback.github_dispatch_skipped",
