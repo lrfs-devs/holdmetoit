@@ -11,6 +11,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 Team presets and Duo pairings now balance a 60/40 blend of declared daily target and counted study pace from up to three recent finalized battles. Admins can review each participant's targets, historical average, battle count, and expandable battle details; members without history use a neutral baseline.
 
+### Responsive Auto-Team Proposal Comparison [user]
+
+Auto-team proposals now stack vertically, with team rosters arranged side by side when space allows and stacked on narrow screens. The modal no longer relies on nested horizontal scrolling.
+
 ## 2026-12-09
 
 ### Auto Team Creation for Team Battles [user]

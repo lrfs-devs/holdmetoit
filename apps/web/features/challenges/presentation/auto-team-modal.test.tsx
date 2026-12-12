@@ -91,48 +91,38 @@ describe("AutoTeamModal", () => {
       vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({ ok: true });
    });
 
-   it("shows horizontal team cards with participant targets and team averages", async () => {
+   it("compares stacked roster proposals without nested horizontal scrolling", async () => {
       renderModal();
 
       await waitFor(() =>
          expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
       );
 
+      const dialog = screen.getByRole("dialog");
       const presetList = screen.getByTestId("auto-team-preset-list");
-      expect(presetList.className).toContain("overflow-x-auto");
-      expect(
-         screen.getByTestId("auto-team-roster-columns-0").className
-      ).toContain("grid-flow-col");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("Alice");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("01:00:00");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("Bob");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("00:30:00");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("00:45:00");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-2").textContent
-      ).toContain("Casey");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-2").textContent
-      ).toContain("02:00:00");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-2").textContent
-      ).toContain("Dana");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-2").textContent
-      ).toContain("01:30:00");
-      expect(
-         screen.getByTestId("auto-team-column-0-team-2").textContent
-      ).toContain("01:45:00");
+      const rosterColumns = screen.getByTestId("auto-team-roster-columns-0");
+      expect(dialog.className).toContain("w-[calc(100%-1.5rem)]");
+      expect(dialog.className).toContain("max-h-[min(90dvh,56rem)]");
+      expect(presetList.className).toContain("space-y-3");
+      expect(presetList.className).not.toContain("overflow-x-auto");
+      expect(rosterColumns.className).toContain("grid-cols-1");
+      expect(rosterColumns.className).toContain("sm:grid-cols-2");
+      expect(rosterColumns.className).not.toContain("grid-flow-col");
+      expect(rosterColumns.className).not.toContain("overflow-x-auto");
+
+      const firstTeam = screen.getByTestId("auto-team-column-0-team-1");
+      expect(firstTeam.textContent).toContain("Alice");
+      expect(firstTeam.textContent).toContain("01:00:00");
+      expect(firstTeam.textContent).toContain("Bob");
+      expect(firstTeam.textContent).toContain("00:30:00");
+      expect(firstTeam.textContent).toContain("00:45:00");
+
+      const secondTeam = screen.getByTestId("auto-team-column-0-team-2");
+      expect(secondTeam.textContent).toContain("Casey");
+      expect(secondTeam.textContent).toContain("02:00:00");
+      expect(secondTeam.textContent).toContain("Dana");
+      expect(secondTeam.textContent).toContain("01:30:00");
+      expect(secondTeam.textContent).toContain("01:45:00");
    });
 
    it("shows daily targets and expandable recent battle history outside the selection button", async () => {
@@ -143,14 +133,15 @@ describe("AutoTeamModal", () => {
       );
 
       const selectionButton = screen.getByTestId("auto-team-preset-option-0");
-      const battleHistorySummary = screen.getByText("Battle history");
+      const battleHistorySummary = screen.getByText("View battle history");
       const details = battleHistorySummary.closest("details");
 
       expect(details).not.toBeNull();
       expect(selectionButton.contains(details)).toBe(false);
+      expect(selectionButton.querySelector("button")).toBeNull();
       expect(
          screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("Daily target 00:08:34 · History avg 00:30:00 · 1 battle");
+      ).toContain("Daily target00:08:34History avg00:30:001 recent battle");
       expect(
          screen.getByTestId("auto-team-column-0-team-1").textContent
       ).toContain("No recent history (0 battles)");
@@ -178,7 +169,10 @@ describe("AutoTeamModal", () => {
          expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
       );
 
-      fireEvent.click(screen.getByTestId("auto-team-preset-option-0"));
+      const presetButton = screen.getByTestId("auto-team-preset-option-0");
+      expect(presetButton.getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(presetButton);
+      expect(presetButton.getAttribute("aria-pressed")).toBe("true");
       fireEvent.click(screen.getByText("Apply Preset"));
 
       await waitFor(() =>

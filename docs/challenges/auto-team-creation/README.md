@@ -91,14 +91,16 @@ const plan = buildAutoTeamPlan({
 
 UI: the challenge hero banner (`challenge-hero-banner.tsx`) renders the admin-only
 "Auto Create Teams" button (data-testid `hero-auto-team-button`) and opens
-`AutoTeamModal` (`auto-team-modal.tsx`). Preset choices are arranged horizontally
-(with horizontal scrolling on narrow screens). Each preset shows its team rosters
-as horizontal cards, listing each participant's weekly target, daily target,
-historical daily average, and battle count. A separate expandable disclosure
-shows up to three recent battle titles, dates, counted study total, and average
-daily study. The history disclosure is outside the preset-selection button to
-keep the interactive markup valid. The team's average weekly target remains
-visible for comparison; applying a preset uses `applyAutoTeamPresetAction`.
+`AutoTeamModal` (`auto-team-modal.tsx`). Preset proposals are stacked vertically,
+without horizontal scrolling. Each proposal compares team rosters in a responsive
+grid: teams stack on narrow screens, split into two columns from `sm`, and use up
+to three columns on very wide screens. Each participant card shows weekly and
+daily targets, the historical daily average when available, and recent battle
+count. A separate expandable disclosure shows up to three recent battle titles,
+dates, counted study total, and average daily study. The disclosure stays outside
+the `aria-pressed` preset-selection button to keep interactive markup valid. Each
+team's average weekly target remains visible for comparison; applying a preset
+uses `applyAutoTeamPresetAction`.
 
 Tests: `apps/web/features/challenges/domain/auto-team-creation.test.ts`,
 `apps/web/features/challenges/data/auto-team.repository.test.ts`,
