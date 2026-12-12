@@ -47,7 +47,25 @@ const PRESET: AutoTeamPreset = {
 };
 
 const CANDIDATES = [
-   { participantId: "p1", targetSeconds: 3600, name: "Alice" },
+   {
+      participantId: "p1",
+      targetSeconds: 3600,
+      name: "Alice",
+      historicalDailyAverageSeconds: 1_800,
+      caliberScoreSecondsPerDay: 1_029,
+      recentBattles: [
+         {
+            challengeId: "history-1",
+            title: "Archived team battle",
+            startAt: "2026-01-01T00:00:00.000Z",
+            endAt: "2026-01-03T00:00:00.000Z",
+            targetSeconds: 7_200,
+            countedStudySeconds: 3_600,
+            challengeDays: 2,
+            averageDailyStudySeconds: 1_800,
+         },
+      ],
+   },
    { participantId: "p2", targetSeconds: 1800, name: "Bob" },
    { participantId: "p3", targetSeconds: 7200, name: "Casey" },
    { participantId: "p4", targetSeconds: 5400, name: "Dana" },
@@ -115,6 +133,35 @@ describe("AutoTeamModal", () => {
       expect(
          screen.getByTestId("auto-team-column-0-team-2").textContent
       ).toContain("01:45:00");
+   });
+
+   it("shows daily targets and expandable recent battle history outside the selection button", async () => {
+      renderModal();
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
+      );
+
+      const selectionButton = screen.getByTestId("auto-team-preset-option-0");
+      const battleHistorySummary = screen.getByText("Battle history");
+      const details = battleHistorySummary.closest("details");
+
+      expect(details).not.toBeNull();
+      expect(selectionButton.contains(details)).toBe(false);
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("Daily target 00:08:34 · History avg 00:30:00 · 1 battle");
+      expect(
+         screen.getByTestId("auto-team-column-0-team-1").textContent
+      ).toContain("No recent history (0 battles)");
+
+      fireEvent.click(battleHistorySummary);
+
+      expect(details?.open).toBe(true);
+      expect(screen.getByText("Archived team battle")).toBeTruthy();
+      expect(details?.textContent).toContain(
+         "Avg 00:30:00/day · Counted 01:00:00"
+      );
    });
 
    it("applies the selected preset", async () => {

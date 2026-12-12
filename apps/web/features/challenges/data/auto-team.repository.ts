@@ -6,9 +6,11 @@ import {
    isAutoTeamFormatSupported,
    selectAutoTeamCandidates,
    type AutoTeamCandidateInput,
+   type AutoTeamHistoricalBattleInput,
    type AutoTeamPreset,
    type AutoTeamTeamInput,
 } from "@/features/challenges/domain/auto-team-creation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 export interface AutoTeamPlanContext {
    challengeId: string;
@@ -62,10 +64,82 @@ export async function getAutoTeamPlanContext({
       where: { challengeId, isWithdrawn: false, teamId: null },
       select: {
          id: true,
+         userId: true,
          targetSeconds: true,
          user: { select: { displayName: true, username: true } },
       },
    });
+
+   const recentBattlesByUserId = new Map<
+      string,
+      AutoTeamHistoricalBattleInput[]
+   >();
+   const candidateUserIds = [
+      ...new Set(participants.map(({ userId }) => userId)),
+   ];
+
+   if (candidateUserIds.length > 0) {
+      const [effectiveSettings, historicalParticipants] = await Promise.all([
+         getEffectiveYptSettings(),
+         prisma.challengeParticipant.findMany({
+            where: {
+               userId: { in: candidateUserIds },
+               challengeId: { not: challengeId },
+               isWithdrawn: false,
+               challenge: {
+                  is: {
+                     isDeleted: false,
+                     resultsLockedAt: { not: null },
+                  },
+               },
+            },
+            select: {
+               userId: true,
+               targetSeconds: true,
+               challenge: {
+                  select: {
+                     id: true,
+                     title: true,
+                     startAt: true,
+                     endAt: true,
+                     resultsLockedAt: true,
+                     lockedMaxCountedDailyStudySeconds: true,
+                     lockedCapChallengeHoursAtTarget: true,
+                  },
+               },
+               dailyStudyLogs: {
+                  select: { logDate: true, durationSeconds: true },
+               },
+            },
+         }),
+      ]);
+
+      for (const historicalParticipant of historicalParticipants) {
+         const battle = historicalParticipant.challenge;
+         if (!battle.resultsLockedAt) {
+            continue;
+         }
+
+         const userBattles =
+            recentBattlesByUserId.get(historicalParticipant.userId) ?? [];
+         userBattles.push({
+            challengeId: battle.id,
+            title: battle.title,
+            startAt: battle.startAt,
+            endAt: battle.endAt,
+            resultsLockedAt: battle.resultsLockedAt,
+            targetSeconds: historicalParticipant.targetSeconds,
+            maxCountedDailyStudySeconds:
+               battle.lockedMaxCountedDailyStudySeconds ??
+               effectiveSettings.maxCountedDailyStudySeconds,
+            capAtTarget:
+               battle.lockedCapChallengeHoursAtTarget ??
+               effectiveSettings.capChallengeHoursAtTarget,
+            dailyLogs: historicalParticipant.dailyStudyLogs,
+         });
+         recentBattlesByUserId.set(historicalParticipant.userId, userBattles);
+      }
+   }
 
    const candidates = selectAutoTeamCandidates(
       participants.map((participant) => ({
@@ -75,6 +149,7 @@ export async function getAutoTeamPlanContext({
             participant.user?.displayName ??
             participant.user?.username ??
             "Participant",
+         recentBattles: recentBattlesByUserId.get(participant.userId) ?? [],
       }))
    );
 

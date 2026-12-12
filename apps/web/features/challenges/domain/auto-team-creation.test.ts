@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
    AutoTeamCreationError,
    buildAutoTeamPlan,
+   calculateCaliberScoreSecondsPerDay,
    canAutoCreateTeams,
    isAutoTeamFormatSupported,
    selectAutoTeamCandidates,
+   summarizeAutoTeamHistory,
    type AutoTeamEligibleFormat,
+   type AutoTeamHistoricalBattleInput,
 } from "./auto-team-creation";
 
 describe("auto team creation domain", () => {
@@ -69,8 +72,96 @@ describe("auto team creation domain", () => {
             },
          ];
          expect(selectAutoTeamCandidates(rows)).toEqual([
-            { participantId: "p1", targetSeconds: 3600, name: "A" },
+            {
+               participantId: "p1",
+               targetSeconds: 3600,
+               name: "A",
+               recentBattles: [],
+               historicalDailyAverageSeconds: 514,
+               caliberScoreSecondsPerDay: 514,
+            },
          ]);
+      });
+   });
+
+   describe("caliber scoring", () => {
+      const battle = (
+         challengeId: string,
+         resultsLockedAt: string,
+         overrides: Partial<AutoTeamHistoricalBattleInput> = {}
+      ): AutoTeamHistoricalBattleInput => ({
+         challengeId,
+         title: challengeId,
+         startAt: "2026-01-01T00:00:00.000Z",
+         endAt: "2026-01-04T00:00:00.000Z",
+         resultsLockedAt,
+         targetSeconds: 20_000,
+         maxCountedDailyStudySeconds: 50_400,
+         capAtTarget: false,
+         dailyLogs: [],
+         ...overrides,
+      });
+
+      it("blends declared daily target and historical pace at 60/40", () => {
+         expect(
+            calculateCaliberScoreSecondsPerDay({
+               targetSeconds: 70_000,
+               historicalDailyAverageSeconds: 20_000,
+            })
+         ).toBe(14_000);
+      });
+
+      it("selects the latest three locked battles by result-lock time", () => {
+         const summary = summarizeAutoTeamHistory({
+            targetSeconds: 70_000,
+            battles: [
+               battle("old", "2026-01-01T00:00:00.000Z"),
+               battle("newest", "2026-01-04T00:00:00.000Z"),
+               battle("middle", "2026-01-03T00:00:00.000Z"),
+               battle("recent", "2026-01-02T00:00:00.000Z"),
+            ],
+         });
+
+         expect(
+            summary.recentBattles.map(({ challengeId }) => challengeId)
+         ).toEqual(["newest", "middle", "recent"]);
+      });
+
+      it("counts zero-log days and honors daily and target caps", () => {
+         const summary = summarizeAutoTeamHistory({
+            targetSeconds: 70_000,
+            battles: [
+               battle("capped", "2026-01-01T00:00:00.000Z", {
+                  targetSeconds: 4_000,
+                  maxCountedDailyStudySeconds: 3_600,
+                  capAtTarget: true,
+                  dailyLogs: [
+                     { logDate: "2026-01-01", durationSeconds: 7_200 },
+                     { logDate: "2026-01-03", durationSeconds: 1_800 },
+                  ],
+               }),
+            ],
+         });
+
+         expect(summary.recentBattles[0]).toMatchObject({
+            countedStudySeconds: 4_000,
+            challengeDays: 3,
+            averageDailyStudySeconds: 1_333,
+         });
+         expect(summary.historicalDailyAverageSeconds).toBe(1_333);
+      });
+
+      it("uses the declared daily target as a neutral fallback without history", () => {
+         const summary = summarizeAutoTeamHistory({
+            targetSeconds: 70_000,
+            battles: [],
+         });
+
+         expect(summary).toEqual({
+            recentBattles: [],
+            historicalDailyAverageSeconds: 10_000,
+            caliberScoreSecondsPerDay: 10_000,
+         });
       });
    });
 
@@ -134,12 +225,32 @@ describe("auto team creation domain", () => {
          }
       });
 
-      it("pairs duos with the largest and smallest targets (averages equalized)", () => {
+      it("pairs duos by caliber score rather than declared target", () => {
          const candidates = [
-            { participantId: "p1", targetSeconds: 60, name: "A" },
-            { participantId: "p2", targetSeconds: 50, name: "B" },
-            { participantId: "p3", targetSeconds: 40, name: "C" },
-            { participantId: "p4", targetSeconds: 30, name: "D" },
+            {
+               participantId: "p1",
+               targetSeconds: 100,
+               name: "A",
+               caliberScoreSecondsPerDay: 100,
+            },
+            {
+               participantId: "p2",
+               targetSeconds: 90,
+               name: "B",
+               caliberScoreSecondsPerDay: 300,
+            },
+            {
+               participantId: "p3",
+               targetSeconds: 80,
+               name: "C",
+               caliberScoreSecondsPerDay: 200,
+            },
+            {
+               participantId: "p4",
+               targetSeconds: 70,
+               name: "D",
+               caliberScoreSecondsPerDay: 400,
+            },
          ];
          const presets = buildAutoTeamPlan({
             format: "DUOS",
@@ -149,20 +260,16 @@ describe("auto team creation domain", () => {
 
          expect(presets).toHaveLength(1);
          expect(presets[0]!.assignments).toHaveLength(2);
-         const averages = presets[0]!.assignments.map((assignment) => {
-            if (assignment.kind !== "duo") {
-               throw new Error("Expected duo assignment");
-            }
-            const [first, second] = assignment.participantIds;
-            const firstTarget = candidates.find(
-               (c) => c.participantId === first
-            )!.targetSeconds;
-            const secondTarget = candidates.find(
-               (c) => c.participantId === second
-            )!.targetSeconds;
-            return (firstTarget + secondTarget) / 2;
-         });
-         expect(averages[0]).toBeCloseTo(averages[1]!);
+         expect(presets[0]!.assignments).toEqual([
+            expect.objectContaining({
+               kind: "duo",
+               participantIds: ["p4", "p1"],
+            }),
+            expect.objectContaining({
+               kind: "duo",
+               participantIds: ["p2", "p3"],
+            }),
+         ]);
       });
 
       it("leaves the median unassigned for an odd number of duos", () => {

@@ -54,6 +54,17 @@ function groupPresetTeams(preset: AutoTeamPreset): TeamRosterColumn[] {
    return Array.from(teams.values());
 }
 
+function formatBattleDateRange(startAt: string, endAt: string): string {
+   const format = (value: string) =>
+      new Date(value).toLocaleDateString("en-US", {
+         month: "short",
+         day: "numeric",
+         year: "numeric",
+         timeZone: "UTC",
+      });
+   return `${format(startAt)} – ${format(endAt)}`;
+}
+
 function averageTargetSeconds(
    team: TeamRosterColumn,
    candidates: AutoTeamCandidateInput[]
@@ -203,26 +214,31 @@ export function AutoTeamModal({
                      className="flex gap-3 overflow-x-auto pb-2 xl:grid xl:grid-cols-3 xl:overflow-visible"
                   >
                      {presets.map((preset, index) => (
-                        <button
+                        <div
                            key={preset.id}
-                           type="button"
-                           data-testid={`auto-team-preset-option-${index}`}
-                           onClick={() => setSelectedPresetIndex(index)}
-                           aria-pressed={selectedPresetIndex === index}
-                           className={`w-[min(82vw,24rem)] shrink-0 rounded-xl border p-3 text-left transition-colors xl:w-full xl:min-w-0 xl:p-4 ${
+                           data-testid={`auto-team-preset-card-${index}`}
+                           className={`w-[min(82vw,24rem)] shrink-0 rounded-xl border p-3 transition-colors xl:w-full xl:min-w-0 xl:p-4 ${
                               selectedPresetIndex === index
                                  ? "border-white bg-surface-primary shadow-md"
-                                 : "border-border-default bg-surface-nested hover:border-white/30"
+                                 : "border-border-default bg-surface-nested"
                            }`}
                         >
-                           <span className="block text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                              Preset {index + 1}
-                           </span>
-                           <span className="mt-1 block text-xs text-text-secondary">
-                              Select this roster arrangement
-                           </span>
+                           <button
+                              type="button"
+                              data-testid={`auto-team-preset-option-${index}`}
+                              onClick={() => setSelectedPresetIndex(index)}
+                              aria-pressed={selectedPresetIndex === index}
+                              className="w-full rounded-lg p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                           >
+                              <span className="block text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                                 Preset {index + 1}
+                              </span>
+                              <span className="mt-1 block text-xs text-text-secondary">
+                                 Select this roster arrangement
+                              </span>
+                           </button>
 
-                           <span
+                           <div
                               data-testid={`auto-team-roster-columns-${index}`}
                               className="mt-3 grid grid-flow-col auto-cols-[minmax(10rem,1fr)] gap-2 overflow-x-auto pb-1"
                            >
@@ -233,10 +249,10 @@ export function AutoTeamModal({
                                  );
 
                                  return (
-                                    <span
+                                    <div
                                        key={team.teamId}
                                        data-testid={`auto-team-column-${index}-${team.teamId}`}
-                                       className="block min-w-0 rounded-lg border border-border-default bg-surface-primary p-2 xl:p-3"
+                                       className="min-w-0 rounded-lg border border-border-default bg-surface-primary p-2 xl:p-3"
                                     >
                                        <span
                                           className="block truncate text-xs font-semibold text-text-primary"
@@ -245,7 +261,7 @@ export function AutoTeamModal({
                                           {team.teamName}
                                        </span>
                                        <span className="mt-1 block text-label leading-tight text-text-tertiary">
-                                          Avg target{" "}
+                                          Avg weekly target{" "}
                                           <span
                                              data-testid={`auto-team-average-${index}-${team.teamId}`}
                                              className="font-mono tabular-nums text-text-secondary"
@@ -256,7 +272,7 @@ export function AutoTeamModal({
                                           </span>
                                        </span>
 
-                                       <span className="mt-2 block space-y-1.5">
+                                       <div className="mt-2 space-y-1.5">
                                           {team.participantIds.map(
                                              (participantId) => {
                                                 const candidate =
@@ -265,30 +281,156 @@ export function AutoTeamModal({
                                                          entry.participantId ===
                                                          participantId
                                                    );
+                                                const recentBattles =
+                                                   candidate?.recentBattles?.slice(
+                                                      0,
+                                                      3
+                                                   ) ?? [];
+                                                const dailyTargetSeconds =
+                                                   candidate === undefined
+                                                      ? null
+                                                      : Math.round(
+                                                           candidate.targetSeconds /
+                                                              7
+                                                        );
 
                                                 return (
-                                                   <span
+                                                   <div
                                                       key={participantId}
-                                                      className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-surface-nested px-2 py-1.5"
+                                                      className="min-w-0 rounded-md bg-surface-nested px-2 py-1.5"
                                                    >
-                                                      <span
-                                                         className="min-w-0 truncate text-meta text-text-primary"
-                                                         title={
-                                                            candidate?.name ??
-                                                            participantId
-                                                         }
-                                                      >
-                                                         {candidate?.name ??
-                                                            participantId}
-                                                      </span>
-                                                      <span className="shrink-0 font-mono text-label tabular-nums text-text-secondary">
-                                                         {candidate
-                                                            ? formatSecondsToClock(
-                                                                 candidate.targetSeconds
-                                                              )
-                                                            : "—"}
-                                                      </span>
-                                                   </span>
+                                                      <div className="flex min-w-0 items-center justify-between gap-2">
+                                                         <span
+                                                            className="min-w-0 truncate text-meta text-text-primary"
+                                                            title={
+                                                               candidate?.name ??
+                                                               participantId
+                                                            }
+                                                         >
+                                                            {candidate?.name ??
+                                                               participantId}
+                                                         </span>
+                                                         <span className="shrink-0 text-right text-label text-text-secondary">
+                                                            <span className="block text-label text-text-tertiary">
+                                                               Weekly target
+                                                            </span>
+                                                            <span className="font-mono text-meta tabular-nums">
+                                                               {candidate
+                                                                  ? formatSecondsToClock(
+                                                                       candidate.targetSeconds
+                                                                    )
+                                                                  : "—"}
+                                                            </span>
+                                                         </span>
+                                                      </div>
+                                                      {candidate && (
+                                                         <>
+                                                            <p className="mt-1 text-label leading-relaxed text-text-tertiary">
+                                                               Daily target{" "}
+                                                               <span className="font-mono tabular-nums text-text-secondary">
+                                                                  {formatSecondsToClock(
+                                                                     dailyTargetSeconds ??
+                                                                        0
+                                                                  )}
+                                                               </span>
+                                                               {recentBattles.length >
+                                                               0 ? (
+                                                                  <>
+                                                                     {" "}
+                                                                     · History
+                                                                     avg{" "}
+                                                                     <span className="font-mono tabular-nums text-text-secondary">
+                                                                        {formatSecondsToClock(
+                                                                           candidate.historicalDailyAverageSeconds ??
+                                                                              dailyTargetSeconds ??
+                                                                              0
+                                                                        )}
+                                                                     </span>{" "}
+                                                                     ·{" "}
+                                                                     {
+                                                                        recentBattles.length
+                                                                     }{" "}
+                                                                     {recentBattles.length ===
+                                                                     1
+                                                                        ? "battle"
+                                                                        : "battles"}
+                                                                  </>
+                                                               ) : (
+                                                                  <>
+                                                                     {" "}
+                                                                     · No recent
+                                                                     history (0
+                                                                     battles)
+                                                                  </>
+                                                               )}
+                                                            </p>
+                                                            {recentBattles.length >
+                                                               0 && (
+                                                               <details className="mt-1.5 border-t border-border-default pt-1.5">
+                                                                  <summary className="cursor-pointer text-label font-medium text-text-secondary hover:text-text-primary">
+                                                                     Battle
+                                                                     history
+                                                                  </summary>
+                                                                  <ul className="mt-1.5 space-y-1.5">
+                                                                     {recentBattles.map(
+                                                                        (
+                                                                           battle
+                                                                        ) => (
+                                                                           <li
+                                                                              key={
+                                                                                 battle.challengeId
+                                                                              }
+                                                                              className="rounded border border-border-default bg-surface-primary/50 p-1.5 text-label"
+                                                                           >
+                                                                              <p
+                                                                                 className="truncate font-medium text-text-primary"
+                                                                                 title={
+                                                                                    battle.title
+                                                                                 }
+                                                                              >
+                                                                                 {
+                                                                                    battle.title
+                                                                                 }
+                                                                              </p>
+                                                                              <p className="mt-0.5 text-text-tertiary">
+                                                                                 {formatBattleDateRange(
+                                                                                    battle.startAt,
+                                                                                    battle.endAt
+                                                                                 )}{" "}
+                                                                                 ·{" "}
+                                                                                 {
+                                                                                    battle.challengeDays
+                                                                                 }{" "}
+                                                                                 {battle.challengeDays ===
+                                                                                 1
+                                                                                    ? "day"
+                                                                                    : "days"}
+                                                                              </p>
+                                                                              <p className="mt-0.5 text-text-secondary">
+                                                                                 Avg{" "}
+                                                                                 <span className="font-mono tabular-nums">
+                                                                                    {formatSecondsToClock(
+                                                                                       battle.averageDailyStudySeconds
+                                                                                    )}
+                                                                                 </span>
+                                                                                 /day
+                                                                                 ·
+                                                                                 Counted{" "}
+                                                                                 <span className="font-mono tabular-nums">
+                                                                                    {formatSecondsToClock(
+                                                                                       battle.countedStudySeconds
+                                                                                    )}
+                                                                                 </span>
+                                                                              </p>
+                                                                           </li>
+                                                                        )
+                                                                     )}
+                                                                  </ul>
+                                                               </details>
+                                                            )}
+                                                         </>
+                                                      )}
+                                                   </div>
                                                 );
                                              }
                                           )}
@@ -297,12 +439,12 @@ export function AutoTeamModal({
                                                 No unassigned members
                                              </span>
                                           )}
-                                       </span>
-                                    </span>
+                                       </div>
+                                    </div>
                                  );
                               })}
-                           </span>
-                        </button>
+                           </div>
+                        </div>
                      ))}
                   </div>
                )}

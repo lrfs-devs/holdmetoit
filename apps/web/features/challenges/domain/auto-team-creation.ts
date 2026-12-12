@@ -1,9 +1,49 @@
+import {
+   calculateChallengeTotalDays,
+   getChallengeDayDateKey,
+} from "@/features/study-logs/domain/challenge-day";
+import {
+   capChallengeTargetSeconds,
+   capDailyStudySeconds,
+} from "@/features/study-logs/domain/duration";
+
 export type AutoTeamEligibleFormat = "TEAM_VS_TEAM" | "DUOS";
+
+export interface AutoTeamHistoryLogInput {
+   logDate: Date | string;
+   durationSeconds: number;
+}
+
+export interface AutoTeamHistoricalBattleInput {
+   challengeId: string;
+   title: string;
+   startAt: Date | string;
+   endAt: Date | string;
+   resultsLockedAt: Date | string;
+   targetSeconds: number;
+   maxCountedDailyStudySeconds: number;
+   capAtTarget: boolean;
+   dailyLogs: AutoTeamHistoryLogInput[];
+}
+
+export interface AutoTeamBattleSummary {
+   challengeId: string;
+   title: string;
+   startAt: string;
+   endAt: string;
+   targetSeconds: number;
+   countedStudySeconds: number;
+   challengeDays: number;
+   averageDailyStudySeconds: number;
+}
 
 export interface AutoTeamCandidateInput {
    participantId: string;
    targetSeconds: number;
    name: string;
+   recentBattles?: AutoTeamBattleSummary[];
+   historicalDailyAverageSeconds?: number;
+   caliberScoreSecondsPerDay?: number;
 }
 
 export interface AutoTeamTeamInput {
@@ -51,6 +91,7 @@ export interface AutoTeamCandidateRow {
    name: string;
    teamId?: string | null;
    isWithdrawn?: boolean;
+   recentBattles?: AutoTeamHistoricalBattleInput[];
 }
 
 export function isAutoTeamFormatSupported(
@@ -73,6 +114,128 @@ export function canAutoCreateTeams(input: {
    return input.resultsLockedAt == null;
 }
 
+const MAX_RECENT_BATTLES = 3;
+const DAYS_PER_WEEK = 7;
+const MAX_TEAM_VS_TEAM_PRESETS = 3;
+
+function toUtcDateKey(value: Date | string): string {
+   return value instanceof Date
+      ? value.toISOString().slice(0, 10)
+      : String(value).slice(0, 10);
+}
+
+function toIsoString(value: Date | string): string {
+   return value instanceof Date
+      ? value.toISOString()
+      : new Date(value).toISOString();
+}
+
+function summarizeBattle(
+   battle: AutoTeamHistoricalBattleInput
+): AutoTeamBattleSummary {
+   const challengeDays = calculateChallengeTotalDays(
+      battle.startAt,
+      battle.endAt
+   );
+   const logsByDate = new Map<string, number>();
+
+   for (const log of battle.dailyLogs) {
+      const dateKey = toUtcDateKey(log.logDate);
+      const seconds = Math.max(0, Math.floor(log.durationSeconds));
+      logsByDate.set(dateKey, (logsByDate.get(dateKey) ?? 0) + seconds);
+   }
+
+   let countedStudySeconds = 0;
+   for (let dayNumber = 1; dayNumber <= challengeDays; dayNumber += 1) {
+      const dateKey = getChallengeDayDateKey(battle.startAt, dayNumber);
+      countedStudySeconds += capDailyStudySeconds(
+         logsByDate.get(dateKey) ?? 0,
+         battle.maxCountedDailyStudySeconds
+      );
+   }
+
+   countedStudySeconds = capChallengeTargetSeconds(
+      countedStudySeconds,
+      Math.max(0, Math.floor(battle.targetSeconds)),
+      battle.capAtTarget
+   );
+
+   return {
+      challengeId: battle.challengeId,
+      title: battle.title,
+      startAt: toIsoString(battle.startAt),
+      endAt: toIsoString(battle.endAt),
+      targetSeconds: battle.targetSeconds,
+      countedStudySeconds,
+      challengeDays,
+      averageDailyStudySeconds: Math.round(countedStudySeconds / challengeDays),
+   };
+}
+
+/** Combines the last three completed battles into a daily pace and caliber score. */
+export function summarizeAutoTeamHistory(input: {
+   targetSeconds: number;
+   battles: AutoTeamHistoricalBattleInput[];
+}): {
+   recentBattles: AutoTeamBattleSummary[];
+   historicalDailyAverageSeconds: number;
+   caliberScoreSecondsPerDay: number;
+} {
+   const recentBattles = [...input.battles]
+      .sort((a, b) => {
+         const lockedAtDifference =
+            new Date(b.resultsLockedAt).getTime() -
+            new Date(a.resultsLockedAt).getTime();
+         return (
+            lockedAtDifference || a.challengeId.localeCompare(b.challengeId)
+         );
+      })
+      .slice(0, MAX_RECENT_BATTLES)
+      .map(summarizeBattle);
+
+   const totalChallengeDays = recentBattles.reduce(
+      (total, battle) => total + battle.challengeDays,
+      0
+   );
+   const totalCountedStudySeconds = recentBattles.reduce(
+      (total, battle) => total + battle.countedStudySeconds,
+      0
+   );
+   const declaredDailyTargetSeconds = Math.round(
+      Math.max(0, Math.floor(input.targetSeconds)) / DAYS_PER_WEEK
+   );
+   const historicalDailyAverageSeconds =
+      totalChallengeDays > 0
+         ? Math.round(totalCountedStudySeconds / totalChallengeDays)
+         : declaredDailyTargetSeconds;
+
+   return {
+      recentBattles,
+      historicalDailyAverageSeconds,
+      caliberScoreSecondsPerDay: calculateCaliberScoreSecondsPerDay({
+         targetSeconds: input.targetSeconds,
+         historicalDailyAverageSeconds,
+      }),
+   };
+}
+
+/** Uses the documented 60/40 blend of declared daily target and historic pace. */
+export function calculateCaliberScoreSecondsPerDay(input: {
+   targetSeconds: number;
+   historicalDailyAverageSeconds: number;
+}): number {
+   const declaredDailyTargetSeconds =
+      Math.max(0, Math.floor(input.targetSeconds)) / DAYS_PER_WEEK;
+   const historicalDailyAverageSeconds = Math.max(
+      0,
+      Math.floor(input.historicalDailyAverageSeconds)
+   );
+
+   return Math.round(
+      declaredDailyTargetSeconds * 0.6 + historicalDailyAverageSeconds * 0.4
+   );
+}
+
 /** Keeps only participants that are enrolled, not withdrawn, and unassigned. */
 export function selectAutoTeamCandidates(
    participants: AutoTeamCandidateRow[]
@@ -87,19 +250,29 @@ export function selectAutoTeamCandidates(
          participantId: participant.participantId,
          targetSeconds: participant.targetSeconds,
          name: participant.name,
+         ...summarizeAutoTeamHistory({
+            targetSeconds: participant.targetSeconds,
+            battles: participant.recentBattles ?? [],
+         }),
       }));
 }
 
-const MAX_TEAM_VS_TEAM_PRESETS = 3;
+function caliberScore(candidate: AutoTeamCandidateInput): number {
+   return (
+      candidate.caliberScoreSecondsPerDay ??
+      Math.round(Math.max(0, candidate.targetSeconds) / DAYS_PER_WEEK)
+   );
+}
 
 function compareCandidatesDesc(
    a: AutoTeamCandidateInput,
    b: AutoTeamCandidateInput
 ): number {
-   if (a.targetSeconds !== b.targetSeconds) {
-      return b.targetSeconds - a.targetSeconds;
+   const scoreDifference = caliberScore(b) - caliberScore(a);
+   if (scoreDifference !== 0) {
+      return scoreDifference;
    }
-   return a.participantId < b.participantId ? -1 : 1;
+   return a.participantId.localeCompare(b.participantId);
 }
 
 function countAssignments(
@@ -187,7 +360,7 @@ function greedyLeastLoaded(
          }
       }
       mapping.set(candidate.participantId, bestTeam.teamId);
-      totals.set(bestTeam.teamId, bestTotal + candidate.targetSeconds);
+      totals.set(bestTeam.teamId, bestTotal + caliberScore(candidate));
    }
 
    return mapping;
@@ -278,8 +451,8 @@ function buildTeamVsTeamPresets(
 }
 
 /**
- * Duo pairing: sort by target desc, then pair the largest with the smallest
- * (two pointers) so pair averages stay as close as possible.
+ * Duo pairing: sort by caliber desc, then pair the largest with the smallest
+ * (two pointers) so partner averages stay as close as possible.
  */
 function buildDuoPreset(
    candidates: AutoTeamCandidateInput[],
@@ -332,8 +505,9 @@ function buildDuoPreset(
 /**
  * Builds auto team creation presets for the given format.
  *
- * - TEAM_VS_TEAM: up to 3 unique balanced rosters over the existing teams.
- * - DUOS: one preset of pairs (largest with smallest), capacity permitting.
+ * - TEAM_VS_TEAM: up to 3 unique balanced rosters over the existing teams,
+ *   balancing each participant's caliber score.
+ * - DUOS: one preset of pairs (highest caliber with lowest), capacity permitting.
  */
 export function buildAutoTeamPlan(input: {
    format: AutoTeamEligibleFormat;

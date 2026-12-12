@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-09 (Session 231 — Auto Team Creation on `issue160`)
+> **Last Updated:** 2026-12-09 (Session 233 — Caliber-Based Auto Team Creation)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -154,72 +154,42 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **EXACT NEXT STEP (For Incoming Agent):**
+> **Current branch:** `cc/auto-team-creation-https-github`.
 >
-> **Current branch: `issue232_security_headers` (Session 228, GH #232 / SEC-10).** Baseline security headers (`next.config.mjs`) and per-request nonce-based `Content-Security-Policy-Report-Only` (`proxy.ts` + `core/security/csp.ts`, toggleable via `CSP_ENFORCE=true`) are implemented and verified. Note: no `report-uri`/`report-to` collector is configured, so **do not** rely on empty server logs as evidence the policy is clean. **NEXT:** After merging PR #326 to `dev`, inspect browser DevTools Console (and Network/Security tabs) in staging/preview with `Content-Security-Policy-Report-Only` active across main flows—`/` (including cockpit rollover banner and Discord/Supabase images), `/challenges`, `/challenge/[id]`, `/pokemon`, `/admin`, feedback image/video uploads, and an active LogRocket session—confirm zero report-only CSP violations in the browser console, and then set `CSP_ENFORCE=true`. Do **not** mark GH #232 `Done` until merged into `dev` and `main`.
->
-> _(Pending deploy note carried from `dev` Session 227: apply `npm run db:migrate -w @holdmetoit/database` and `npm run db:seed:flags` on target environments before deploying the streamlined feedback release.)_
->
-> 1. Restore the remaining deleted P0 UIs:
->    - Host pardon modal (`FEAT-PUN-04`) inside the Manage tab.
->    - Punishment Wall (`FEAT-PUN-02`).
-> 2. Promote the migrations to the hosted DB when the team is ready:
->    - `20261011120000_challenge_wrapped_flags_and_punishment_trim`
->    - `20261011120100_challenge_linked_tasks_and_soft_delete`
->    - `20261012120000_add_challenge_feedback_table`
-> 3. Reconcile remaining schema drift (D5): generate catch-up migrations for `feedbacks` and the `sort_order` columns.
-> 4. Apply the Pokémon catalogue normalization migration on the hosted DB (**backup first** — it is a one-time, non-reversible backfill that drops `PokemonSpecies.metadata`), then seed the catalogue:
->    - `npx prisma migrate deploy`
->    - `npm run db:seed:pokemon`
->
-> **DS PROGRAM TRACK (separate from the product gate above):**
-> Continue design-system Phase D/E — see `docs/design-system/README.md` §6.1–6.2.
-> Order: ✅ DevBoard `Tabs` · ✅ `Label` (67) → **next:** `Skeleton` (~20) →
-> `ScrollArea` (9) / `Avatar` (31, decide `next/image`) / `Separator` (3) / `Progress` (1)
-> → per-page 9-state coverage → a11y/360px/motion sweeps → DevBoard "Design" styleguide.
->
-> **TASKER TRACK (Session 163):** register commands in the dev guild
-> (`npm run deploy:tasker-commands -- --guild <id>`), smoke-test `/task`, `/category`, `/help`,
-> `/yapperize`, then review the `TASKER_SOURCE_DATABASE_URL` dry run before applying the
-> legacy task backfill. Archive `~/Projects/tasker` only after parity is confirmed.
+> **NEXT:** After committing the caliber-based auto-team slice, update
+> `AutoTeamModal` to the design reference requested by the user. Keep the broader
+> V1 15-hour cap marked as planned; request the design asset/spec if it is not
+> available in the conversation.
 
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets on `issue331`, GH #331)
+> Recent auto-team sessions are summarized here; older session entries remain below as historical context.
 
-- **Enrollment UI & Conversion:** Decimal weekly targets accept `.` or `,`, convert to integer seconds with half-up rounding, and preview canonical `HH:MM:SS`; enrollment submits integer clock components and retains server-side bounds validation.
-- **YPT Bounds & Tests:** Removed whole-hour-only bound widening. Added conversion, enrollment UI/action, and YPT-settings regression tests; updated `FEATURES.md` and `CHANGELOG.md`. No database migration is required.
-- **Verification:** `npm run test:web` passed (282 files / 3,011 tests), `npm run typecheck:web` passed, and `npm run lint:web` completed with 0 errors and 11 existing warnings. `npm run build:web` could not collect `/admin/challenges/new` page data because `DATABASE_URL` / `DIRECT_URL` is absent.
-- **NEXT STEP:** Run `npm run build:web` with the normal local database environment, then open a PR from `issue331` to `dev` if it passes.
+### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets, GH #331)
 
-### Session 229 — 2026-12-08 (HTTP Security Response Headers & Nonce CSP on `issue232_security_headers`, GH #232 / SEC-10)
+- **Changes:** Weekly target entry accepts decimal values with `.` or `,`, rounds to integer seconds, previews canonical `HH:MM:SS`, and retains server-side bounds validation. Regression tests and docs were updated; no migration.
+- **Verification at the time:** Tests, typecheck, and lint passed; that session could not build because its shell lacked database URL variables. The current Session 233 build is now verified with the local database environment.
 
-- **Baseline Security Headers (`apps/web/next.config.mjs`):** Added `headers()` on `source: "/(.*)"` returning `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()`.
-- **Per-Request Nonce CSP (`apps/web/core/security/csp.ts`, `apps/web/proxy.ts`, `apps/web/core/env/server.ts`):** Expanded `proxy.ts` matcher to `/((?!api|_next/static|_next/image|favicon.ico|assets/|sounds/).*)` to generate a unique base64 nonce per request, forward `x-nonce` + CSP header on request headers for Next.js automatic script noncing, and emit `Content-Security-Policy-Report-Only` (or enforced `Content-Security-Policy` when `CSP_ENFORCE=true`). Policy allows LogRocket script/connect/worker origins, Discord/Supabase/Pokémon/YPT image CDNs, Supabase direct upload `connect-src`, `blob:` media previews, `frame-ancestors 'none'`, `form-action 'self' https://discord.com`, dev-only `'unsafe-eval'`/`ws:`/`wss:`, and HTTPS-only `upgrade-insecure-requests`.
-- **Inline Rollover Script Nonce (`app/page.tsx` → `HomeCockpitView` → `GuestCockpitView` → `CockpitTasksSection`):** Forwarded `x-nonce` from `headers()` to the anti-flicker rollover `<script nonce={cspNonce}>`.
-- **Docs:** Documented architecture in `docs/security/README.md` §6 and `CHANGELOG.md`.
-- **Verification:** `npm run test:web`, `npm run typecheck:web`, `npm run lint:web`, `npm run build:web`, `curl -I` (5 baseline headers across `/`, `/challenges`, `/changelog`, `/admin`, `/api/auth/session`, `/assets/challenge_hero_battle.jpg`; report-only CSP + unique per-request nonces on matched page routes `/`, `/challenges`, `/changelog`, `/admin`), and headless Chromium with `CSP_ENFORCE=true` (0 CSP errors, 0 inline scripts without nonce).
-- **NEXT STEP:** Merge PR #326 to `dev`, run the browser DevTools Console inspection across main flows (including LogRocket and Supabase/Discord assets) since no `report-uri`/`report-to` endpoint is configured, then set `CSP_ENFORCE=true`.
+### Session 231 — 2026-12-09 (Auto Team Creation, GH #160 / KAN-22)
 
-### Session 228 — 2026-12-08 (Leaderboard Cumulative Hours on Day Selector on `issue281_leaderboard_cumulative_hours`, GH #281)
+- **Changes:** Added the pure auto-team planner, admin-gated server actions, transactional roster assignment with stale-plan/capacity checks and audit events, hero entry point, modal, tests, and feature docs. Team vs Team offers up to three presets; Duos pair by the original declared-target ordering; Solos are unsupported.
+- **Commits:** `42591fc` (domain/data/actions) and `ed5b72c` (presentation/docs).
 
-- **Pure Domain Helpers (`apps/web/features/leaderboard/domain/leaderboard.ts`):** Added `getParticipantCumulativeDayLoggedSeconds`, `rankByCumulativeDaySeconds`, and `calculateTeamCumulativeDayScores`, and extended `DayRankedEntry` / `rankByDaySeconds` with `cumulativeLoggedSeconds`, `cumulativeLoggedClock`, and `tieBreakByCumulative`. Sums daily-capped logs up to `targetDateKey` (respecting `challengeStartAt` and `capChallengeHoursAtTarget`) without leaking future days into historical slices.
-- **Leaderboard Presentation (`apps/web/features/leaderboard/presentation/challenge-leaderboard-tab.tsx`):** Updated daily view (`today` / `day`) with a dual-column display (`Day X hours` + `Cumulative (as of Day X / Today)` on desktop; `Total: HH:MM:SS` under day hours on mobile), synced the Top 3 Podium cards and Head-to-Head Team Matchup metrics (team clocks, completion bars, leading crown, margin delta, share percentages, and combined log) to cumulative progress through the selected day, placed the Day Selector before the view mode toggle, and removed the redundant `Showing Day X Standings · <Date>` subheading.
-- **Tests & Docs:** Added domain tests in `leaderboard.test.ts` and UI tests in `challenge-leaderboard-tab.test.tsx`; documented in `docs/leaderboard/README.md` §7.8 and `CHANGELOG.md`.
-- **NEXT STEP:** Review and open PR from `issue281_leaderboard_cumulative_hours` to `dev` (do not mark GH #281 Done until merged into `dev` and `main`).
+### Session 232 — 2026-12-09 (Auto-Team Roster Comparison UI)
 
-### Session 227 — 2026-12-08 (Streamlined Platform & Challenge Feedback on `streamline_feedback_system`)
+- **Changes:** Preset cards became horizontally comparable roster columns with participant and team target clocks; dialog sizing and tests/docs/changelog were updated.
+- **Verification:** `npm run typecheck:web`, all 3,043 web tests, build, and lint passed (0 lint errors, 11 existing warnings).
+- **Working state:** UI follow-up was committed as `0ae2eb3`; the earlier note that it remained uncommitted was stale.
 
-- **Unified Feedback Engine:** Merged Challenge Feedback into `features/platform-feedback` (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`) with `challengeId` + `scopeKey` (`"PLATFORM"` or `challengeId`) unique scoping on `PlatformFeedbackResponse`.
-- **Rating Field:** Added `PlatformFeedbackQuestionType.RATING` (1–5 scale) across Prisma, Zod validation, pure domain rules (`calculateAverageRating`, `buildRatingDistribution`), editor, preview, accessible participant `RadioGroup`, and `PlatformFeedbackResponsesSheet` analytics.
-- **Admin UI:** Added a top-level Challenge Feedback card on `/admin/feedback` (`AdminFeedbackView`) supporting the same editor, publish/close lifecycle, challenge-filtered responses sheet, and **New version** cloning when locked by prior responses.
-- **Session Popups & Flag Retirement:** `ChallengeWrappedModal` Slide 4 and `PlatformFeedbackGate` now trigger `PlatformFeedbackPopup` with challenge-scoped dismissal cookies/drafts/BroadcastChannel. Removed `mandatory_feedback_v1` (`FEATURE_FLAG_KEYS.mandatoryFeedback`) and replaced it with `isStrict` on the active `CHALLENGE` form (`20261208010000_streamline_feedback_schema`, `20261208020000_seed_default_challenge_feedback_form`).
-- **Review fixes:** Corrected Wrapped eligibility for submitted scopes, pending-query exclusions, dismissal ownership, and concurrent Challenge-form publishes; kept host-unlock response scope consistent; added draft editing, popup draft flushing/targeted refresh, accessible rating text, aggregate embed limits, retry-safe Wrapped dismissal, and accurate participant copy/docs/changelog labels.
-- **Verification:** Full `npm run test:web` passed (281 files / 2,968 tests), `npm run typecheck:web` passed, and `npm run build:web` passed before the final active-form ordering adjustment. After that adjustment, the focused repository suite passed (22 tests), `npm run typecheck:web` passed again, and `git diff --check` was clean. The build emitted an existing Node module-type warning.
-- **DB Apply Step:** Run `npm run db:migrate -w @holdmetoit/database` against target databases before deploying.
-- **NEXT STEP:** Complete human review, then submit `streamline_feedback_system` to `dev`.
+### Session 233 — 2026-12-13 (Caliber-Based Auto-Team Balancing)
+
+- **Changes:** Added pure 60/40 caliber scoring from declared daily targets and the latest three eligible finalized battles; caps, zero-log days, no-history fallback, and a batched filtered history query are covered. The modal shows targets, averages, battle counts, and expandable history without nested interactive elements. Updated tests and docs; no schema migration.
+- **Local seed:** Added 40 synthetic unassigned members with generated names and 7–28h weekly targets to challenge `cmxg2kc1q0000edsb6nf4yh2l` in local `holdmetoit6`; no Discord IDs or history logs.
+- **Verification:** Targeted tests 24 passed; typecheck passed; full web tests 286 files / 3,049 tests passed; build passed; lint 0 errors / 11 existing warnings; `git diff --check` passed.
+- **Working state:** `apps/web/next-env.d.ts` has an unrelated local diff importing `.next/dev` route types and is excluded from this feature commit. `bun.lock` is absent and its original contents are unavailable; no replacement was generated.
+- **NEXT STEP:** After the commit, implement the AutoTeamModal design follow-up once its reference is confirmed.
 
 ### Session 223 — 2026-12-06 (Local-only last task category auto-selection on `remember_last_task_category`)
 
@@ -3432,5 +3402,5 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
 - **Context & Objectives:** Refine the auto-team modal so admins can compare team proposals and target hours at a glance.
 - **Changes Completed:** Preset choices now form a horizontal row (scrollable until the viewport can fit three columns). Team rosters are horizontal cards with each participant's target clock and team average target (rounded to the nearest second). Widened the dialog to `max-w-6xl` and gave team cards a larger minimum width to prevent squeezed content. Updated modal tests, feature documentation, and changelog.
 - **Quality Gates & Verification:** Modal tests: 3 passed, including after the sizing adjustment; `npm run typecheck -w @holdmetoit/web`: passed; `npm run test:web`: 286 files / 3,043 tests passed; `npm run build:web`: passed; `npm run lint:web`: 0 errors, 11 existing warnings.
-- **Working State:** UI/documentation follow-up is uncommitted. `bun.lock` remains untracked and was excluded from the two feature commits.
-- **NEXT STEP:** Preview `AutoTeamModal` at a 360px viewport to confirm the nested horizontal scrolling, then commit this UI follow-up separately if it matches the intended layout.
+- **Working State:** The UI/documentation follow-up is committed as `0ae2eb3`. `bun.lock` remains untracked and was excluded from the feature commits.
+- **NEXT STEP:** See Session 233 for caliber-based history scoring and roster detail follow-up.

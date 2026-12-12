@@ -7,6 +7,7 @@ import {
    getAutoTeamPlanContext,
 } from "./auto-team.repository";
 import type { AutoTeamPreset } from "@/features/challenges/domain/auto-team-creation";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 
 const prismaMock = vi.hoisted(() => {
    const mock = {
@@ -35,6 +36,10 @@ vi.mock("@/core/db", () => ({
 
 vi.mock("@/features/audit/data/audit-log.repository", () => ({
    recordAuditEvent: vi.fn(),
+}));
+
+vi.mock("@/features/ypt-settings/data/ypt-settings.repository", () => ({
+   getEffectiveYptSettings: vi.fn(),
 }));
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -66,6 +71,10 @@ describe("auto team repository", () => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue([
          { id: "chal-1" },
       ] as never);
+      vi.mocked(getEffectiveYptSettings).mockResolvedValue({
+         maxCountedDailyStudySeconds: 1_800,
+         capChallengeHoursAtTarget: false,
+      } as never);
    });
 
    describe("getAutoTeamPlanContext", () => {
@@ -77,13 +86,16 @@ describe("auto team repository", () => {
             { id: "team-1", name: "Team A", maxMembers: null },
             { id: "team-2", name: "Team B", maxMembers: null },
          ] as never);
-         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue([
-            {
-               id: "p1",
-               targetSeconds: 3600,
-               user: { displayName: "Alice", username: "alice" },
-            },
-         ] as never);
+         vi.mocked(prisma.challengeParticipant.findMany)
+            .mockResolvedValueOnce([
+               {
+                  id: "p1",
+                  userId: "user-1",
+                  targetSeconds: 3600,
+                  user: { displayName: "Alice", username: "alice" },
+               },
+            ] as never)
+            .mockResolvedValueOnce([] as never);
 
          const context = await getAutoTeamPlanContext({
             challengeId: "chal-1",
@@ -95,8 +107,129 @@ describe("auto team repository", () => {
          expect(context.resultsLockedAt).toBeNull();
          expect(context.teams).toHaveLength(2);
          expect(context.candidates).toEqual([
-            { participantId: "p1", targetSeconds: 3600, name: "Alice" },
+            {
+               participantId: "p1",
+               targetSeconds: 3600,
+               name: "Alice",
+               recentBattles: [],
+               historicalDailyAverageSeconds: 514,
+               caliberScoreSecondsPerDay: 514,
+            },
          ]);
+         expect(prisma.challengeParticipant.findMany).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+               where: {
+                  userId: { in: ["user-1"] },
+                  challengeId: { not: "chal-1" },
+                  isWithdrawn: false,
+                  challenge: {
+                     is: {
+                        isDeleted: false,
+                        resultsLockedAt: { not: null },
+                     },
+                  },
+               },
+            })
+         );
+         expect(getEffectiveYptSettings).toHaveBeenCalledOnce();
+      });
+
+      it("maps finalized histories in one batch and resolves legacy cap snapshots", async () => {
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            activeChallenge() as never
+         );
+         vi.mocked(prisma.team.findMany).mockResolvedValue([] as never);
+         vi.mocked(prisma.challengeParticipant.findMany)
+            .mockResolvedValueOnce([
+               {
+                  id: "p1",
+                  userId: "user-1",
+                  targetSeconds: 7_000,
+                  user: { displayName: "Alice", username: "alice" },
+               },
+               {
+                  id: "p2",
+                  userId: "user-2",
+                  targetSeconds: 14_000,
+                  user: { displayName: "Bob", username: "bob" },
+               },
+            ] as never)
+            .mockResolvedValueOnce([
+               {
+                  userId: "user-1",
+                  targetSeconds: 7_200,
+                  challenge: {
+                     id: "history-locked",
+                     title: "Locked battle",
+                     startAt: new Date("2026-01-01T00:00:00.000Z"),
+                     endAt: new Date("2026-01-03T00:00:00.000Z"),
+                     resultsLockedAt: new Date("2026-01-04T00:00:00.000Z"),
+                     lockedMaxCountedDailyStudySeconds: 3_600,
+                     lockedCapChallengeHoursAtTarget: true,
+                  },
+                  dailyStudyLogs: [
+                     {
+                        logDate: new Date("2026-01-01T00:00:00.000Z"),
+                        durationSeconds: 7_200,
+                     },
+                  ],
+               },
+               {
+                  userId: "user-2",
+                  targetSeconds: 50_000,
+                  challenge: {
+                     id: "history-legacy",
+                     title: "Legacy battle",
+                     startAt: new Date("2026-01-01T00:00:00.000Z"),
+                     endAt: new Date("2026-01-03T00:00:00.000Z"),
+                     resultsLockedAt: new Date("2026-01-05T00:00:00.000Z"),
+                     lockedMaxCountedDailyStudySeconds: null,
+                     lockedCapChallengeHoursAtTarget: null,
+                  },
+                  dailyStudyLogs: [
+                     {
+                        logDate: new Date("2026-01-01T00:00:00.000Z"),
+                        durationSeconds: 3_600,
+                     },
+                     {
+                        logDate: new Date("2026-01-02T00:00:00.000Z"),
+                        durationSeconds: 3_600,
+                     },
+                  ],
+               },
+            ] as never);
+
+         const context = await getAutoTeamPlanContext({
+            challengeId: "chal-1",
+         });
+
+         expect(context.candidates).toEqual([
+            expect.objectContaining({
+               participantId: "p1",
+               recentBattles: [
+                  expect.objectContaining({
+                     challengeId: "history-locked",
+                     countedStudySeconds: 3_600,
+                     averageDailyStudySeconds: 1_800,
+                  }),
+               ],
+            }),
+            expect.objectContaining({
+               participantId: "p2",
+               recentBattles: [
+                  expect.objectContaining({
+                     challengeId: "history-legacy",
+                     countedStudySeconds: 3_600,
+                     averageDailyStudySeconds: 1_800,
+                  }),
+               ],
+            }),
+         ]);
+         expect(prisma.challengeParticipant.findMany).toHaveBeenCalledTimes(2);
+         expect(getEffectiveYptSettings).toHaveBeenCalledOnce();
+         expect(context.candidates[0]).not.toHaveProperty("userId");
+         expect(context.candidates[1]).not.toHaveProperty("userId");
       });
 
       it("throws when the challenge does not exist", async () => {
