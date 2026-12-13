@@ -40,7 +40,7 @@ import { communityFacts } from "./community-facts";
 const cutoff = Date.parse(CUTOFF_EXCLUSIVE);
 
 function eligibleParticipant(config: EditionConfig, p: ParticipantInput) {
-   requireInteger(p.targetSeconds, 0, 2147483647);
+   if (p.targetSeconds !== null) requireInteger(p.targetSeconds, 0, 2147483647);
    if (p.tasksAtLock) {
       requireInteger(p.tasksAtLock.total);
       requireInteger(p.tasksAtLock.done, 0, p.tasksAtLock.total);
@@ -98,6 +98,7 @@ function lockScores(
          )
       )
          return null;
+      if (capAtTarget && p.targetSeconds === null) continue;
       const credited = p.logs
          .filter((l) => !l.isLeave && l.seconds > 0)
          .map((l) => ({ durationSeconds: l.seconds }));
@@ -105,7 +106,7 @@ function lockScores(
          p.memberRef,
          capChallengeTargetSeconds(
             sumLoggedSeconds(credited, lockedDailyCap),
-            p.targetSeconds,
+            p.targetSeconds ?? 0,
             capAtTarget
          )
       );
@@ -227,7 +228,19 @@ export function annualCollector(config: EditionConfig) {
          calculateChallengeTotalDays(input.startAt, input.endAt)
       );
       const participants = input.participants
-         .filter((p) => instant(p.enrolledAt) < cutoff)
+         .filter((p) => {
+            if (instant(p.enrolledAt) < cutoff) return true;
+            if (
+               p.logs.some(
+                  (l) =>
+                     l.date >= config.coverageStart &&
+                     l.date <= config.through &&
+                     instant(l.createdAt) < cutoff
+               )
+            )
+               throw new Error("Post-cutoff enrollment retains earlier logs");
+            return false;
+         })
          .map((p) => eligibleParticipant(config, p));
       if (
          new Set(participants.map((p) => p.memberRef)).size !==
@@ -273,9 +286,13 @@ export function annualCollector(config: EditionConfig) {
          };
          member.events.push(fact);
          if (!scores || !highlights || p.isWithdrawn) continue;
-         const seconds = scores.get(p.memberRef)!;
+         const seconds = scores.get(p.memberRef);
          fact.targetMet =
-            p.targetSeconds > 0 ? seconds >= p.targetSeconds : null;
+            p.targetSeconds !== null &&
+            p.targetSeconds > 0 &&
+            seconds !== undefined
+               ? seconds >= p.targetSeconds
+               : null;
          fact.tasks = p.tasksAtLock;
          const { team, partners } = highlights(p);
          fact.team = team;
@@ -287,6 +304,7 @@ export function annualCollector(config: EditionConfig) {
          const punished = !p.excused && p.punishment && !p.punishment.pardoned;
          member.unpardonedCount =
             (member.unpardonedCount ?? 0) + (punished ? 1 : 0);
+         if (seconds === undefined) continue;
          const performance = performanceFor(event, p, seconds);
          if (performance) member.performances.push(performance);
       }

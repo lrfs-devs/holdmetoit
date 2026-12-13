@@ -23,6 +23,10 @@ export interface SnapshotEvidence {
 }
 
 const cutoff = new Date(CUTOFF_EXCLUSIVE);
+const editionLogs = {
+   logDate: { gte: new Date(START_INCLUSIVE), lt: cutoff },
+   createdAt: { lt: cutoff },
+};
 const select = {
    id: true,
    title: true,
@@ -40,7 +44,14 @@ const select = {
       select: { userId: true, status: true, isDeleted: true, updatedAt: true },
    },
    participants: {
-      where: { enrolledAt: { lt: cutoff } },
+      // Re-enrollment rewrites enrolledAt but retains logs. Keep those rows
+      // for rejection below, while ignoring genuinely new signups.
+      where: {
+         OR: [
+            { enrolledAt: { lt: cutoff } },
+            { dailyStudyLogs: { some: editionLogs } },
+         ],
+      },
       select: {
          userId: true,
          teamId: true,
@@ -59,10 +70,7 @@ const select = {
             },
          },
          dailyStudyLogs: {
-            where: {
-               logDate: { gte: new Date(START_INCLUSIVE), lt: cutoff },
-               createdAt: { lt: cutoff },
-            },
+            where: editionLogs,
             select: {
                logDate: true,
                durationSeconds: true,
@@ -131,7 +139,11 @@ function normalize(row: Row, evidence: SnapshotEvidence): EventInput {
          return {
             memberRef: p.userId,
             teamId: p.teamId,
-            targetSeconds: p.targetSeconds,
+            // A later participant write may have replaced the locked target.
+            targetSeconds:
+               row.resultsLockedAt && p.updatedAt <= row.resultsLockedAt
+                  ? p.targetSeconds
+                  : null,
             enrolledAt: p.enrolledAt.toISOString(),
             isWithdrawn: p.isWithdrawn,
             withdrawalAt: p.withdrawalAt?.toISOString() ?? null,

@@ -129,7 +129,22 @@ describe("December 11 UTC log snapshot", () => {
          select: {
             tasks: { where: { taskType: "WEEKLY" } },
             participants: {
-               where: { enrolledAt: { lt: new Date(CUTOFF_EXCLUSIVE) } },
+               where: {
+                  OR: [
+                     { enrolledAt: { lt: new Date(CUTOFF_EXCLUSIVE) } },
+                     {
+                        dailyStudyLogs: {
+                           some: {
+                              logDate: {
+                                 gte: new Date("2026-01-01"),
+                                 lt: new Date(CUTOFF_EXCLUSIVE),
+                              },
+                              createdAt: { lt: new Date(CUTOFF_EXCLUSIVE) },
+                           },
+                        },
+                     },
+                  ],
+               },
                select: {
                   dailyStudyLogs: {
                      where: {
@@ -146,6 +161,43 @@ describe("December 11 UTC log snapshot", () => {
       });
       expect(db.$disconnect).toHaveBeenCalledOnce();
    });
+   it("rejects re-enrollment retaining earlier logs instead of understating effort", async () => {
+      const changed = row("ongoing");
+      const enrolledAt = new Date(CUTOFF_EXCLUSIVE);
+      db.challenge.findMany.mockResolvedValue([
+         {
+            ...changed,
+            resultsLockedAt: null,
+            participants: [
+               {
+                  ...changed.participants[0],
+                  enrolledAt,
+                  updatedAt: enrolledAt,
+               },
+            ],
+         },
+      ]);
+      await expect(readAnnualSource(url, evidence)).rejects.toThrow(
+         /post-cutoff/
+      );
+   });
+   it.each([true, false])(
+      "omits post-lock targets independently of roster and cap (%s)",
+      async (cap) => {
+         const changed = row("solo");
+         changed.lockedCapChallengeHoursAtTarget = cap;
+         changed.participants[0].updatedAt = new Date("2026-12-11T23:00:00Z");
+         changed.participants[0].targetSeconds = 20;
+         db.challenge.findMany.mockResolvedValue([changed]);
+         const report = await readAnnualSource(url, evidence);
+         expect(report.members.get("A")).toMatchObject({
+            totalSeconds: 10,
+            targetsMet: 0,
+            verifiedTasksDone: 1,
+            events: [{ result: "locked", targetMet: null, team: "none" }],
+         });
+      }
+   );
    it("suppresses team claims for the entire roster after a post-lock reassignment", async () => {
       const original = row("a");
       const participant = original.participants[0];
@@ -169,8 +221,9 @@ describe("December 11 UTC log snapshot", () => {
       expect(result.members.get("A")).toMatchObject({
          totalSeconds: 10,
          partners: [],
-         events: [{ team: null }],
+         events: [{ team: null, targetMet: true }],
       });
+      expect(result.members.get("B")?.events[0].targetMet).toBeNull();
    });
    it("rejects changed retained participants before scoring", async () => {
       const changed = row("b");

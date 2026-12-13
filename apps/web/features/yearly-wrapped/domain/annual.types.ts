@@ -63,7 +63,8 @@ export interface ParticipantInput {
    memberRef: string;
    enrolledAt: string;
    teamId: string | null;
-   targetSeconds: number;
+   /** Null means the target at lock cannot be verified. */
+   targetSeconds: number | null;
    isWithdrawn: boolean;
    withdrawalAt: string | null;
    excused: boolean;

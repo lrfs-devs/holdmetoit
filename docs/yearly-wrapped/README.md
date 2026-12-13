@@ -25,7 +25,11 @@ The day series starts at the first evidenced membership or activity within cover
 
 Growth compares the earliest finishing three with the latest starting three non-overlapping events of the same format and scoring settings. Use total scored seconds divided by total eligible days, floored once per cohort. Prefer the most recent qualifying group before testing for improvement. Suppress a zero baseline and non-increases.
 
-Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Later participant or event changes can invalidate the roster, so team placement and partner claims require evidence that the roster was unchanged since lock. Later enrollments are excluded before validation.
+Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Later participant or event changes can invalidate the roster, so team placement and partner claims require evidence that the roster was unchanged since lock.
+
+Exclude new signups after the cutoff only when they have no earlier logs in the edition. Re-enrollment can replace the enrollment timestamp while keeping earlier logs. Preserve those memberships in the source export and stop verification until the original membership evidence is recovered. Check that every exported log has its participant.
+
+An update after lock can replace a participant’s target. Without a verified lock-time value, omit that member’s target result, comeback and growth comparisons. Keep annual time and independently verified task counts. Other participants with unchanged targets remain eligible for personal target results. This conservative check can also omit a target after an unrelated participant update.
 
 ## Inputs and persistence
 

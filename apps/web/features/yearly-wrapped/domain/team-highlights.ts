@@ -12,7 +12,7 @@ export function teamHighlights(
    event: EventInput,
    scores: ReadonlyMap<string, number>
 ) {
-   if (!event.rosterVerifiedAtLock)
+   if (!event.rosterVerifiedAtLock || scores.size !== event.participants.length)
       return (): { team: ChallengeFact["team"]; partners: string[] } => ({
          team: event.format === "SOLOS" ? "none" : null,
          partners: [],

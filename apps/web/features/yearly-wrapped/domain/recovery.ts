@@ -31,6 +31,7 @@ export function performanceFor(
    if (
       event.lockedDailyCap == null ||
       event.capAtTarget == null ||
+      p.targetSeconds === null ||
       instant(p.enrolledAt) > instant(event.startAt)
    )
       return null;

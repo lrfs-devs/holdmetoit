@@ -23,6 +23,13 @@ vi.mock("@/features/ypt-settings/data/ypt-settings.repository", () => ({
 }));
 
 describe("exclusive UTC boundary and traceable time", () => {
+   it("rejects historical activity hidden behind a new enrollment date", () => {
+      const e = oneDay();
+      e.participants[0].enrolledAt = CUTOFF_EXCLUSIVE;
+      expect(() => buildAnnualReport(config, [e])).toThrow(
+         /retains earlier logs/
+      );
+   });
    it("matches the existing lifetime calculation for the same eligible rows", async () => {
       const events = overlap();
       const rows = events

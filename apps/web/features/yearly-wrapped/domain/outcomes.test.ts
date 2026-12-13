@@ -13,6 +13,20 @@ import {
 } from "../test/fixtures";
 
 describe("independent event outcomes", () => {
+   it.each([true, false])(
+      "never derives a comeback from an unknown target (cap %s)",
+      (cap) => {
+         const e = comeback();
+         e.capAtTarget = cap;
+         e.participants[0].targetSeconds = null;
+         expect(buildAnnualReport(config, [e]).members.get("A")).toMatchObject({
+            totalSeconds: 43200,
+            events: [{ targetMet: null }],
+            recoveryCount: 0,
+            bestRecovery: null,
+         });
+      }
+   );
    it("omits team and partner claims when the lock roster is uncertain", () => {
       const e = tiedTeams();
       e.rosterVerifiedAtLock = false;
