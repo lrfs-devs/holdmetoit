@@ -95,6 +95,7 @@ function setChallenge(url: string | null) {
          punishmentPfpUrl: punishmentUrl,
          resultsLockedAt: null,
          lockedMaxCountedDailyStudySeconds: null,
+         lockedCapChallengeHoursAtTarget: null,
          rewardCoins: 0,
          isRewardSettled: false,
          rewardSettledAt: null,

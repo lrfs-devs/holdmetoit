@@ -145,87 +145,146 @@ export async function enrollParticipantInChallenge(params: {
 }) {
    const hasTeam = Boolean(params.teamId && params.teamId !== "no-assigned");
 
-   const [challenge, existing, team] = await Promise.all([
-      prisma.challenge.findUnique({
-         where: { id: params.challengeId },
-      }),
-      prisma.challengeParticipant.findUnique({
-         where: {
-            challengeId_userId: {
-               challengeId: params.challengeId,
-               userId: params.userId,
-            },
-         },
-         include: {
-            user: {
-               select: {
-                  displayName: true,
-                  username: true,
+   return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
+
+      const [challenge, existing, team] = await Promise.all([
+         tx.challenge.findUnique({
+            where: { id: params.challengeId },
+         }),
+         tx.challengeParticipant.findUnique({
+            where: {
+               challengeId_userId: {
+                  challengeId: params.challengeId,
+                  userId: params.userId,
                },
             },
-         },
-      }),
-      hasTeam
-         ? prisma.team.findUnique({
-              where: { id: params.teamId! },
-              include: {
-                 _count: {
-                    select: {
-                       participants: { where: { isWithdrawn: false } },
+            include: {
+               user: {
+                  select: {
+                     displayName: true,
+                     username: true,
+                  },
+               },
+            },
+         }),
+         hasTeam
+            ? tx.team.findUnique({
+                 where: { id: params.teamId! },
+                 include: {
+                    _count: {
+                       select: {
+                          participants: { where: { isWithdrawn: false } },
+                       },
                     },
                  },
-              },
-           })
-         : Promise.resolve(null),
-   ]);
+              })
+            : Promise.resolve(null),
+      ]);
 
-   if (!challenge || challenge.isDeleted) {
-      throw new Error("Challenge not found.");
-   }
-
-   if (calculateChallengeStatus(challenge) === "COMPLETED") {
-      throw new Error("Cannot enroll in a completed challenge.");
-   }
-
-   if (existing && !existing.isWithdrawn) {
-      throw new Error("User is already enrolled in this challenge.");
-   }
-
-   if (hasTeam) {
-      if (!team || team.isDeleted || team.challengeId !== params.challengeId) {
-         throw new Error("Selected team does not belong to this challenge.");
+      if (!challenge || challenge.isDeleted) {
+         throw new Error("Challenge not found.");
       }
 
-      if (
-         challenge.format !== "SOLOS" &&
-         team.maxMembers &&
-         team._count.participants >= team.maxMembers
-      ) {
-         throw new Error(
-            `Team ${team.name} is full (max ${team.maxMembers} member${team.maxMembers === 1 ? "" : "s"}).`
+      if (calculateChallengeStatus(challenge) === "COMPLETED") {
+         throw new Error("Cannot enroll in a completed challenge.");
+      }
+
+      if (existing && !existing.isWithdrawn) {
+         throw new Error("User is already enrolled in this challenge.");
+      }
+
+      if (hasTeam) {
+         if (
+            !team ||
+            team.isDeleted ||
+            team.challengeId !== params.challengeId
+         ) {
+            throw new Error("Selected team does not belong to this challenge.");
+         }
+
+         if (
+            challenge.format !== "SOLOS" &&
+            team.maxMembers != null &&
+            team._count.participants >= team.maxMembers
+         ) {
+            throw new Error(
+               `Team ${team.name} is full (max ${team.maxMembers} member${team.maxMembers === 1 ? "" : "s"}).`
+            );
+         }
+      }
+
+      if (existing?.isWithdrawn) {
+         const now = new Date();
+         const resolvedTeamId = hasTeam ? params.teamId! : null;
+         const resolvedTargetSeconds = params.targetSeconds ?? 0;
+         const resolvedLeaveDays = params.plannedLeaveDays ?? 0;
+         const participantName =
+            existing.user?.displayName ||
+            existing.user?.username ||
+            "Participant";
+
+         const reenrolled = await tx.challengeParticipant.update({
+            where: { id: existing.id },
+            data: {
+               teamId: resolvedTeamId,
+               targetSeconds: resolvedTargetSeconds,
+               plannedLeaveDays: resolvedLeaveDays,
+               usedLeaveDays: 0,
+               status: "NORMAL",
+               isWithdrawn: false,
+               withdrawalAt: null,
+               enrolledAt: now,
+            },
+            include: {
+               team: true,
+               challenge: true,
+               user: true,
+            },
+         });
+
+         await recordAuditEvent(
+            {
+               actorId: params.userId,
+               actorUsername: existing.user?.username ?? participantName,
+               actorDisplayName: existing.user?.displayName ?? null,
+               actionType: "PARTICIPANT_REENROLLED",
+               targetEntityId: existing.id,
+               targetEntityType: "PARTICIPANT",
+               targetEntityName: participantName,
+               challengeId: params.challengeId,
+               previousValue: {
+                  isWithdrawn: true,
+                  withdrawalAt: existing.withdrawalAt?.toISOString() ?? null,
+                  teamId: existing.teamId,
+                  targetSeconds: existing.targetSeconds,
+                  plannedLeaveDays: existing.plannedLeaveDays,
+                  status: existing.status,
+               },
+               newValue: {
+                  isWithdrawn: false,
+                  withdrawalAt: null,
+                  teamId: resolvedTeamId,
+                  targetSeconds: resolvedTargetSeconds,
+                  plannedLeaveDays: resolvedLeaveDays,
+                  status: "NORMAL",
+               },
+               auditReason: "Participant re-enrollment",
+            },
+            { transactionClient: tx }
          );
+
+         return reenrolled;
       }
-   }
 
-   if (existing?.isWithdrawn) {
-      const now = new Date();
-      const resolvedTeamId = hasTeam ? params.teamId! : null;
-      const resolvedTargetSeconds = params.targetSeconds ?? 0;
-      const resolvedLeaveDays = params.plannedLeaveDays ?? 0;
-      const participantName =
-         existing.user?.displayName || existing.user?.username || "Participant";
-
-      const reenrolled = await prisma.challengeParticipant.update({
-         where: { id: existing.id },
+      return tx.challengeParticipant.create({
          data: {
-            teamId: resolvedTeamId,
-            targetSeconds: resolvedTargetSeconds,
-            plannedLeaveDays: resolvedLeaveDays,
-            usedLeaveDays: 0,
+            userId: params.userId,
+            challengeId: params.challengeId,
+            teamId: hasTeam ? params.teamId! : null,
+            targetSeconds: params.targetSeconds ?? 0,
+            plannedLeaveDays: params.plannedLeaveDays ?? 0,
             status: "NORMAL",
-            isWithdrawn: false,
-            withdrawalAt: null,
-            enrolledAt: now,
          },
          include: {
             team: true,
@@ -233,52 +292,6 @@ export async function enrollParticipantInChallenge(params: {
             user: true,
          },
       });
-
-      await recordAuditEvent({
-         actorId: params.userId,
-         actorUsername: existing.user?.username ?? participantName,
-         actorDisplayName: existing.user?.displayName ?? null,
-         actionType: "PARTICIPANT_REENROLLED",
-         targetEntityId: existing.id,
-         targetEntityType: "PARTICIPANT",
-         targetEntityName: participantName,
-         challengeId: params.challengeId,
-         previousValue: {
-            isWithdrawn: true,
-            withdrawalAt: existing.withdrawalAt?.toISOString() ?? null,
-            teamId: existing.teamId,
-            targetSeconds: existing.targetSeconds,
-            plannedLeaveDays: existing.plannedLeaveDays,
-            status: existing.status,
-         },
-         newValue: {
-            isWithdrawn: false,
-            withdrawalAt: null,
-            teamId: resolvedTeamId,
-            targetSeconds: resolvedTargetSeconds,
-            plannedLeaveDays: resolvedLeaveDays,
-            status: "NORMAL",
-         },
-         auditReason: "Participant re-enrollment",
-      });
-
-      return reenrolled;
-   }
-
-   return prisma.challengeParticipant.create({
-      data: {
-         userId: params.userId,
-         challengeId: params.challengeId,
-         teamId: hasTeam ? params.teamId! : null,
-         targetSeconds: params.targetSeconds ?? 0,
-         plannedLeaveDays: params.plannedLeaveDays ?? 0,
-         status: "NORMAL",
-      },
-      include: {
-         team: true,
-         challenge: true,
-         user: true,
-      },
    });
 }
 

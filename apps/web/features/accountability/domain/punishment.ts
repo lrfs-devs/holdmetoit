@@ -8,6 +8,13 @@ import { DurationRangeError } from "@/features/study-logs/domain/duration";
 export type LockReason =
    "hours_deficit" | "incomplete_weekly_tasks" | "losing_team";
 
+/** Human-readable explanation for each lock punishment condition (FEAT-PUN-01). */
+export const LOCK_REASON_LABELS: Record<LockReason, string> = {
+   hours_deficit: "Missed target hours",
+   incomplete_weekly_tasks: "Incomplete weekly tasks",
+   losing_team: "Team finished behind",
+};
+
 export interface WeeklyTaskStatus {
    status: string;
 }

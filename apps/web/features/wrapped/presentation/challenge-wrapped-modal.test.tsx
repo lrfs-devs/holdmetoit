@@ -6,11 +6,48 @@ import type {
    ScoreboardTeam,
 } from "@/features/leaderboard/domain/leaderboard.types";
 import { ChallengeWrappedModal } from "./challenge-wrapped-modal";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
+
+vi.mock("next/navigation", () => ({
+   useRouter: () => ({ refresh: vi.fn() }),
+   usePathname: () => "/",
+}));
+
+vi.mock(
+   "@/features/platform-feedback/api/platform-feedback-response.actions",
+   () => ({
+      dismissPlatformFeedbackAction: vi.fn().mockResolvedValue({ ok: true }),
+      submitPlatformFeedbackResponseAction: vi
+         .fn()
+         .mockResolvedValue({ ok: true }),
+   })
+);
 
 vi.mock("@/features/wrapped/api/wrapped.actions", () => ({
    markWrappedSeenAction: vi.fn().mockResolvedValue({ ok: true }),
    markWrappedSeenIfExpiredAction: vi.fn().mockResolvedValue({ ok: true }),
 }));
+
+const baseChallengeForm: PendingPlatformFeedback = {
+   id: "challenge-feedback-default",
+   title: "Challenge Feedback",
+   description: null,
+   kind: "CHALLENGE",
+   isStrict: false,
+   questions: [
+      {
+         id: "q1",
+         prompt: "How fair was the challenge?",
+         isRequired: true,
+         type: "RATING",
+         options: [],
+      },
+   ],
+};
+const strictChallengeForm: PendingPlatformFeedback = {
+   ...baseChallengeForm,
+   isStrict: true,
+};
 
 const LOCKED_AT = "2026-10-12T00:00:00.000Z";
 
@@ -147,7 +184,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       modalState.slideIndex = 0;
       const challenge = buildChallenge();
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Scrim
@@ -179,12 +219,30 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).not.toContain("#555555");
    });
 
+   it("discloses written-response attribution and aggregate-only poll and rating results", () => {
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={buildChallenge()}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).not.toContain("Anonymous");
+      expect(markup.toLowerCase()).toContain(
+         "admins can identify participants"
+      );
+      expect(markup).toContain("polls and ratings are shown as aggregates");
+   });
+
    it("renders slide 3 verdict ring with Emerald tone when user is saved", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 3;
       const challenge = buildChallenge();
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Emerald ring stroke
@@ -207,7 +265,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
       const challenge = buildChallenge({}, [punishedParticipant]);
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Crimson ring stroke
@@ -226,7 +287,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
       const challenge = buildChallenge({}, [excusedParticipant]);
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Azure ring stroke
@@ -248,7 +312,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
       const challenge = buildChallenge({}, [participantWithBestDayOnRight]);
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Best day text should anchor to end and be positioned to the left of the dot
@@ -269,7 +336,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
       const challenge = buildChallenge({}, [participantWithBestDayOnLeft]);
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Best day text should anchor to start and be positioned to the right of the dot
@@ -288,7 +358,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
       );
 
       // Slide 0 content is present and active
@@ -303,7 +376,7 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       );
    });
 
-   it("omits Maybe later button and modal close button when feedback is unfilled", () => {
+   it("omits Maybe later button and modal close button when strict challenge feedback is enabled and unfilled", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
@@ -312,7 +385,10 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={strictChallengeForm}
+         />
       );
 
       expect(markup).toContain("Give feedback");
@@ -320,7 +396,27 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).not.toContain('aria-label="Close wrapped"');
    });
 
-   it("allows Maybe later and close buttons when feedback is already filled", () => {
+   it("allows Maybe later and close buttons when challenge feedback is non-strict even if unfilled", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 4;
+      const challenge = buildChallenge({
+         isWrappedSeen: true,
+         isFeedbackFilled: false,
+      });
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).toContain("Give feedback");
+      expect(markup).toContain("Maybe later");
+      expect(markup).toContain('aria-label="Close wrapped"');
+   });
+
+   it("keeps Wrapped closable but prevents reopening already-submitted feedback", () => {
       modalState.isOpen = true;
       modalState.slideIndex = 4;
       const challenge = buildChallenge({
@@ -329,11 +425,42 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       });
 
       const markup = renderToStaticMarkup(
-         <ChallengeWrappedModal challenge={challenge} />
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={strictChallengeForm}
+         />
       );
 
       expect(markup).toContain("Give feedback");
+      const giveFeedbackIndex = markup.indexOf(">Give feedback</button>");
+      const giveFeedbackStart = markup.lastIndexOf(
+         "<button",
+         giveFeedbackIndex
+      );
+      expect(markup.slice(giveFeedbackStart, giveFeedbackIndex)).toContain(
+         "disabled"
+      );
       expect(markup).toContain("Maybe later");
+      expect(markup).toContain('aria-label="Close wrapped"');
+   });
+
+   it("shows Done button when no active challenge feedback form is available", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 4;
+      const challenge = buildChallenge({
+         isWrappedSeen: true,
+         isFeedbackFilled: false,
+      });
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={null}
+         />
+      );
+
+      expect(markup).toContain("Done");
+      expect(markup).not.toContain("Give feedback");
       expect(markup).toContain('aria-label="Close wrapped"');
    });
    it("renders the customizable mascot companion in modal header with slide-appropriate mood", () => {
@@ -352,5 +479,85 @@ describe("ChallengeWrappedModal design token migration & responsive layout", () 
       expect(markup).toContain('data-testid="wrapped-modal-mascot-header"');
       expect(markup).toContain('data-variant="CAT"');
       expect(markup).toContain('data-mood="hyped"');
+   });
+
+   it("renders solo contribution copy on slide 2 for a sole unassigned participant", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 2;
+      const unassigned = buildStanding({
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+      });
+      const challenge = buildChallenge({}, [unassigned]);
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).toContain("100%");
+      expect(markup).toContain("of your solo effort.");
+      expect(markup).not.toContain("Unassigned&#x27;s growth");
+   });
+
+   it("renders unassigned group share copy on slide 2 when multiple unassigned participants studied", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 2;
+      const unassigned1 = buildStanding({
+         participantId: "part-1",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 72_000,
+      });
+      const unassigned2 = buildStanding({
+         participantId: "part-2",
+         userId: "user-2",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 24_000,
+      });
+      const challenge = buildChallenge({}, [unassigned1, unassigned2]);
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).toContain("75%");
+      expect(markup).toContain("of the unassigned group&#x27;s growth.");
+   });
+
+   it("renders unassigned group share copy even when rounded percentage is 100% if other unassigned participants exist", () => {
+      modalState.isOpen = true;
+      modalState.slideIndex = 2;
+      const unassigned1 = buildStanding({
+         participantId: "part-1",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 72_000,
+      });
+      const unassigned2 = buildStanding({
+         participantId: "part-2",
+         userId: "user-2",
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+         totalLoggedSeconds: 100,
+      });
+      const challenge = buildChallenge({}, [unassigned1, unassigned2]);
+
+      const markup = renderToStaticMarkup(
+         <ChallengeWrappedModal
+            challenge={challenge}
+            challengeFeedbackForm={baseChallengeForm}
+         />
+      );
+
+      expect(markup).toContain("100%");
+      expect(markup).toContain("of the unassigned group&#x27;s growth.");
+      expect(markup).not.toContain("of your solo effort.");
    });
 });

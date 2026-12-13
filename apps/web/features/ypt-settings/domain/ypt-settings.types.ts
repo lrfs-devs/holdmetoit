@@ -16,6 +16,7 @@ export const YPT_SETTING_FIELDS = [
    "coinSecondsPerCoin",
    "minWeeklyTargetSeconds",
    "maxWeeklyTargetSeconds",
+   "capChallengeHoursAtTarget",
 ] as const;
 
 export type YptSettingField = (typeof YPT_SETTING_FIELDS)[number];
@@ -36,6 +37,7 @@ export interface EffectiveYptSettings {
    coinSecondsPerCoin: number;
    minWeeklyTargetSeconds: number;
    maxWeeklyTargetSeconds: number;
+   capChallengeHoursAtTarget: boolean;
 }
 
 export interface YptSettingsOverrides {
@@ -54,6 +56,7 @@ export interface YptSettingsOverrides {
    coinSecondsPerCoin: number | null;
    minWeeklyTargetSeconds: number | null;
    maxWeeklyTargetSeconds: number | null;
+   capChallengeHoursAtTarget: boolean | null;
 }
 
 export type YptSettingsSources = Record<YptSettingField, SettingSource>;

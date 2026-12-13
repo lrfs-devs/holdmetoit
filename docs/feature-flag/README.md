@@ -260,12 +260,13 @@ To keep the application free of technical debt, every flag follows a 5-step life
 
 ### 6.1 Flag Registry
 
-Live keys wired into production code, with the surfaces each one gates (`challenge_wrapped_v1`, `mandatory_feedback_v1`, `challenge_withdrawal_v1`, and `platform_username` have been decommissioned after stabilizing):
+Live keys wired into production code, with the surfaces each one gates (`challenge_wrapped_v1`, `challenge_withdrawal_v1`, and `platform_username` have been decommissioned after stabilizing):
 
 - `pokemon_system_v1`
 - `betting_system_v1`
 - `global_leaderboard_v1`
 - `logrocket_v1`
+- `mandatory_feedback_v1`
 - `platform_form`
 
 ---

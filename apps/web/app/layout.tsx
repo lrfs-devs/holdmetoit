@@ -12,6 +12,8 @@ import {
    getEffectiveAdminState,
    PARTICIPANT_PREVIEW_COOKIE,
 } from "@/features/auth/domain/preview-mode";
+import { getLatestChangelogRevisions } from "@/features/changelog/data/changelog.repository";
+import type { ChangelogRevisions } from "@/features/changelog/domain/changelog";
 import { FeedbackTriggerButton } from "@/features/feedback/presentation/feedback-trigger-button";
 import { getFeatureFlags } from "@/features/feature-flags/api/server";
 import { PlatformFeedbackGate } from "@/features/platform-feedback/presentation/platform-feedback-gate";
@@ -63,12 +65,22 @@ export default async function RootLayout({
       FEATURE_FLAG_KEYS.platformForm,
    ]);
 
+   const rawRevisions = getLatestChangelogRevisions();
+   const changelogRevisions: ChangelogRevisions = {
+      user: rawRevisions.user,
+      all: isActualAdmin ? rawRevisions.all : null,
+   };
+
    return (
       <html
          lang="en"
          className={`dark ${fontSans.variable} ${fontDisplay.variable}`}
+         suppressHydrationWarning
       >
-         <body className="min-h-screen overflow-x-clip bg-surface-page text-text-primary font-sans antialiased selection:bg-surface-nested selection:text-white">
+         <body
+            suppressHydrationWarning
+            className="min-h-screen overflow-x-clip bg-surface-page text-text-primary font-sans antialiased selection:bg-surface-nested selection:text-white"
+         >
             <TooltipProvider delayDuration={200}>
                <LogRocketProvider
                   user={session?.user ?? null}
@@ -88,6 +100,7 @@ export default async function RootLayout({
                         flags[FEATURE_FLAG_KEYS.globalLeaderboard]
                      }
                      showWalletNav={flags[FEATURE_FLAG_KEYS.globalLeaderboard]}
+                     changelogRevisions={changelogRevisions}
                   />
                </Suspense>
                {children}

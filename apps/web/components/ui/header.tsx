@@ -18,6 +18,12 @@ import {
    isDevRole,
 } from "@/features/auth/domain/auth-roles";
 import { PreviewModeHotkey } from "@/features/auth/presentation/preview-mode-hotkey";
+import {
+   resolveViewerRevision,
+   type ChangelogRevisionScope,
+   type ChangelogRevisions,
+} from "@/features/changelog/domain/changelog";
+import { useChangelogUnread } from "@/features/changelog/presentation/use-changelog-unread";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 
 export function SignInWithDiscordButton({
@@ -170,6 +176,7 @@ export function AppHeader({
    showPokemonNav = true,
    showLeaderboardNav = true,
    showWalletNav = true,
+   changelogRevisions,
 }: {
    user?: UserNavProps["user"];
    isActualAdmin?: boolean;
@@ -177,6 +184,7 @@ export function AppHeader({
    showPokemonNav?: boolean;
    showLeaderboardNav?: boolean;
    showWalletNav?: boolean;
+   changelogRevisions?: ChangelogRevisions;
 }) {
    const searchParams = useSearchParams();
 
@@ -187,6 +195,19 @@ export function AppHeader({
    const previewActive = (isPreviewActive ?? false) || urlPreview;
    const effectiveUser =
       previewActive && user ? { ...user, role: "PARTICIPANT" } : user;
+
+   const viewerIsAdmin = resolvedIsActualAdmin && !previewActive;
+   const changelogScope: ChangelogRevisionScope = viewerIsAdmin
+      ? "all"
+      : "user";
+   const latestChangelogRevision = resolveViewerRevision(
+      changelogRevisions,
+      viewerIsAdmin
+   );
+   const hasUnreadChangelog = useChangelogUnread(
+      latestChangelogRevision,
+      changelogScope
+   );
 
    return (
       <header className="sticky top-0 z-40 h-16 border-b border-border-subtle bg-nav-bg/95 backdrop-blur-md">
@@ -213,9 +234,20 @@ export function AppHeader({
 
                <Link
                   href="/changelog"
-                  className="text-xs sm:text-sm font-medium text-nav-text hover:text-nav-active transition-colors border-l border-border-default pl-2 sm:pl-3 shrink-0"
+                  data-testid="changelog-nav-link"
+                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-nav-text hover:text-nav-active transition-colors border-l border-border-default pl-2 sm:pl-3 shrink-0"
                >
-                  Changelog
+                  <span>Changelog</span>
+                  {hasUnreadChangelog && (
+                     <>
+                        <span
+                           data-testid="changelog-unread-indicator"
+                           aria-hidden="true"
+                           className="h-2 w-2 rounded-full bg-brand-1 shrink-0"
+                        />
+                        <span className="sr-only">(unread updates)</span>
+                     </>
+                  )}
                </Link>
 
                {showWalletNav && (

@@ -1,6 +1,20 @@
+import path from "node:path";
+
+import dotenv from "dotenv";
+
 import { createPrismaClient, getDatabaseEnv } from "../src/index.js";
 
 import { seedSystemFeatureFlags } from "./seed-feature-flags";
+
+// Load workspace env files without overriding already-exported process.env values.
+dotenv.config({
+   path: [
+      path.resolve(import.meta.dirname, "../.env"),
+      path.resolve(import.meta.dirname, "../../../.env"),
+      path.resolve(import.meta.dirname, "../../../apps/web/.env"),
+   ],
+   quiet: true,
+});
 
 const env = getDatabaseEnv();
 const seedUrl = env.DIRECT_URL ?? env.DATABASE_URL;

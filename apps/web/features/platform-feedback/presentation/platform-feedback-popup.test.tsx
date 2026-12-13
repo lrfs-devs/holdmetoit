@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { platformFeedbackDraftKey } from "../data/platform-feedback-draft";
 import { PlatformFeedbackPopup } from "./platform-feedback-popup";
 
 const actionMocks = vi.hoisted(() => ({
@@ -11,13 +12,15 @@ const actionMocks = vi.hoisted(() => ({
    submit: vi.fn(),
 }));
 
+const navigationMocks = vi.hoisted(() => ({ refresh: vi.fn() }));
+
 const channelMocks = vi.hoisted(() => ({
    broadcast: vi.fn(),
    subscribe: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-   useRouter: () => ({ refresh: vi.fn() }),
+   useRouter: () => ({ refresh: navigationMocks.refresh }),
    usePathname: () => "/",
 }));
 
@@ -39,6 +42,7 @@ const nonStrictFeedback = {
    id: "form-1",
    title: "How is the study lounge?",
    description: "Tell us what to improve.",
+   kind: "PLATFORM" as const,
    isStrict: false,
    questions: [
       {
@@ -53,6 +57,11 @@ const nonStrictFeedback = {
 };
 
 const strictFeedback = { ...nonStrictFeedback, isStrict: true };
+const scopedNonStrictFeedback = {
+   ...nonStrictFeedback,
+   kind: "CHALLENGE" as const,
+   challengeContext: { id: "chal-1", title: "Challenge" },
+};
 
 afterEach(cleanup);
 
@@ -62,6 +71,7 @@ beforeEach(() => {
    actionMocks.submit.mockReset();
    channelMocks.broadcast.mockReset();
    channelMocks.subscribe.mockReset();
+   navigationMocks.refresh.mockReset();
    channelMocks.subscribe.mockImplementation(() => () => {});
 });
 
@@ -94,7 +104,33 @@ describe("PlatformFeedbackPopup", () => {
       await waitFor(() => {
          expect(actionMocks.dismiss).toHaveBeenCalledWith({ id: "form-1" });
       });
-      expect(channelMocks.broadcast).toHaveBeenCalledWith("form-1");
+      expect(channelMocks.broadcast).toHaveBeenCalledWith("form-1", null);
+   });
+
+   it("flushes a pending scoped draft before the dismissal callback", async () => {
+      const user = userEvent.setup();
+      const onDismissed = vi.fn();
+      actionMocks.dismiss.mockResolvedValue({ ok: true });
+
+      render(
+         <PlatformFeedbackPopup
+            feedback={scopedNonStrictFeedback}
+            userId="user-1"
+            onDismissed={onDismissed}
+         />
+      );
+
+      await user.type(
+         screen.getByRole("textbox", { name: /how do you study/i }),
+         "Saved draft"
+      );
+      await user.click(screen.getByLabelText("Close dialog"));
+
+      await waitFor(() => expect(onDismissed).toHaveBeenCalledOnce());
+      const stored = window.localStorage.getItem(
+         platformFeedbackDraftKey("user-1", "form-1", "chal-1")
+      );
+      expect(JSON.parse(stored ?? "{}").answers).toEqual({ q1: "Saved draft" });
    });
 
    it("closes when another tab handles the same form", async () => {
@@ -165,6 +201,7 @@ const pollFeedback = {
    id: "poll-form",
    title: "Quick poll",
    description: null,
+   kind: "PLATFORM" as const,
    isStrict: false,
    questions: [
       {
@@ -219,6 +256,106 @@ describe("PlatformFeedbackPopup poll questions", () => {
          expect(actionMocks.submit).toHaveBeenCalledWith({
             formId: "poll-form",
             answers: [{ questionId: "q1", optionId: "o2" }],
+         });
+      });
+   });
+});
+
+const challengeRatingFeedback = {
+   id: "challenge-feedback-default",
+   title: "Challenge Feedback",
+   description: "Rate your battle experience.",
+   kind: "CHALLENGE" as const,
+   isStrict: false,
+   challengeContext: {
+      id: "chal-1",
+      title: "October Sprint",
+   },
+   questions: [
+      {
+         id: "q-rate",
+         prompt: "How fair was the challenge?",
+         isRequired: true,
+         type: "RATING" as const,
+         options: [],
+      },
+   ],
+};
+
+describe("PlatformFeedbackPopup handled submissions", () => {
+   it("refreshes the controlled view for a Challenge submission", () => {
+      const onSubmitted = vi.fn();
+      const onDismissed = vi.fn();
+      render(
+         <PlatformFeedbackPopup
+            feedback={{ ...challengeRatingFeedback, isStrict: true }}
+            userId="user-1"
+            controlledOpen={true}
+            onSubmitted={onSubmitted}
+            onDismissed={onDismissed}
+         />
+      );
+
+      const handleMessage = channelMocks.subscribe.mock.calls[0][0];
+      act(() =>
+         handleMessage("challenge-feedback-default", "chal-1", {
+            submitted: true,
+         })
+      );
+
+      expect(onSubmitted).toHaveBeenCalledOnce();
+      expect(onDismissed).not.toHaveBeenCalled();
+      expect(navigationMocks.refresh).toHaveBeenCalledOnce();
+   });
+
+   it("does not refresh the controlled view for a dismissal event", () => {
+      const onSubmitted = vi.fn();
+      const onDismissed = vi.fn();
+      render(
+         <PlatformFeedbackPopup
+            feedback={challengeRatingFeedback}
+            userId="user-1"
+            controlledOpen={true}
+            onSubmitted={onSubmitted}
+            onDismissed={onDismissed}
+         />
+      );
+
+      const handleMessage = channelMocks.subscribe.mock.calls[0][0];
+      act(() => handleMessage("challenge-feedback-default", "chal-1"));
+
+      expect(onDismissed).toHaveBeenCalledOnce();
+      expect(onSubmitted).not.toHaveBeenCalled();
+      expect(navigationMocks.refresh).not.toHaveBeenCalled();
+   });
+});
+
+describe("PlatformFeedbackPopup rating & challenge questions", () => {
+   it("requires a rating selection and submits with challengeId", async () => {
+      const user = userEvent.setup();
+      actionMocks.submit.mockResolvedValue({ ok: true });
+
+      render(
+         <PlatformFeedbackPopup
+            feedback={challengeRatingFeedback}
+            userId="user-1"
+         />
+      );
+
+      expect(screen.getByText("October Sprint")).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+      expect(screen.getByText("Select a rating.")).toBeTruthy();
+      expect(actionMocks.submit).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("radio", { name: "4 out of 5" }));
+      await user.click(screen.getByRole("button", { name: "Submit feedback" }));
+
+      await waitFor(() => {
+         expect(actionMocks.submit).toHaveBeenCalledWith({
+            formId: "challenge-feedback-default",
+            challengeId: "chal-1",
+            answers: [{ questionId: "q-rate", value: "4" }],
          });
       });
    });

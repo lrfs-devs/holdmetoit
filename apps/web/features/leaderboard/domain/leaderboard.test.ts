@@ -6,11 +6,14 @@ import {
    calculateLeadMargin,
    calculateParticipantScoredSeconds,
    calculateSharePercentages,
+   calculateTeamCumulativeDayScores,
    calculateTeamDayScores,
    formatLeadMarginDelta,
    formatLeaderboardDayHeading,
    getLeaderboardDayOptions,
+   getParticipantCumulativeDayLoggedSeconds,
    getParticipantDayLoggedSeconds,
+   rankByCumulativeDaySeconds,
    rankByDaySeconds,
    rankByTodaySeconds,
    resolveLeaderboardSelectedDay,
@@ -773,6 +776,272 @@ describe("calculateTeamDayScores", () => {
       expect(scores).toEqual([
          { teamId: "t1", dayLoggedSeconds: 4000, dayLoggedClock: "01:06:40" },
          { teamId: "t2", dayLoggedSeconds: 8000, dayLoggedClock: "02:13:20" },
+      ]);
+   });
+});
+
+describe("getParticipantCumulativeDayLoggedSeconds", () => {
+   const startAt = "2026-10-20T00:00:00.000Z";
+
+   it("sums daily-capped seconds for dates <= targetDateKey and >= challenge start", () => {
+      const entry = {
+         dailyLogs: {
+            "2026-10-19": 7200, // before Day 1
+            "2026-10-20": 14_400, // Day 1: 4h
+            "2026-10-21": 60_000, // Day 2: capped to 50,400 (14h)
+            "2026-10-22": 10_800, // Day 3: 3h
+         },
+      };
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-20", {
+            challengeStartAt: startAt,
+         })
+      ).toBe(14_400);
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-21", {
+            challengeStartAt: startAt,
+         })
+      ).toBe(64_800); // 14,400 + 50,400
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-22", {
+            challengeStartAt: startAt,
+         })
+      ).toBe(75_600); // 14,400 + 50,400 + 10,800
+   });
+
+   it("applies capAtTarget against targetSeconds when enabled", () => {
+      const entry = {
+         targetSeconds: 36_000, // 10h
+         dailyLogs: {
+            "2026-10-20": 21_600, // 6h
+            "2026-10-21": 21_600, // 6h (raw cumulative 12h)
+         },
+      };
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-21", {
+            challengeStartAt: startAt,
+            capAtTarget: true,
+         })
+      ).toBe(36_000);
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-21", {
+            challengeStartAt: startAt,
+            capAtTarget: false,
+         })
+      ).toBe(43_200);
+   });
+
+   it("falls back to totalLoggedSeconds on todayDateKey when dailyLogs is undefined", () => {
+      const entry = {
+         totalLoggedSeconds: 25_200,
+         todayLoggedSeconds: 14_400,
+      };
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-22", {
+            todayDateKey: "2026-10-22",
+         })
+      ).toBe(25_200);
+
+      expect(
+         getParticipantCumulativeDayLoggedSeconds(entry, "2026-10-21", {
+            todayDateKey: "2026-10-22",
+         })
+      ).toBe(0);
+   });
+});
+
+describe("rankByCumulativeDaySeconds", () => {
+   const startAt = "2026-10-20T00:00:00.000Z";
+
+   it("ranks participants by cumulative hours up to targetDateKey across day slices", () => {
+      const entries = [
+         {
+            id: "p1",
+            displayName: "Alice",
+            dailyLogs: {
+               "2026-10-20": 14_400, // 4h
+               "2026-10-21": 0, // 0h -> 4h cum
+               "2026-10-22": 3_600, // 1h -> 5h cum
+            },
+         },
+         {
+            id: "p2",
+            displayName: "Bob",
+            dailyLogs: {
+               "2026-10-20": 7_200, // 2h
+               "2026-10-21": 10_800, // 3h -> 5h cum
+               "2026-10-22": 14_400, // 4h -> 9h cum
+            },
+         },
+      ];
+
+      const day1 = rankByCumulativeDaySeconds(entries, "2026-10-20", startAt);
+      expect(day1[0]).toMatchObject({
+         id: "p1",
+         cumulativeDayRank: 1,
+         cumulativeLoggedSeconds: 14_400,
+         cumulativeLoggedClock: "04:00:00",
+      });
+      expect(day1[1]).toMatchObject({
+         id: "p2",
+         cumulativeDayRank: 2,
+         cumulativeLoggedSeconds: 7_200,
+         cumulativeLoggedClock: "02:00:00",
+      });
+
+      const day2 = rankByCumulativeDaySeconds(entries, "2026-10-21", startAt);
+      expect(day2[0]).toMatchObject({
+         id: "p2",
+         cumulativeDayRank: 1,
+         cumulativeLoggedSeconds: 18_000,
+         cumulativeLoggedClock: "05:00:00",
+      });
+      expect(day2[1]).toMatchObject({
+         id: "p1",
+         cumulativeDayRank: 2,
+         cumulativeLoggedSeconds: 14_400,
+         cumulativeLoggedClock: "04:00:00",
+      });
+   });
+
+   it("breaks cumulative ties by weeklyTasksCompletedCount descending then displayName ascending", () => {
+      const entries = [
+         {
+            id: "p1",
+            displayName: "Zara",
+            weeklyTasksCompletedCount: 2,
+            dailyLogs: { "2026-10-20": 7200 },
+         },
+         {
+            id: "p2",
+            displayName: "Adam",
+            weeklyTasksCompletedCount: 2,
+            dailyLogs: { "2026-10-20": 7200 },
+         },
+         {
+            id: "p3",
+            displayName: "Mia",
+            weeklyTasksCompletedCount: 4,
+            dailyLogs: { "2026-10-20": 7200 },
+         },
+      ];
+
+      const ranked = rankByCumulativeDaySeconds(entries, "2026-10-20", startAt);
+      expect(ranked.map((r) => r.id)).toEqual(["p3", "p2", "p1"]);
+   });
+});
+
+describe("rankByDaySeconds with cumulative slice", () => {
+   const startAt = "2026-10-20T00:00:00.000Z";
+
+   it("attaches cumulativeLoggedSeconds/Clock and breaks day ties by cumulative seconds when tieBreakByCumulative is true", () => {
+      const entries = [
+         {
+            id: "p1",
+            displayName: "Alice",
+            dailyLogs: {
+               "2026-10-20": 3_600,
+               "2026-10-21": 7_200,
+            },
+            totalLoggedSeconds: 50_000, // future day would make Alice win if leaked
+         },
+         {
+            id: "p2",
+            displayName: "Bob",
+            dailyLogs: {
+               "2026-10-20": 10_800,
+               "2026-10-21": 7_200,
+            },
+            totalLoggedSeconds: 20_000,
+         },
+      ];
+
+      const ranked = rankByDaySeconds(entries, "2026-10-21", {
+         challengeStartAt: startAt,
+         tieBreakByCumulative: true,
+      });
+
+      expect(ranked[0]).toMatchObject({
+         id: "p2",
+         dayRank: 1,
+         dayLoggedSeconds: 7_200,
+         dayLoggedClock: "02:00:00",
+         cumulativeLoggedSeconds: 18_000,
+         cumulativeLoggedClock: "05:00:00",
+      });
+      expect(ranked[1]).toMatchObject({
+         id: "p1",
+         dayRank: 2,
+         dayLoggedSeconds: 7_200,
+         dayLoggedClock: "02:00:00",
+         cumulativeLoggedSeconds: 10_800,
+         cumulativeLoggedClock: "03:00:00",
+      });
+   });
+});
+
+describe("calculateTeamCumulativeDayScores", () => {
+   const teams = [{ id: "t1" }, { id: "t2" }];
+   const startAt = "2026-10-20T00:00:00.000Z";
+
+   it("aggregates participant cumulative hours up to targetDateKey per team", () => {
+      const entries = [
+         {
+            teamId: "t1",
+            dailyLogs: { "2026-10-20": 14_400, "2026-10-21": 3_600 },
+         },
+         {
+            teamId: "t1",
+            dailyLogs: { "2026-10-20": 3_600, "2026-10-21": 3_600 },
+         },
+         {
+            teamId: "t2",
+            dailyLogs: { "2026-10-20": 7_200, "2026-10-21": 21_600 },
+         },
+      ];
+
+      const day1Scores = calculateTeamCumulativeDayScores(
+         teams,
+         entries,
+         "2026-10-20",
+         { challengeStartAt: startAt }
+      );
+      expect(day1Scores).toEqual([
+         {
+            teamId: "t1",
+            cumulativeLoggedSeconds: 18_000,
+            cumulativeLoggedClock: "05:00:00",
+         },
+         {
+            teamId: "t2",
+            cumulativeLoggedSeconds: 7_200,
+            cumulativeLoggedClock: "02:00:00",
+         },
+      ]);
+
+      const day2Scores = calculateTeamCumulativeDayScores(
+         teams,
+         entries,
+         "2026-10-21",
+         { challengeStartAt: startAt }
+      );
+      expect(day2Scores).toEqual([
+         {
+            teamId: "t1",
+            cumulativeLoggedSeconds: 25_200,
+            cumulativeLoggedClock: "07:00:00",
+         },
+         {
+            teamId: "t2",
+            cumulativeLoggedSeconds: 28_800,
+            cumulativeLoggedClock: "08:00:00",
+         },
       ]);
    });
 });

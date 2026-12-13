@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { getChallengeDescriptionTemplate } from "@/features/challenges/domain/challenge-description";
+import type { ChallengeFormat } from "@/features/challenges/domain/challenge-lifecycle";
 import { cn } from "@/lib/utils";
 import { ChallengeDescriptionContent } from "./challenge-description-content";
 
@@ -11,6 +13,7 @@ const MAX_DESCRIPTION_LENGTH = 5000;
 
 interface ChallengeDescriptionEditorProps {
    id: string;
+   format: ChallengeFormat;
    value: string;
    onChange: (value: string) => void;
    rows?: number;
@@ -23,6 +26,7 @@ interface ChallengeDescriptionEditorProps {
 /** Constrained description editor with a rendered preview. */
 export function ChallengeDescriptionEditor({
    id,
+   format,
    value,
    onChange,
    rows = 14,
@@ -33,12 +37,13 @@ export function ChallengeDescriptionEditor({
 }: ChallengeDescriptionEditorProps) {
    const [mode, setMode] = useState<"write" | "preview">("preview");
    const isOverLimit = value.length > MAX_DESCRIPTION_LENGTH;
+   const recommendedDescription = getChallengeDescriptionTemplate(format);
    const tabClassName =
       "h-6 rounded-md px-2.5 py-0.5 text-label! leading-none focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-nested";
 
    return (
       <div className="space-y-3">
-         <div className="flex items-center justify-between gap-4">
+         <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface-nested p-1">
                <Button
                   type="button"
@@ -96,11 +101,22 @@ export function ChallengeDescriptionEditor({
             />
          ) : (
             <div className="min-h-[8rem] rounded-xl border border-border-default bg-surface-nested p-4">
-               <ChallengeDescriptionContent source={value} />
+               <ChallengeDescriptionContent source={value} format={format} />
             </div>
          )}
 
-         <p className="text-meta text-text-tertiary">{helperText}</p>
+         <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-meta text-text-tertiary">{helperText}</p>
+            <Button
+               type="button"
+               variant="outline"
+               size="sm"
+               disabled={disabled || value === recommendedDescription}
+               onClick={() => onChange(recommendedDescription)}
+            >
+               Use recommended template
+            </Button>
+         </div>
       </div>
    );
 }

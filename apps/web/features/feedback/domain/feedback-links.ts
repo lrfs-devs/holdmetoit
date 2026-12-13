@@ -5,7 +5,7 @@ const ZERO_WIDTH_SPACE = "\u200b";
 // Root-relative paths only: no scheme, no host, and none of the characters
 // that start a Markdown link or HTML tag.
 const INTERNAL_PAGE_PATH = new RegExp(
-   "^/(?!/)[\\p{L}\\p{N}\\-._~!$&'*+,;=:%/?#]*$",
+   "^/(?!/)[@\\p{L}\\p{N}\\-._~!$&'*+,;=:%/?#]*$",
    "u"
 );
 

@@ -1,6 +1,13 @@
+export type PlatformFeedbackKindValue = "PLATFORM" | "CHALLENGE";
+
 export type PlatformFeedbackStatusValue = "DRAFT" | "ACTIVE" | "CLOSED";
 
-export type PlatformFeedbackQuestionType = "TEXT" | "CHOICE";
+export type PlatformFeedbackQuestionType = "TEXT" | "CHOICE" | "RATING";
+
+export interface PlatformFeedbackChallengeContext {
+   id: string;
+   title: string;
+}
 
 export interface PlatformFeedbackQuestionOptionDraft {
    label: string;
@@ -30,8 +37,10 @@ export interface PendingPlatformFeedback {
    id: string;
    title: string;
    description: string | null;
+   kind: PlatformFeedbackKindValue;
    isStrict: boolean;
    questions: PendingPlatformFeedbackQuestion[];
+   challengeContext?: PlatformFeedbackChallengeContext;
 }
 
 export interface AdminPlatformFeedbackQuestion {
@@ -46,6 +55,7 @@ export interface AdminPlatformFeedbackSummary {
    id: string;
    title: string;
    description: string | null;
+   kind: PlatformFeedbackKindValue;
    status: PlatformFeedbackStatusValue;
    isStrict: boolean;
    questions: AdminPlatformFeedbackQuestion[];
@@ -68,6 +78,8 @@ export interface PlatformFeedbackResponseRow {
    displayName: string | null;
    image: string | null;
    submittedAt: string;
+   challengeId?: string | null;
+   challengeTitle?: string | null;
    answers: PlatformFeedbackAnswerRow[];
 }
 
@@ -85,8 +97,30 @@ export interface PlatformFeedbackPollResult {
    options: PlatformFeedbackPollOptionResult[];
 }
 
+export interface PlatformFeedbackRatingBreakdown {
+   score: number;
+   count: number;
+   percentage: number;
+}
+
+export interface PlatformFeedbackRatingResult {
+   questionId: string;
+   prompt: string;
+   answeredCount: number;
+   submittedCount: number;
+   averageRating: number;
+   distribution: PlatformFeedbackRatingBreakdown[];
+}
+
+export interface PlatformFeedbackChallengeFilterOption {
+   id: string;
+   title: string;
+}
+
 export interface PlatformFeedbackResults {
    submittedCount: number;
    textResponses: PlatformFeedbackResponseRow[];
    pollResults: PlatformFeedbackPollResult[];
+   ratingResults: PlatformFeedbackRatingResult[];
+   challenges?: PlatformFeedbackChallengeFilterOption[];
 }

@@ -31,6 +31,7 @@ import {
 } from "./cockpit-tasks-section";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
 import { DashboardWrapped } from "@/features/wrapped/presentation/dashboard-wrapped";
+import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 
 export interface GuestCockpitViewProps {
    displayName?: string;
@@ -54,6 +55,8 @@ export interface GuestCockpitViewProps {
    isAdmin?: boolean;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   cspNonce?: string;
+   challengeFeedbackForm?: PendingPlatformFeedback | null;
    taskSection?: React.ReactNode;
 }
 
@@ -70,6 +73,8 @@ export function GuestCockpitView({
    isAdmin = false,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   cspNonce,
+   challengeFeedbackForm = null,
    taskSection,
 }: GuestCockpitViewProps) {
    const handleSignIn = loginWithDiscordAction.bind(null, "/");
@@ -466,6 +471,7 @@ export function GuestCockpitView({
                   isAdmin={isAdmin}
                   initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                   initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+                  cspNonce={cspNonce}
                />
             )}
          </section>
@@ -581,7 +587,12 @@ export function GuestCockpitView({
          </section>
 
          {/* Optional Wrapped Challenge Modal/Story if active */}
-         {wrappedChallenge && <DashboardWrapped challenge={wrappedChallenge} />}
+         {wrappedChallenge && (
+            <DashboardWrapped
+               challenge={wrappedChallenge}
+               challengeFeedbackForm={challengeFeedbackForm}
+            />
+         )}
       </div>
    );
 }

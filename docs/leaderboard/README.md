@@ -249,6 +249,23 @@ The per-challenge standings are separate from the global trophy board. Two forma
    - **Deep Linking & URL Sync:** Supports query parameters `?view=day&day=X` or `?date=YYYY-MM-DD`. Switching days updates the URL via `window.history.replaceState` without full page reloads.
    - **Admin Override Pre-Selection:** When opening the admin hours override modal from daily view, the modal automatically initializes to the currently inspected day number.
 
+### 7.8 Cumulative Day-Slice Standings, Podium & Matchup Sync (GH #281)
+
+1. **Context & Problem Statement:**
+   - Previously, switching to `Today's LB` or selecting a day via the Day Selector (`viewMode === "today" | "day"`) displayed only single-day hours in the standings table while the Top 3 Podium cards and Head-to-Head Team Matchup banner continued showing overall challenge totals.
+   - Selecting a historical day (e.g. Day 1) therefore showed Day 1 hours in the table next to multi-day overall totals in the podium and matchup cards.
+
+2. **Domain Architecture (`features/leaderboard/domain/leaderboard.ts`):**
+   - **`getParticipantCumulativeDayLoggedSeconds`:** Sums daily-capped study logs (`capDailyStudySeconds`) for dates `<= targetDateKey` (and `>= challengeStartAt` Day 1 when provided), optionally clamping to `targetSeconds` when `capAtTarget` is enabled. Falls back to `totalLoggedSeconds` only when `dailyLogs` is omitted and `targetDateKey === todayDateKey`.
+   - **`rankByCumulativeDaySeconds`:** Ranks entries descending by cumulative seconds logged up to `targetDateKey`, breaking ties by `weeklyTasksCompletedCount` descending then `displayName` ascending without leaking future-day logs into historical slices.
+   - **`rankByDaySeconds`:** Attaches `cumulativeLoggedSeconds` / `cumulativeLoggedClock` onto `DayRankedEntry` and supports `tieBreakByCumulative` so day-level ties break on cumulative progress as of `targetDateKey`.
+   - **`calculateTeamCumulativeDayScores`:** Aggregates cumulative participant study seconds up to `targetDateKey` per team for head-to-head matchup metrics.
+
+3. **Presentation & Responsive UX (`features/leaderboard/presentation/challenge-leaderboard-tab.tsx`):**
+   - **Dual-Column Table & Mobile Cards:** Daily view retains single-day ranking (`Today's hours` / `Day X hours`) while adding a `Cumulative (as of Today)` / `Cumulative (as of Day X)` column on desktop and a secondary `Total: HH:MM:SS` line on mobile cards.
+   - **Top 3 Podium & Team Matchup Sync:** Top 3 Podium cards and the Head-to-Head Matchup banner (team clocks, completion bars, leading crown, margin delta, share percentages, and combined total log) dynamically reflect cumulative progress up to the selected day when `dailyLogs` are present.
+   - **Controls Placement & Header Cleanup:** The Day Selector dropdown renders before the view mode toggle (`Overall Rank` / `Today's LB` / `View by Team`), and the redundant `Showing Day X Standings · <Date>` subheading is omitted since the selector and column headers already convey the active day.
+
 Rename eligibility for the caller's duo is exposed on `currentUser.teamId`,
 `currentUser.teamName`, `currentUser.teamIcon`, and `currentUser.canEditDuoTeam`; the
 team-view header shows the pencil control only for the caller's own team. See
@@ -262,3 +279,24 @@ The challenge page evaluates `isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboa
 passes `isGlobalLeaderboardEnabled` through `ChallengeView` to `ChallengeLeaderboardTab`.
 The prop defaults to `false`, so the badges fail closed when the flag is missing or disabled.
 Trophy balances remain in the view model; only the badge rendering is gated.
+
+## 9. Weekly Target Hours Cap (`capChallengeHoursAtTarget`)
+
+When `YptCronSettings.capChallengeHoursAtTarget` is enabled (default `true`, toggled in
+`/devboard?tab=platform-settings`), each participant's counted challenge study seconds are
+clamped to their declared weekly `targetSeconds` via `capChallengeTargetSeconds` in
+`features/study-logs/domain/duration.ts`:
+
+- **Applied consistently to:** individual leaderboard `totalLoggedSeconds` / `totalLoggedClock`
+  (rendering `max / max` instead of `max+x / max`), standings rank order, team cumulative
+  totals, matchup margins/shares, Challenge Wrapped, and challenge lock evaluation
+  (`lockChallengeResults`).
+- **Preserved raw / daily:** `DailyStudyLog` rows, `dailyLogs` for Admin Hours Override,
+  `dailyCappedTotalLoggedSeconds` (daily-capped at `maxCountedDailyStudySeconds`, without
+  the weekly target cap, consumed by Challenge Wrapped), participant daily history, and the
+  `Today's LB` / `Day X` daily leaderboard views remain uncapped by weekly target.
+- **Immutable locked snapshot:** `Challenge.lockedCapChallengeHoursAtTarget` snapshots the
+  setting on lock (and clears on unlock). If `lockedCapChallengeHoursAtTarget` is `null` on a
+  locked challenge, scoreboard queries and bot reconciliation fall back to `YptCronSettings.capChallengeHoursAtTarget`
+  (default `true`), and migration `20261208000000_cap_legacy_locked_challenges` snapshots and
+  re-settles legacy locked challenges under the capped rule.

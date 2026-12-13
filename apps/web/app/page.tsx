@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
+import { CSP_NONCE_HEADER } from "@/core/security/csp";
 import {
    getEffectiveAdminState,
    PARTICIPANT_PREVIEW_COOKIE,
@@ -18,6 +19,9 @@ import {
 } from "@/features/study-logs/presentation/cockpit/cockpit-tasks-storage";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
+import { getActiveChallengeFeedbackForm } from "@/features/platform-feedback/data/platform-feedback.repository";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +78,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       fetchedUserTasks,
       fetchedUpcomingChallenge,
       eligibleWrapped,
+      isPlatformFormEnabled,
       platformSettings,
+      headerStore,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -86,8 +92,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       userId
          ? findLatestCompletedChallengeForWrapped(userId).catch(() => null)
          : Promise.resolve(null),
+      userId
+         ? isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)
+         : Promise.resolve(false),
       getEffectiveYptSettings(),
+      headers(),
    ]);
+
+   const cspNonce = headerStore.get(CSP_NONCE_HEADER) ?? undefined;
 
    const userTasks = cockpit?.userTasks ?? fetchedUserTasks;
    const upcomingChallenge =
@@ -106,6 +118,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          wrappedChallenge = null;
       }
    }
+
+   const challengeFeedbackForm =
+      wrappedChallenge &&
+      !wrappedChallenge.currentUser?.isFeedbackFilled &&
+      isPlatformFormEnabled
+         ? await getActiveChallengeFeedbackForm({
+              userId,
+              challengeId: wrappedChallenge.id,
+           }).catch(() => null)
+         : null;
 
    const displayName = session?.user?.displayName || session?.user?.name || "";
 
@@ -165,6 +187,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+               cspNonce={cspNonce}
+               challengeFeedbackForm={challengeFeedbackForm}
                studyLimits={{
                   maxCountedDailyStudySeconds:
                      platformSettings.maxCountedDailyStudySeconds,

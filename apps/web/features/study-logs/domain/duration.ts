@@ -189,3 +189,26 @@ export function clampDailyLogSeconds(
    }
    return Math.min(totalSeconds, maxLogSeconds);
 }
+
+/**
+ * Caps a participant's cumulative challenge study seconds at their declared weekly target
+ * when `capAtTarget` is enabled and `targetSeconds > 0`. Preserves non-negative integer invariant.
+ */
+export function capChallengeTargetSeconds(
+   totalSeconds: number,
+   targetSeconds: number,
+   capAtTarget = true
+): number {
+   if (!Number.isInteger(totalSeconds) || totalSeconds < 0) {
+      throw new DurationRangeError("Seconds must be a non-negative integer.");
+   }
+   if (!Number.isInteger(targetSeconds) || targetSeconds < 0) {
+      throw new DurationRangeError(
+         "Target seconds must be a non-negative integer."
+      );
+   }
+   if (!capAtTarget || targetSeconds <= 0) {
+      return totalSeconds;
+   }
+   return Math.min(totalSeconds, targetSeconds);
+}

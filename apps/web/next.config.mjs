@@ -34,6 +34,29 @@ function supabaseImagePatterns() {
    }
 }
 
+const SECURITY_HEADERS = [
+   {
+      key: "X-Frame-Options",
+      value: "DENY",
+   },
+   {
+      key: "Strict-Transport-Security",
+      value: "max-age=63072000; includeSubDomains; preload",
+   },
+   {
+      key: "X-Content-Type-Options",
+      value: "nosniff",
+   },
+   {
+      key: "Referrer-Policy",
+      value: "strict-origin-when-cross-origin",
+   },
+   {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+   },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
    reactStrictMode: true,
@@ -46,16 +69,27 @@ const nextConfig = {
    // discord.js ships undici/ws-backed runtime code; keep it out of the
    // server bundle and resolve it from node_modules instead.
    serverExternalPackages: ["@holdmetoit/discord", "discord.js"],
-   // Ship the changelog source with the serverless function so the dynamic
-   // /changelog route can read it at runtime.
+   // Ship the changelog source with serverless routes so RootLayout and /changelog
+   // can resolve changelog entries and revisions at runtime.
    outputFileTracingIncludes: {
-      "/changelog": ["../../CHANGELOG.md"],
+      "/**": ["../../CHANGELOG.md"],
    },
    experimental: {
       serverActions: {
          // 3 MB punishment image + multipart overhead (Vercel caps requests at 4.5 MB).
          bodySizeLimit: "4mb",
       },
+   },
+   /**
+    * Applies baseline HTTP security response headers across all routes.
+    */
+   async headers() {
+      return [
+         {
+            source: "/(.*)",
+            headers: SECURITY_HEADERS,
+         },
+      ];
    },
    /**
     * Returns permanent mappings from legacy URLs to the current application routes.

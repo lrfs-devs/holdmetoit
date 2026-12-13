@@ -67,6 +67,26 @@ afterEach(() => {
 });
 
 describe("ypt-settings repository", () => {
+   it("persists exact weekly-target bounds without widening to a whole hour", async () => {
+      await updateYptCronSettings(
+         { minWeeklyTargetSeconds: 5_400, maxWeeklyTargetSeconds: 6_300 },
+         ACTOR
+      );
+
+      expect(mockTx.yptCronSettings.upsert).toHaveBeenCalledWith(
+         expect.objectContaining({
+            create: expect.objectContaining({
+               minWeeklyTargetSeconds: 5_400,
+               maxWeeklyTargetSeconds: 6_300,
+            }),
+            update: expect.objectContaining({
+               minWeeklyTargetSeconds: 5_400,
+               maxWeeklyTargetSeconds: 6_300,
+            }),
+         })
+      );
+   });
+
    it("does not let a stale in-flight load overwrite a newer cache entry", async () => {
       // The in-process cache is bypassed under NODE_ENV=test.
       vi.stubEnv("NODE_ENV", "production");

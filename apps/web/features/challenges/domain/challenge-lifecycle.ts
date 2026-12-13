@@ -1,4 +1,5 @@
 export type ChallengeStatus = "UPCOMING" | "ACTIVE" | "COMPLETED";
+export type ChallengeFormat = "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
 
 export class ChallengeStateError extends Error {
    constructor(message: string) {
@@ -176,7 +177,7 @@ export function isChallengeResultsLocked(challenge: {
 export interface ChallengeCreationInput {
    title: string;
    description?: string | null;
-   format: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
+   format: ChallengeFormat;
    startAt: Date | string;
    endAt: Date | string;
    eventBannerUrl?: string | null;

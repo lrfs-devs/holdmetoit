@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GlobalProfileView } from "./global-profile-view";
 import type { GlobalUserProfile } from "../domain/global-profile.types";
 
@@ -67,6 +69,10 @@ vi.mock("@/features/preferences/presentation/audio-settings-card", () => ({
 }));
 
 describe("GlobalProfileView", () => {
+   afterEach(() => {
+      cleanup();
+   });
+
    const mockProfile: GlobalUserProfile = {
       user: {
          id: "user_alice",
@@ -172,7 +178,7 @@ describe("GlobalProfileView", () => {
       expect(htmlNonOwner).not.toContain("edit-username-trigger");
    });
 
-   it("renders all 6 global career overview statistics cards", () => {
+   it("renders all 5 core career cards by default and hides Pokédex card when pokemon flag is disabled", () => {
       const html = renderToStaticMarkup(
          <GlobalProfileView profile={mockProfile} />
       );
@@ -189,8 +195,32 @@ describe("GlobalProfileView", () => {
       expect(html).toContain("2 challenges completed");
       expect(html).toContain("Tasks Completed");
       expect(html).toContain("48");
+      expect(html).not.toContain('data-testid="pokedex-collection-card"');
+      expect(html).not.toContain("Pokédex Collection");
+   });
+
+   it("renders Pokédex Collection card when pokemon feature flag is enabled", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isPokemonEnabled={true} />
+      );
+
+      expect(html).toContain('data-testid="pokedex-collection-card"');
       expect(html).toContain("Pokédex Collection");
       expect(html).toContain("19 Pokémon");
+   });
+
+   it("renders the Study Activity heatmap on the Overview tab", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView
+            profile={{
+               ...mockProfile,
+               studyActivity: [{ date: "2026-12-10", durationSeconds: 14400 }],
+            }}
+         />
+      );
+
+      expect(html).toContain('data-testid="overview-content"');
+      expect(html).toContain('data-testid="study-activity-heatmap"');
    });
 
    it("renders Settings tab for profile owner and omits sync avatar button", () => {
@@ -241,7 +271,16 @@ describe("GlobalProfileView", () => {
       expect(html).toContain("Share Profile");
    });
 
-   it("defaults to history tab and renders back-to-challenge link when selectedChallengeId is provided", () => {
+   it("defaults to overview tab when no tab or selectedChallengeId is provided", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} />
+      );
+
+      expect(html).toContain('data-testid="overview-content"');
+      expect(html).not.toContain('data-testid="history-content"');
+   });
+
+   it("opens history tab when selectedChallengeId is provided and does not render back-to-challenge link", () => {
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -250,12 +289,12 @@ describe("GlobalProfileView", () => {
       );
 
       expect(html).toContain('data-testid="history-content"');
-      expect(html).toContain('data-testid="back-to-challenge-link"');
-      expect(html).toContain('href="/challenge/chal_recent?tab=leaderboard"');
+      expect(html).not.toContain('data-testid="back-to-challenge-link"');
+      expect(html).not.toContain("Leaderboard");
    });
 
-   it("preserves view searchParam in back-to-challenge link when present", () => {
-      mockSearchParams = new URLSearchParams("view=team");
+   it("does not render back-to-challenge link when tab=history query param is used", () => {
+      mockSearchParams = new URLSearchParams("tab=history&view=team");
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -263,9 +302,42 @@ describe("GlobalProfileView", () => {
          />
       );
 
-      expect(html).toContain(
-         'href="/challenge/chal_recent?tab=leaderboard&amp;view=team"'
+      expect(html).toContain('data-testid="history-content"');
+      expect(html).not.toContain('data-testid="back-to-challenge-link"');
+      mockSearchParams = new URLSearchParams();
+   });
+
+   it("restores challengeId when switching back to Challenge History after Overview cleans URL params", () => {
+      window.history.replaceState(
+         null,
+         "",
+         "/@alicescholar?challengeId=chal_recent&tab=history"
       );
+
+      render(
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+
+      fireEvent.click(screen.getByTestId("tab-overview"));
+      expect(window.location.search).toBe("");
+
+      fireEvent.click(screen.getByTestId("tab-history"));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("tab")).toBe("history");
+      expect(params.get("challengeId")).toBe("chal_recent");
+   });
+
+   it("clarifies that private history restricts challenge-specific daily study logs while overview heatmap stays visible", () => {
+      mockSearchParams = new URLSearchParams("tab=history");
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
+      );
+
+      expect(html).toContain("Private Challenge History");
+      expect(html).toContain("challenge-specific daily study logs");
       mockSearchParams = new URLSearchParams();
    });
 });

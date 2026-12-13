@@ -26,9 +26,12 @@ export const logEvents = {
    challengeParticipantRemoved: "challenge.participant_removed",
    challengeParticipantWithdrew: "challenge.participant_withdrew",
    challengeParticipantReassigned: "challenge.participant_reassigned",
+   challengeTeamsReset: "challenge.teams_reset",
    challengeTargetOverridden: "challenge.target_overridden",
    challengeImageUploaded: "challenge.image_uploaded",
    challengeImageDiscarded: "challenge.image_discarded",
+   autoTeamPresetsRequested: "challenge.auto_team_presets_requested",
+   autoTeamPresetApplied: "challenge.auto_team_preset_applied",
 
    studyLogAdded: "study_log.added",
    studyLogOverride: "study_log.override",
@@ -57,6 +60,9 @@ export const logEvents = {
    feedbackAttachmentConfirmed: "feedback.attachment_confirmed",
    feedbackAttachmentRejected: "feedback.attachment_rejected",
    feedbackAttachmentDiscarded: "feedback.attachment_discarded",
+   feedbackAttachmentOrphansSwept: "feedback.attachment_orphans_swept",
+   feedbackAttachmentSweepCursorFailed:
+      "feedback.attachment_sweep_cursor_failed",
    feedbackGitHubIssueCreated: "feedback.github_issue_created",
    feedbackGitHubDispatchFailed: "feedback.github_dispatch_failed",
    feedbackGitHubDispatchSkipped: "feedback.github_dispatch_skipped",

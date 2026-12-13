@@ -7,6 +7,7 @@ import {
    PARTICIPANT_PREVIEW_COOKIE,
 } from "@/features/auth/domain/preview-mode";
 import { getChangelogGroups } from "@/features/changelog/data/changelog.repository";
+import { getChangelogRevisions } from "@/features/changelog/domain/changelog";
 import { ChangelogView } from "@/features/changelog/presentation/changelog-view";
 
 export const metadata: Metadata = {
@@ -25,6 +26,13 @@ export default async function ChangelogPage() {
    });
 
    const groups = getChangelogGroups();
+   const rawRevisions = getChangelogRevisions(groups);
+   const revisions = {
+      user: rawRevisions.user,
+      all: isAdmin ? rawRevisions.all : null,
+   };
 
-   return <ChangelogView groups={groups} isAdmin={isAdmin} />;
+   return (
+      <ChangelogView groups={groups} isAdmin={isAdmin} revisions={revisions} />
+   );
 }

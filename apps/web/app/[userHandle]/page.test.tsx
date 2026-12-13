@@ -202,7 +202,7 @@ describe("ScholarProfilePage (/@[userHandle])", () => {
          );
       });
 
-      it("renders GlobalProfileView when authenticated and scholar exists", async () => {
+      it("renders GlobalProfileView with undefined selectedChallengeId by default so Overview opens, while still preloading snapshot", async () => {
          vi.mocked(auth).mockResolvedValue({
             user: { id: "usr_cmuv5m72y0000jm04j9wcrpf9", role: "PARTICIPANT" },
          } as any);
@@ -221,6 +221,41 @@ describe("ScholarProfilePage (/@[userHandle])", () => {
          expect(element).toBeDefined();
          expect(element?.props.profile).toEqual(mockProfileData);
          expect(element?.props.isOwnProfile).toBe(true);
+         expect(element?.props.selectedChallengeId).toBeUndefined();
+         expect(element?.props.isPokemonEnabled).toBe(true);
+         expect(
+            globalProfileRepo.getChallengeSnapshotForUser
+         ).toHaveBeenCalledWith("usr_cmuv5m72y0000jm04j9wcrpf9", "chal_1", {
+            currentUserId: "usr_cmuv5m72y0000jm04j9wcrpf9",
+            isAdmin: false,
+         });
+      });
+
+      it("forwards explicit challengeId query param and pokemon feature flag state", async () => {
+         const { isFeatureEnabled } =
+            await import("@/features/feature-flags/api/server");
+         vi.mocked(isFeatureEnabled)
+            .mockResolvedValueOnce(true)
+            .mockResolvedValueOnce(false);
+         vi.mocked(auth).mockResolvedValue({
+            user: { id: "usr_cmuv5m72y0000jm04j9wcrpf9", role: "PARTICIPANT" },
+         } as any);
+         vi.mocked(globalProfileRepo.getGlobalUserProfile).mockResolvedValue(
+            mockProfileData as any
+         );
+         vi.mocked(privacyDomain.canViewFullProfileHistory).mockReturnValue(
+            true
+         );
+         vi.mocked(privacyRepo.checkAreAcceptedFriends).mockResolvedValue(true);
+
+         const element = (await ScholarProfilePage({
+            params: Promise.resolve({ userHandle: "@speedy" }),
+            searchParams: Promise.resolve({ challengeId: "chal_1" }),
+         })) as any;
+
+         expect(element?.props.selectedChallengeId).toBe("chal_1");
+         expect(element?.props.isGlobalLeaderboardEnabled).toBe(true);
+         expect(element?.props.isPokemonEnabled).toBe(false);
       });
 
       it("handles URL-encoded %40 handle cleanly", async () => {

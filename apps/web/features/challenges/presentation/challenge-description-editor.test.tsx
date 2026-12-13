@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ChallengeDescriptionEditor } from "./challenge-description-editor";
-import { DEFAULT_CHALLENGE_DESCRIPTION } from "@/features/challenges/domain/challenge-description";
+import { getChallengeDescriptionTemplate } from "@/features/challenges/domain/challenge-description";
 
 afterEach(cleanup);
 
@@ -11,6 +11,7 @@ describe("ChallengeDescriptionEditor", () => {
       render(
          <ChallengeDescriptionEditor
             id="description"
+            format="TEAM_VS_TEAM"
             value={"# How it works"}
             onChange={vi.fn()}
          />
@@ -26,6 +27,7 @@ describe("ChallengeDescriptionEditor", () => {
       render(
          <ChallengeDescriptionEditor
             id="description"
+            format="TEAM_VS_TEAM"
             value="Hello"
             onChange={vi.fn()}
          />
@@ -41,6 +43,7 @@ describe("ChallengeDescriptionEditor", () => {
       render(
          <ChallengeDescriptionEditor
             id="description"
+            format="TEAM_VS_TEAM"
             value={"## Details\n\n---\n\n[Link](https://example.com)"}
             onChange={vi.fn()}
          />
@@ -57,6 +60,7 @@ describe("ChallengeDescriptionEditor", () => {
       render(
          <ChallengeDescriptionEditor
             id="description"
+            format="TEAM_VS_TEAM"
             value=""
             onChange={vi.fn()}
          />
@@ -74,13 +78,38 @@ describe("ChallengeDescriptionEditor", () => {
       const { container } = render(
          <ChallengeDescriptionEditor
             id="description"
+            format="DUOS"
             value=""
             onChange={vi.fn()}
          />
       );
 
       expect(container.textContent).toContain(
-         DEFAULT_CHALLENGE_DESCRIPTION.split("\n")[0]
+         "Combine your credited study time with your partner to rank as a pair."
       );
+   });
+
+   it("inserts the selected format's template without submitting the form", () => {
+      const onChange = vi.fn();
+      const onSubmit = vi.fn();
+      render(
+         <form onSubmit={onSubmit}>
+            <ChallengeDescriptionEditor
+               id="description"
+               format="SOLOS"
+               value="Custom description"
+               onChange={onChange}
+            />
+         </form>
+      );
+
+      fireEvent.click(
+         screen.getByRole("button", { name: "Use recommended template" })
+      );
+
+      expect(onChange).toHaveBeenCalledWith(
+         getChallengeDescriptionTemplate("SOLOS")
+      );
+      expect(onSubmit).not.toHaveBeenCalled();
    });
 });

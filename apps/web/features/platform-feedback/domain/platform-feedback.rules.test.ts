@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+   buildRatingDistribution,
+   calculateAverageRating,
    calculatePollPercentage,
    formatPollPercentage,
    formatResponseCount,
@@ -124,6 +126,37 @@ describe("validateSubmission", () => {
 
    it("allows an optional poll to stay blank", () => {
       expect(validateSubmission([optionalPoll], {}).valid).toBe(true);
+   });
+
+   const ratingQuestion = {
+      id: "q5",
+      isRequired: true,
+      type: "RATING" as const,
+      options: [],
+   };
+
+   it("validates 1-5 rating questions", () => {
+      expect(validateSubmission([ratingQuestion], {}).errors.q5).toBe(
+         "Select a rating."
+      );
+      expect(validateSubmission([ratingQuestion], { q5: "6" }).errors.q5).toBe(
+         "Select a rating between 1 and 5."
+      );
+      expect(validateSubmission([ratingQuestion], { q5: "5" }).valid).toBe(
+         true
+      );
+      expect(
+         validateSubmission([{ ...ratingQuestion, isRequired: false }], {})
+            .valid
+      ).toBe(true);
+   });
+});
+
+describe("rating calculations", () => {
+   it("computes average rating rounded to one decimal and 0 when empty", () => {
+      expect(calculateAverageRating({})).toBe(0);
+      expect(calculateAverageRating({ 5: 2, 4: 1 })).toBe(4.7);
+      expect(buildRatingDistribution({ 5: 2, 4: 1 }, 3)).toHaveLength(5);
    });
 });
 

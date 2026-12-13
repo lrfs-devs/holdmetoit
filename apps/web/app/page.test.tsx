@@ -5,16 +5,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 const mocks = vi.hoisted(() => ({
    auth: vi.fn(),
    cookies: vi.fn(),
+   headers: vi.fn(),
    getParticipantCockpit: vi.fn(),
    getUserCategorizedTasks: vi.fn(),
    findLatestAvailableChallenge: vi.fn(),
    findLatestCompletedChallengeForWrapped: vi.fn(),
    getChallengeScoreboard: vi.fn(),
+   isFeatureEnabled: vi.fn(),
+   getActiveChallengeFeedbackForm: vi.fn(),
    homeCockpitView: vi.fn(),
 }));
 
 vi.mock("@/core/auth", () => ({ auth: mocks.auth }));
-vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
+vi.mock("next/headers", () => ({
+   cookies: mocks.cookies,
+   headers: mocks.headers,
+}));
 vi.mock("@/features/auth/domain/preview-mode", () => ({
    PARTICIPANT_PREVIEW_COOKIE: "preview",
    getEffectiveAdminState: vi.fn(() => ({
@@ -44,6 +50,15 @@ vi.mock("@/features/challenges/data/challenge.repository", () => ({
 vi.mock("@/features/leaderboard/data/leaderboard-data", () => ({
    getChallengeScoreboard: mocks.getChallengeScoreboard,
 }));
+vi.mock("@/features/feature-flags/api/server", () => ({
+   isFeatureEnabled: mocks.isFeatureEnabled,
+}));
+vi.mock(
+   "@/features/platform-feedback/data/platform-feedback.repository",
+   () => ({
+      getActiveChallengeFeedbackForm: mocks.getActiveChallengeFeedbackForm,
+   })
+);
 
 import HomePage from "./page";
 
@@ -64,6 +79,11 @@ describe("HomePage data loading", () => {
       mocks.cookies.mockResolvedValue({
          get: vi.fn().mockReturnValue(undefined),
       });
+      mocks.headers.mockResolvedValue({
+         get: vi.fn().mockReturnValue(null),
+      });
+      mocks.isFeatureEnabled.mockResolvedValue(false);
+      mocks.getActiveChallengeFeedbackForm.mockResolvedValue(null);
    });
 
    it("starts independent authenticated queries concurrently", async () => {
@@ -124,8 +144,62 @@ describe("HomePage data loading", () => {
       );
       const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
          wrappedChallenge: unknown;
+         challengeFeedbackForm: unknown;
       };
       expect(viewProps.wrappedChallenge).toEqual({ id: "chal-wrapped" });
+      expect(viewProps.challengeFeedbackForm).toBeNull();
+   });
+
+   it("forwards active challengeFeedbackForm when platform_form is enabled and wrapped exists", async () => {
+      const challengeForm = { id: "cf-1", kind: "CHALLENGE", isStrict: true };
+      mocks.isFeatureEnabled.mockResolvedValue(true);
+      mocks.getActiveChallengeFeedbackForm.mockResolvedValue(challengeForm);
+      mocks.getParticipantCockpit.mockResolvedValue(null);
+      mocks.getUserCategorizedTasks.mockResolvedValue(null);
+      mocks.findLatestAvailableChallenge.mockResolvedValue(null);
+      mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue({
+         id: "chal-wrapped",
+      });
+      mocks.getChallengeScoreboard.mockResolvedValue({
+         id: "chal-wrapped",
+         currentUser: { isFeedbackFilled: false },
+      });
+
+      renderToStaticMarkup(await HomePage({}));
+
+      const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
+         challengeFeedbackForm: unknown;
+      };
+      expect(mocks.getActiveChallengeFeedbackForm).toHaveBeenCalledWith({
+         userId: "user-1",
+         challengeId: "chal-wrapped",
+      });
+      expect(viewProps.challengeFeedbackForm).toEqual(challengeForm);
+   });
+
+   it("does not offer a Challenge form after the wrapped response was submitted", async () => {
+      mocks.isFeatureEnabled.mockResolvedValue(true);
+      mocks.getParticipantCockpit.mockResolvedValue(null);
+      mocks.getUserCategorizedTasks.mockResolvedValue(null);
+      mocks.findLatestAvailableChallenge.mockResolvedValue(null);
+      mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue({
+         id: "chal-wrapped",
+      });
+      mocks.getChallengeScoreboard.mockResolvedValue({
+         id: "chal-wrapped",
+         currentUser: { isFeedbackFilled: true },
+      });
+
+      renderToStaticMarkup(await HomePage({}));
+
+      expect(mocks.getActiveChallengeFeedbackForm).not.toHaveBeenCalled();
+      expect(
+         (
+            mocks.homeCockpitView.mock.calls[0]?.[0] as {
+               challengeFeedbackForm: unknown;
+            }
+         ).challengeFeedbackForm
+      ).toBeNull();
    });
 
    it("loads public upcoming challenge for unauthenticated visitors and passes to HomeCockpitView", async () => {

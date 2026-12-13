@@ -2,6 +2,13 @@ export type ChangelogAudience = "user" | "internal";
 
 export type ChangelogAudienceFilter = "all" | "user" | "internal";
 
+export type ChangelogRevisionScope = "user" | "all";
+
+export interface ChangelogRevisions {
+   user: string | null;
+   all: string | null;
+}
+
 export interface ChangelogAudienceCounts {
    total: number;
    user: number;
@@ -162,4 +169,82 @@ export function formatEntryDate(iso: string): string {
 
 export function hasEntries(group: ChangelogGroup): boolean {
    return group.entries.length > 0;
+}
+
+const FNV_OFFSET_BASIS = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
+function fnv1a32Hex(input: string): string {
+   let hash = FNV_OFFSET_BASIS;
+   for (let i = 0; i < input.length; i += 1) {
+      hash ^= input.charCodeAt(i);
+      hash = Math.imul(hash, FNV_PRIME);
+   }
+   return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Computes a deterministic, audience-scoped revision token from visible changelog groups.
+ * Returns null when there are no visible entries for the given audience.
+ */
+export function computeChangelogRevision(
+   groups: readonly ChangelogGroup[],
+   isAdmin: boolean
+): string | null {
+   const visibleGroups = selectVisibleGroups(groups, isAdmin, "all");
+   if (visibleGroups.length === 0) {
+      return null;
+   }
+
+   const latestDate = visibleGroups[0].date;
+   let entryCount = 0;
+   const canonical = visibleGroups.map((group) => {
+      entryCount += group.entries.length;
+      return [
+         group.date,
+         group.entries.map((entry) => [
+            entry.audience,
+            entry.title,
+            entry.body,
+            entry.highlights ?? [],
+         ]),
+      ];
+   });
+
+   return `${latestDate}:${entryCount}:${fnv1a32Hex(JSON.stringify(canonical))}`;
+}
+
+/**
+ * Computes revision tokens for both non-admin ("user") and admin ("all") audiences.
+ */
+export function getChangelogRevisions(
+   groups: readonly ChangelogGroup[]
+): ChangelogRevisions {
+   return {
+      user: computeChangelogRevision(groups, false),
+      all: computeChangelogRevision(groups, true),
+   };
+}
+
+/**
+ * Selects the revision token matching the effective viewer's visibility.
+ */
+export function resolveViewerRevision(
+   revisions: ChangelogRevisions | null | undefined,
+   isAdmin: boolean
+): string | null {
+   if (!revisions) {
+      return null;
+   }
+   return isAdmin ? (revisions.all ?? null) : (revisions.user ?? null);
+}
+
+/**
+ * Returns true when an active revision exists that differs from the user's seen revision.
+ */
+export function hasUnreadChangelog(
+   latestRevision: string | null,
+   seenRevision: string | null
+): boolean {
+   return Boolean(latestRevision && latestRevision !== seenRevision);
 }

@@ -2,14 +2,14 @@
 
 ## 1. Executive Summary & Scope
 
-Platform Feedback is an admin-authored survey system for the HoldMeToIt web app. Hosts create forms with written questions and single-choice poll questions, publish them, and every logged-in participant sees the form in a modal on app open. Hosts review written answers together with the respondent's platform username and display name; poll results are shown only as aggregate percentages.
+Platform Feedback is an admin-authored survey system for the HoldMeToIt web app, powering both **Platform** surveys and post-event **Challenge** surveys (`PlatformFeedbackKind`: `PLATFORM` | `CHALLENGE`). Hosts create forms with written questions, single-choice polls, and 1–5 rating questions, publish them, and participants see them in a session-aware modal. Hosts review written answers together with the respondent's platform username and display name; poll and rating results are shown as aggregates.
 
-- Admin builder: `/admin/feedback` (create, edit, delete, publish, close).
-- Participant prompt: mounted globally from `app/layout.tsx` through `PlatformFeedbackGate`.
-- Question types: `TEXT` (one written answer) and `CHOICE` (one option from an ordered list).
+- Admin builder: `/admin/feedback` (top-level **Challenge Feedback** card with versioning + Platform Feedback list: create, edit, delete, publish, close).
+- Participant prompt: mounted globally from `app/layout.tsx` through `PlatformFeedbackGate` (platform forms first, then post-wrapped challenge feedback), and triggered on Slide 4 of `ChallengeWrappedModal`.
+- Question types: `TEXT` (written answer), `CHOICE` (single choice from an ordered list), and `RATING` (1–5 scale).
 - Poll privacy boundary: the admin API returns percentages and answered counts only, never respondent-to-choice rows.
-- In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL.
-- Strict forms cannot be dismissed until every required question is answered.
+- In-progress answers are mirrored to `localStorage`; final answers are persisted in PostgreSQL (`scopeKey` = `"PLATFORM"` or `challengeId`).
+- Strict forms (`isStrict`) cannot be dismissed; the popup closes only after a successful submission (replacing the legacy `mandatory_feedback_v1` feature flag for Challenge Feedback).
 
 > **Guardrail:** the entire slice is behind the `platform_form` feature flag. When the flag is off, the admin route redirects, the nav entry is hidden, the popup is never queried, and all server actions return `FEATURE_DISABLED`.
 
@@ -20,10 +20,10 @@ Platform Feedback is an admin-authored survey system for the HoldMeToIt web app.
 | Key          | `platform_form`                                                                |
 | Constant     | `FEATURE_FLAG_KEYS.platformForm`                                               |
 | Seed         | `SYSTEM_FEATURE_FLAGS` in `packages/database/prisma/seed-feature-flags.ts`     |
-| Provisioning | `npm run db:seed:platform-form` (idempotent, seeds `DISABLED`)                 |
+| Provisioning | `npm run db:seed:flags` (idempotent; new flags start `DISABLED`)               |
 | Evaluation   | `isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)` / batched `getFeatureFlags` |
 
-The flag is created **DISABLED**. Enable it from the DevBoard (`/devboard` → Feature Flags) as `TARGETED` or `GLOBAL`.
+The flag is created **DISABLED** on first insert; rerunning the seed preserves operator rollout settings. `db:seed:flags` provisions `pokemon_system_v1`, `betting_system_v1`, `global_leaderboard_v1`, `logrocket_v1`, and `platform_form`—it does not enable any flag. Enable `platform_form` for the intended audience from the DevBoard (`/devboard` → Feature Flags) as `TARGETED` or `GLOBAL`. Wherever Challenge feedback is mandatory, set the active Challenge form to strict before collection resumes.
 
 ### Gating matrix
 
@@ -86,10 +86,10 @@ Answers to “how many were eligible when published / received it / never opened
 
 Defined in `packages/database/prisma/schema.prisma`:
 
-- `PlatformFeedbackForm` — title, description, `isStrict`, `status`, author, timestamps.
-- `PlatformFeedbackQuestion` — `prompt`, `type` (`TEXT`/`CHOICE`, default `TEXT`), `sortOrder`, `isRequired`.
+- `PlatformFeedbackForm` — title, description, `kind` (`PLATFORM`/`CHALLENGE`), `isStrict`, `status`, author, timestamps.
+- `PlatformFeedbackQuestion` — `prompt`, `type` (`TEXT`/`CHOICE`/`RATING`, default `TEXT`), `sortOrder`, `isRequired`.
 - `PlatformFeedbackOption` — ordered option labels, unique per question.
-- `PlatformFeedbackResponse` — unique `(formId, userId)`, `dismissedAt`, `submittedAt`.
+- `PlatformFeedbackResponse` — unique `(formId, userId, scopeKey)`, nullable `challengeId`, `dismissedAt`, `submittedAt`.
 - `PlatformFeedbackAnswer` — unique `(responseId, questionId)`, nullable `value`, nullable `optionId`; a database `CHECK` enforces exactly one.
 
 Migrations:
@@ -98,6 +98,8 @@ Migrations:
 - `packages/database/prisma/migrations/20261203010000_platform_feedback_submission_invariant/migration.sql` (the `CHECK` invariant; hand-written because Prisma cannot express `CHECK`)
 - `packages/database/prisma/migrations/20261203020000_fix_platform_feedback_fk_actions/migration.sql` (reconciles the six foreign keys with the datamodel: `CASCADE` for form/question/response/user children, `SET NULL` for authors)
 - `packages/database/prisma/migrations/20261203030000_add_poll_questions/migration.sql` (question type, ordered options, nullable answer value/optionId, `CHECK (optionId IS NULL) <> (value IS NULL)`)
+- `packages/database/prisma/migrations/20261208010000_streamline_feedback_schema/migration.sql` (`PlatformFeedbackKind`, `RATING` enum value, `challengeId` + `scopeKey`, `scopeKey` CHECK constraint, and soft-delete of `mandatory_feedback_v1`)
+- `packages/database/prisma/migrations/20261208020000_seed_default_challenge_feedback_form/migration.sql` (seeds the default `ACTIVE` `CHALLENGE` form if none exists)
 
 Apply the migrations:
 
@@ -105,13 +107,7 @@ Apply the migrations:
 npm run db:migrate -w @holdmetoit/database
 ```
 
-Do **not** use `prisma db push` as an equivalent path for this feature: it does not execute the migration SQL, so the two manual `CHECK` constraints will be missing. If a push-managed database is unavoidable, run the `ALTER TABLE ... ADD CONSTRAINT` statements from `20261203010000_platform_feedback_submission_invariant` and `20261203030000_add_poll_questions` manually before enabling the flag.
-
-Then seed the flag:
-
-```bash
-npm run db:seed:platform-form
-```
+There is no supported manual `prisma db push` fallback for this feature. A schema push omits the required response/answer `CHECK` constraints, the `PlatformFeedbackResponse_scopeKey_check`, retirement of `mandatory_feedback_v1`, and the default active Challenge form seed. Use the migration-managed procedure above; do not enable `platform_form` on a push-only database.
 
 ## 5. Developer & Operator Usage
 
@@ -227,7 +223,7 @@ if (!result.ok) toast.error(result.message);
 ```bash
 npm run db:generate
 npm run db:migrate            # applies submission-invariant and poll migrations
-npm run db:seed:platform-form     # run twice; rollout mode must not change
+npm run db:seed:flags            # provisions system flags; does not enable them
 npm run typecheck:web
 npm run test:web
 npm run build:web

@@ -51,7 +51,11 @@ beforeEach(() => {
       error: null,
    });
    info.mockResolvedValue({
-      data: { size: 2048, contentType: "video/mp4" },
+      data: {
+         size: 2048,
+         contentType: "video/mp4",
+         createdAt: "2026-12-09T10:00:00.000Z",
+      },
       error: null,
    });
    getPublicUrl.mockImplementation((path: string) => ({
@@ -224,7 +228,11 @@ describe("feedback attachment storage", () => {
    it("returns object info and public URLs", async () => {
       expect(
          await getStorageObjectInfo("feedback-attachments/abc.mp4")
-      ).toEqual({ sizeBytes: 2048, contentType: "video/mp4" });
+      ).toEqual({
+         sizeBytes: 2048,
+         contentType: "video/mp4",
+         createdAt: "2026-12-09T10:00:00.000Z",
+      });
       expect(getStoragePublicUrl("feedback-attachments/abc.mp4")).toBe(
          `${base}/feedback-attachments/abc.mp4`
       );
@@ -237,14 +245,21 @@ describe("feedback attachment storage", () => {
       ).toBeNull();
    });
 
-   it("deletes objects and swallows storage errors", async () => {
-      await deleteStorageObject("feedback-attachments/abc.mp4");
+   it("reports whether a deletion succeeded and never throws", async () => {
+      await expect(
+         deleteStorageObject("feedback-attachments/abc.mp4")
+      ).resolves.toBe(true);
       expect(remove).toHaveBeenCalledWith(["feedback-attachments/abc.mp4"]);
+
+      remove.mockResolvedValueOnce({ error: { message: "denied" } });
+      await expect(
+         deleteStorageObject("feedback-attachments/abc.mp4")
+      ).resolves.toBe(false);
 
       vi.spyOn(console, "error").mockImplementation(() => {});
       remove.mockRejectedValue(new Error("network"));
       await expect(
          deleteStorageObject("feedback-attachments/abc.mp4")
-      ).resolves.toBeUndefined();
+      ).resolves.toBe(false);
    });
 });

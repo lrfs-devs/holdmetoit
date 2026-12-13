@@ -15,6 +15,7 @@ import {
    Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
    Select,
@@ -33,6 +34,7 @@ import type {
    ScoreboardStandingEntry,
 } from "@/features/leaderboard/domain/leaderboard.types";
 import { getTeamColorPalette } from "@/features/challenges/domain/team-colors";
+import { CHALLENGE_FORMAT_DETAILS } from "@/features/challenges/domain/challenge-description";
 import { SickStatusBadge } from "@/features/participant-status/presentation/sick-status-badge";
 import { PunishmentWall } from "@/features/accountability/presentation/punishment-wall";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
@@ -121,6 +123,7 @@ export function ChallengeOverviewTab({
    );
 
    const teamA = activeTeams[0];
+   const formatDetails = CHALLENGE_FORMAT_DETAILS[challenge.format];
 
    return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -132,7 +135,11 @@ export function ChallengeOverviewTab({
                   <h2 className="text-2xl font-extrabold text-white tracking-tight">
                      Welcome to the {challenge.title}!
                   </h2>
-                  <ChallengeDescriptionContent source={challenge.description} />
+                  <Badge variant="outline">{formatDetails.badge}</Badge>
+                  <ChallengeDescriptionContent
+                     source={challenge.description}
+                     format={challenge.format}
+                  />
                </div>
 
                <hr className="border-border-default" />

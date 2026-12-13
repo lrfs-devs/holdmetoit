@@ -1,10 +1,12 @@
 "use client";
 
 import { EmptyState } from "@/components/state/empty-state";
+import { LOCK_REASON_LABELS } from "@/features/accountability/domain/punishment";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
 import { getTeamColorPalette } from "@/features/challenges/domain/team-colors";
 import { Trophy } from "lucide-react";
 import { buildChallengeWrappedViewModel } from "../domain/wrapped";
+import { PunishmentReasonBadges } from "./punishment-reason-badges";
 
 interface ChallengeSummaryTabProps {
    challenge: ChallengeScoreboardViewModel;
@@ -161,17 +163,12 @@ export function ChallengeSummaryTab({ challenge }: ChallengeSummaryTabProps) {
 
                   {viewer.verdict === "punished" &&
                      viewer.reasons.length > 0 && (
-                        <p className="mt-3 text-xs sm:text-sm text-feedback-error-text font-medium leading-relaxed">
-                           {viewer.reasons
-                              .map((reason) =>
-                                 reason === "hours_deficit"
-                                    ? "missed target hours"
-                                    : reason === "incomplete_weekly_tasks"
-                                      ? "incomplete weekly tasks"
-                                      : "team finished behind"
-                              )
-                              .join(" · ")}
-                        </p>
+                        <PunishmentReasonBadges
+                           reasons={viewer.reasons.map(
+                              (reason) => LOCK_REASON_LABELS[reason]
+                           )}
+                           className="mt-3"
+                        />
                      )}
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -213,7 +210,9 @@ export function ChallengeSummaryTab({ challenge }: ChallengeSummaryTabProps) {
                      </div>
                      <div className="rounded-xl border border-border-default bg-surface-elevated p-3 sm:p-3.5 space-y-1">
                         <dt className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                           Team share
+                           {viewer.teamResult === "no-team"
+                              ? "Unassigned share"
+                              : "Team share"}
                         </dt>
                         <dd className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-text-primary">
                            {viewer.contributionPercentage}%

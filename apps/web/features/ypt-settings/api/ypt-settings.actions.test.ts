@@ -268,4 +268,39 @@ describe("ypt-settings server actions", () => {
          "challenge:ch_2:scoreboard",
       ]);
    });
+
+   it("invalidates scoreboard cache when updating or resetting capChallengeHoursAtTarget", async () => {
+      vi.mocked(updateYptCronSettings).mockResolvedValue({} as any);
+      const updateRes = await updateYptSettingsAction({
+         capChallengeHoursAtTarget: false,
+      });
+
+      expect(updateRes.ok).toBe(true);
+      expect(invalidateTags).toHaveBeenCalledWith([
+         "challenge:ch_1:scoreboard",
+         "challenge:ch_2:scoreboard",
+      ]);
+
+      vi.clearAllMocks();
+      vi.mocked(requireDevUser).mockResolvedValue(DEV_USER);
+      vi.mocked(resetYptSettingsField).mockResolvedValue({} as any);
+
+      const resetRes = await resetYptSettingsFieldAction({
+         field: "capChallengeHoursAtTarget",
+      });
+
+      expect(resetRes.ok).toBe(true);
+      expect(resetYptSettingsField).toHaveBeenCalledWith(
+         "capChallengeHoursAtTarget",
+         {
+            id: DEV_USER.id,
+            username: DEV_USER.username,
+            displayName: DEV_USER.displayName,
+         }
+      );
+      expect(invalidateTags).toHaveBeenCalledWith([
+         "challenge:ch_1:scoreboard",
+         "challenge:ch_2:scoreboard",
+      ]);
+   });
 });

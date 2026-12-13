@@ -3,9 +3,8 @@
 ## 1. Executive Summary & Scope
 
 The challenge overview body is host-authored with a small, dependency-free parser. The
-intro, `How it works`, and `Prizes & Rewards` sections all live in the existing
-`Challenge.description` column. The `Welcome to the {challenge.title}!` heading remains
-derived from the title.
+description lives in the existing `Challenge.description` column. Each format has a
+recommended starting description and a format badge on the Overview tab.
 
 - **Parser / resolver:** `apps/web/features/challenges/domain/challenge-description.ts` (pure, Law L7)
 - **Renderer:** `apps/web/features/challenges/presentation/challenge-description-content.tsx`
@@ -38,27 +37,18 @@ The parser is line-based and intentionally minimal:
 
 ## 3. Default Content & Fallback
 
-`DEFAULT_CHALLENGE_DESCRIPTION` is the previous hardcoded copy expressed in this syntax:
+`getChallengeDescriptionTemplate(format)` uses the supported syntax to explain study
+tracking, catch-up pace, and results for each format.
 
-```txt
-An automated study battle governed by the HoldMeToIt three-condition accountability system. ...
+| Format       | Accountability                                                                                                                                            |
+| :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team vs Team | Meet your study target and complete your challenge-linked weekly tasks. If assigned to a house, your house must also finish first or tie for first.       |
+| Duos         | Meet your own study target and complete your own challenge-linked weekly tasks. If assigned to a pair, your pair must also finish first or tie for first. |
+| Solos        | Meet your study target and complete your challenge-linked weekly tasks. Forfeit eligibility is independent of individual rank.                            |
 
-# How it works
-
-1. Make sure you are in the [Yeolpumta (YPT) group](https://link.yeolpumta.com) because hours are verified to the second.
-2. Register and declare your mandatory target hours and weekly milestone intentions.
-3. Participants are divided fairly into competing houses. Cumulative team scores update live with every logged session.
-4. The team that falls behind, or any individual scholar who fails their declared hours or declared goals, wears the assigned forfeit PFP for one week.
-
----
-
-# Prizes & Rewards
-
-The winning house earns special shiny Discord roles and custom highlight badges for top contributors. Scholars who maintain commitments preserve their standard avatar honor.
-```
-
-A null, empty, or whitespace-only `description` resolves to this template via
-`resolveChallengeDescription()`.
+`resolveChallengeDescription(description, format)` uses that format's template for null,
+empty, or whitespace-only descriptions and exact copies of the former stock house text.
+Any edited description takes precedence. The legacy fallback happens at read time.
 
 ## 4. Editor
 
@@ -69,9 +59,13 @@ A null, empty, or whitespace-only `description` resolves to this template via
 - `break-words` on the textarea so long URLs wrap instead of scrolling horizontally.
 - A helper line: `# Heading · ## Subheading · --- divider · [label](https://...) link`.
 - Tab buttons use `type="button"` so they never submit the form.
+- **Use recommended template** replaces the current draft with the selected format's
+  template. Preview shows the same fallback as the public overview.
 
-Both the creation wizard and the Manage tab use the same component. Saving behavior is
-unchanged (`description.trim() || undefined`; the repository stores `null` for blanks).
+The creation wizard follows the selected format while the recommended text is in use.
+Editing the draft preserves it across format changes. Applying the recommended template
+resumes automatic switching. In the Manage tab, the button updates the draft and the
+host can save it with the rest of the event details.
 
 ## 5. Database & API
 
@@ -79,7 +73,9 @@ unchanged (`description.trim() || undefined`; the repository stores `null` for b
   `ChallengeScoreboardViewModel.description`.
 - `createChallengeSchema` / `updateChallengeSchema` keep the 5,000-character limit.
 - Audit diffs (`computeEventDetailsDiff`) are unchanged.
-- No migration or seed change is required.
+- Recommended and custom descriptions both save through the existing challenge actions.
+  Clearing a description stores `null` and displays the matching fallback.
+- Templates take effect with the web deploy using the existing schema.
 
 ## 6. Security
 
@@ -95,6 +91,7 @@ Focused suites:
 - `features/challenges/domain/challenge-description.test.ts`
 - `features/challenges/presentation/challenge-description-content.test.tsx`
 - `features/challenges/presentation/challenge-description-editor.test.tsx`
+- `features/challenges/presentation/challenge-images.test.tsx` (wizard state and submit payload)
 - `features/challenges/presentation/challenge-overview-tab.test.tsx`
 
 ```bash
@@ -105,8 +102,8 @@ npm run build:web
 
 Manual checks:
 
-1. Create a challenge with the default template → overview renders headings, divider, and the YPT link.
-2. Edit with `#`, `##`, `---`, and a link → Preview and the public overview match.
+1. Switch between all three formats in the wizard and check the recommended wording.
+2. Edit the draft, switch formats, then click **Use recommended template** and check the preview.
 3. Clear the description → default template returns.
 4. Paste `<script>` or a `javascript:` link → escaped text / no unsafe href.
 5. Verify the editor opens on Preview and toggles to Write.

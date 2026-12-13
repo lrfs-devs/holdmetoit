@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+   auth,
    createSignedStorageUpload,
    deleteStorageObject,
    verifyFeedbackAttachment,
    discardFeedbackAttachment,
 } = vi.hoisted(() => ({
+   auth: vi.fn(),
    createSignedStorageUpload: vi.fn(),
    deleteStorageObject: vi.fn(),
    verifyFeedbackAttachment: vi.fn(),
    discardFeedbackAttachment: vi.fn(),
 }));
+
+vi.mock("@/core/auth", () => ({ auth }));
 
 vi.mock("@/core/storage/supabase-storage", () => ({
    createSignedStorageUpload,
@@ -43,6 +47,7 @@ const verified = {
 
 beforeEach(() => {
    vi.clearAllMocks();
+   auth.mockResolvedValue({ user: { id: "user-1" } });
    createSignedStorageUpload.mockResolvedValue({
       path: "feedback-attachments/abc.jpg",
       token: "token",
@@ -67,6 +72,18 @@ describe("requestFeedbackAttachmentUploadAction", () => {
          folder: "feedback-attachments",
          ext: "jpg",
       });
+   });
+
+   it("refuses to issue upload URLs to anonymous callers", async () => {
+      auth.mockResolvedValue(null);
+
+      const result = await requestFeedbackAttachmentUploadAction({
+         mimeType: "image/jpeg",
+         sizeBytes: 1024,
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
+      expect(createSignedStorageUpload).not.toHaveBeenCalled();
    });
 
    it("rejects unsupported or oversized files", async () => {
@@ -108,19 +125,21 @@ describe("confirmFeedbackAttachmentAction", () => {
       expect(result).toEqual({ ok: true, data: verified });
    });
 
-   it("deletes managed objects that fail verification", async () => {
+   it("discards objects that fail verification through the reference-guarded path", async () => {
       verifyFeedbackAttachment.mockResolvedValue(null);
       const result = await confirmFeedbackAttachmentAction({
          path: "feedback-attachments/abc.png",
       });
 
       expect(result).toMatchObject({ ok: false, code: "INVALID_INPUT" });
-      expect(deleteStorageObject).toHaveBeenCalledWith(
+      expect(discardFeedbackAttachment).toHaveBeenCalledWith(
          "feedback-attachments/abc.png"
       );
+      // Never an unguarded delete: a linked object that merely expired must survive.
+      expect(deleteStorageObject).not.toHaveBeenCalled();
    });
 
-   it("never deletes unmanaged paths", async () => {
+   it("never issues an unguarded delete for unmanaged paths", async () => {
       verifyFeedbackAttachment.mockResolvedValue(null);
       await confirmFeedbackAttachmentAction({ path: "../secret.png" });
       expect(deleteStorageObject).not.toHaveBeenCalled();

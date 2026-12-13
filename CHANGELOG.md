@@ -11,6 +11,184 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 Added the experimental `DailyStudyLogV2` schema and `ypt-bot` transition tracker behind the `study_logs_v2` feature flag (`DISABLED`, `TARGETED`, `GLOBAL`), writing DB updates only on state transitions, challenge day boundaries (`startAt + 24h`), and lock flushes while suppressing NOOP `CronLog` entries and keeping legacy `DailyStudyLog` ingestion intact.
 
+### Auto-Team Planning and Roster Audit Improvements [internal]
+
+Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
+
+## 2026-12-11
+
+### Profile Overview default tab & daily study activity heatmap [user]
+
+Opening a scholar profile (`/@username`) now defaults to the **Overview** tab instead of Challenge History, removes the redundant "Back to Challenge Leaderboard" link from Challenge History, and adds a GitHub-style 53-week **Study Activity** heatmap on Overview showing each day's study duration on hover or tap.
+
+### Gate Pokédex profile card behind pokemon feature flag [internal]
+
+Evaluated `FEATURE_FLAG_KEYS.pokemon` (`pokemon_system_v1`) on `/@[userHandle]` and gated the `Pokédex Collection` career card in `GlobalProfileView` behind `isPokemonEnabled` (`GH #340`).
+
+## 2026-12-09
+
+### Sign in to attach files to bug reports [user]
+
+Attaching screenshots or videos to a bug report now requires signing in with Discord. Guests can still send text-only feedback.
+
+### Feedback attachment upload hardening [internal]
+
+Signed upload URLs are now issued only to signed-in users, verification rejects (and discards, when unreferenced) objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+
+## 2026-12-08
+
+### Fractional weekly challenge targets [user]
+
+Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
+### Feedback submissions from scholar profile pages [internal]
+
+Fixed the feedback dialog rejecting profile paths such as `/@username` with "URL must be a page within the app". Invalid, foreign, or preview-origin page URLs now fall back to `/` instead of blocking feedback submission.
+
+### Security response headers and nonce-based CSP [internal]
+
+Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
+
+### Cumulative hours & synced podium/matchup in Leaderboard Day Selector [user]
+
+Switching days in the challenge leaderboard's **Today's LB** / Day Selector now displays **Cumulative (as of Day X / Today)** alongside daily hours in the standings table and mobile cards, and updates the Top 3 podium and head-to-head team matchup cards to reflect cumulative progress through the selected day.
+
+### Unassigned scholars in team battles & accountability pace clarity [user]
+
+Unassigned participants in team battles are now evaluated on their individual target hours and weekly tasks instead of failing automatically for having no team, Challenge Wrapped accurately shows their solo or unassigned group contribution share, and accountability stats now clearly display **Pace Satisfied** or **Event Concluded** instead of `00:00:00 / day` once goals are met or a challenge ends.
+
+### Unified Challenge & Platform Feedback with 1–5 ratings [user]
+
+Challenge Feedback now runs on the unified dynamic feedback popup with 1–5 rating questions, saved in-progress drafts, and session-based reminders (or strict completion when enabled by hosts).
+
+### Admin Challenge Feedback editor, rating analytics & flag retirement [internal]
+
+Unified Challenge Feedback into `PlatformFeedbackForm` (`kind = CHALLENGE`, `PlatformFeedbackQuestionType.RATING`, and challenge-scoped responses via `challengeId` + `scopeKey`), added a top-level Challenge Feedback management card with version cloning and challenge response filtering in `/admin/feedback`, preserved fail-soft dynamic Discord embeds on challenge submissions, and retired `mandatory_feedback_v1` in favor of `isStrict`.
+
+### Clearer Challenge Feedback privacy and submission handling [user]
+
+Challenge feedback invitations now explain that admins can identify written responses, already-submitted scoped feedback is not offered again, and a dismissal failure keeps the Wrapped prompt available to retry.
+
+## 2026-12-07
+
+### Challenge description templates by format [user]
+
+Team vs Team, Duos, and Solos challenges now have their own description templates and format badges. Hosts can edit the starting text or restore the recommended template.
+
+### Weekly target cap on challenge leaderboards [user]
+
+Completed challenge targets now cap counted study hours on Overall Rank, View by Team, and team totals (`max / max` instead of `max+x / max`) when enabled in Platform Settings, while preserving your raw daily study logs and showing your daily-capped challenge hours inside Challenge Wrapped.
+
+### Clearer punishment verdicts in Challenge Wrapped & Summary [user]
+
+Punished verdicts now highlight cleared target hours in green when you met your hours goal and display explicit reason badges (`Missed target hours`, `Incomplete weekly tasks`, `Team finished behind`) on both the Wrapped verdict slide and the Summary tab.
+
+### Platform Settings toggle & lock snapshots for weekly target cap [internal]
+
+Added `capChallengeHoursAtTarget` (default enabled) to `YptCronSettings` and the DevBoard Platform Settings console with scoreboard cache invalidation, immutable `Challenge.lockedCapChallengeHoursAtTarget` snapshots on host and bot challenge locks, and legacy locked challenge backfill/re-settlement.
+
+### Restored mandatory challenge feedback feature flag [internal]
+
+Re-introduced `mandatory_feedback_v1` in the feature flag registry, seed, and migrations to toggle whether post-challenge Wrapped feedback enforces submission before closing.
+
+### Unread changelog indicator [user]
+
+Added a subtle unread indicator on the Changelog navigation link when new product updates are published. Your seen revision is stored locally and clears automatically once you visit `/changelog`.
+
+## 2026-12-06
+
+### Remember last task category & copy individual tasks [user]
+
+The cockpit now remembers your last selected task category locally across sessions. Each task context menu also includes a **Copy Task** action, with read-only context menus available on locked weekly goals.
+
+### Stabilized feature flags retired [internal]
+
+Decommissioned stabilized feature flags (`challenge_withdrawal_v1`, `challenge_wrapped_v1`, `platform_username`, `mandatory_feedback_v1`) and pruned unused repository scripts.
+
+## 2026-12-05
+
+### Multi-task paste in Add Todo modal [user]
+
+Paste multiple newline-separated tasks into the Add Todo modal with split-field title/description parsing, shared category and status assignment, and fault-tolerant batch sync.
+
+## 2026-12-04
+
+### Platform feedback surveys & polls [user]
+
+Added participant feedback popups supporting text questions and single-choice polls, with local draft autosave and session dismissal.
+
+### Locked previous-challenge weekly goals fix [user]
+
+Results-locked weekly goals from previous challenges now render reliably in the study cockpit.
+
+### Platform Settings & Feedback management consoles [internal]
+
+Added database-backed `YptCronSettings` with a DevBoard Platform Settings tab and audit drawer for runtime cron/cap/economy controls, alongside the admin Platform Feedback editor and aggregate poll results console.
+
+## 2026-12-02
+
+### Daily counted study cap raised to 14 hours [user]
+
+Raised the daily counted study cap for challenge leaderboards from 12 hours to 14 hours.
+
+### Unified challenge-participant & study-log CLI [internal]
+
+Added a consolidated operator CLI script for managing challenge participants and study logs.
+
+## 2026-11-10
+
+### Streamlined Wrapped survey & join reason [user]
+
+Streamlined the post-challenge Wrapped survey flow with a single-word join reason.
+
+## 2026-11-09
+
+### 1-click Discord Markdown task export [user]
+
+Export your daily and weekly task boards directly to formatted Discord Markdown from the cockpit.
+
+### Immediate challenge lockdown at end time [user]
+
+Removed the 6-hour post-challenge grace period so challenges lock immediately when their timer ends.
+
+### Auth role revalidation & security hardening [internal]
+
+Added Discord role revalidation, shortened session lifetimes, restricted admin role editing, and resolved security advisories.
+
+## 2026-11-07
+
+### Canonical /@username profiles & Discord embeds [user]
+
+Launched canonical `/@<username>` profile URLs with unified challenge participant navigation and rich Discord Open Graph embeds.
+
+## 2026-11-06
+
+### Platform usernames & unified profile settings [user]
+
+Added custom platform usernames with live availability checks and a 7-day change cooldown, and consolidated audio and mascot preferences into `/profile?tab=settings`.
+
+### Day-by-day leaderboard filtering [user]
+
+Challenge leaderboards now include a day filter so you can inspect standings and stats for any individual challenge day.
+
+### Next.js 16, React 19 & Prisma 7 upgrade [internal]
+
+Upgraded the web app and database stack to Next.js 16, React 19, and Prisma 7 with the `pg` driver adapter, configurable TLS/CA validation, and feedback URL/mention sanitization.
+
+## 2026-11-03
+
+### Customizable Wrapped doodle mascots [user]
+
+Added Doodle Cat, Doodle Dog, and Doodle Bunny companion mascots alongside Googly Eyes, complete with a selector in Profile Settings.
+
+### 24-hour edit lock on challenge-linked weekly goals [user]
+
+Challenge-linked weekly goals now lock 24 hours after creation to protect accountability commitments while keeping completion toggles open.
+
+### Changelog audience filtering & sanitized client errors [internal]
+
+Added admin audience filter controls on `/changelog`, hardened markdown path resolution, and standardized correlation-ID error sanitization across web actions and the Tasker bot.
+
 ## 2026-11-02
 
 ### Preferences hub & completion sound effect [user]

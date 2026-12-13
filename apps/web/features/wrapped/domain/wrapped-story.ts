@@ -1,4 +1,7 @@
-import type { LockReason } from "@/features/accountability/domain/punishment";
+import {
+   LOCK_REASON_LABELS,
+   type LockReason,
+} from "@/features/accountability/domain/punishment";
 import type {
    ChallengeWrappedViewModel,
    ParticipantWrappedViewModel,
@@ -62,6 +65,8 @@ export interface WrappedStoryVerdict {
    headline: string;
    totalHuman: string;
    targetHuman: string;
+   isTargetMet: boolean;
+   reasonLabels: string[];
    note: string;
 }
 
@@ -77,16 +82,39 @@ export interface WrappedStory {
       timesVsAverage: number | null;
       contributionPercent: number;
       teamName: string;
+      teamResult: ParticipantWrappedViewModel["teamResult"];
+      isSoleUnassignedContributor: boolean;
       hasData: boolean;
    };
    verdict: WrappedStoryVerdict;
 }
 
-const SHORT_REASONS: Record<LockReason, string> = {
-   hours_deficit: "target hours",
-   incomplete_weekly_tasks: "weekly tasks",
-   losing_team: "team result",
-};
+function resolvePunishedHeadline(
+   reasons: readonly LockReason[],
+   isTargetMet: boolean
+): string {
+   const hasHoursDeficit = reasons.includes("hours_deficit") || !isTargetMet;
+   const hasTasks = reasons.includes("incomplete_weekly_tasks");
+   const hasTeam = reasons.includes("losing_team");
+
+   if (!hasHoursDeficit) {
+      if (hasTasks && hasTeam) {
+         return "Goals & team fell short.";
+      }
+      if (hasTasks) {
+         return "Weekly goals left unfinished.";
+      }
+      if (hasTeam) {
+         return "Your team finished behind.";
+      }
+   }
+
+   if (hasHoursDeficit && !hasTasks && !hasTeam) {
+      return "You missed your target hours.";
+   }
+
+   return "You missed it this time.";
+}
 
 const MONTH_DAY_FORMAT = new Intl.DateTimeFormat("en-US", {
    month: "short",
@@ -248,6 +276,8 @@ export function buildWrappedVerdict(
          headline: "You cleared every condition.",
          totalHuman: viewer.totalHuman,
          targetHuman: viewer.targetClock,
+         isTargetMet: viewer.isTargetMet,
+         reasonLabels: [],
          note: `Seriously good work, ${displayName}. Next time, aim even higher.`,
       };
    }
@@ -259,23 +289,38 @@ export function buildWrappedVerdict(
          headline: "The host excused you.",
          totalHuman: viewer.totalHuman,
          targetHuman: viewer.targetClock,
+         isTargetMet: viewer.isTargetMet,
+         reasonLabels: [],
          note: "Your result was pardoned by the host for this event.",
       };
    }
 
-   const reasonsText = viewer.reasons
-      .map((reason) => SHORT_REASONS[reason])
-      .join(" · ");
+   const reasonLabels = viewer.reasons.map(
+      (reason) => LOCK_REASON_LABELS[reason]
+   );
+
+   const note =
+      viewer.teamResult === "no-team"
+         ? viewer.isTargetMet && reasonLabels.length > 0
+            ? `You hit your target hours, ${displayName}, but all challenge-linked weekly tasks must be completed to be saved.`
+            : reasonLabels.length > 0
+              ? `Great effort, ${displayName}. Both target hours and weekly tasks are required to be saved.`
+              : `Great effort, ${displayName}. Next time, you will clear it.`
+         : viewer.isTargetMet && reasonLabels.length > 0
+           ? `You hit your target hours, ${displayName}, but all 3 conditions are required to be saved.`
+           : reasonLabels.length > 0
+             ? `Great effort, ${displayName}. All 3 conditions (target hours, weekly tasks, and team win) are required to be saved.`
+             : `Great effort, ${displayName}. Next time, you will clear it.`;
 
    return {
       stamp: "Punished",
       tone: "punished",
-      headline: "You missed it this time.",
+      headline: resolvePunishedHeadline(viewer.reasons, viewer.isTargetMet),
       totalHuman: viewer.totalHuman,
       targetHuman: viewer.targetClock,
-      note: reasonsText
-         ? `Still a strong month, ${displayName}. Missed: ${reasonsText}.`
-         : `Still a strong month, ${displayName}. Next time, you will clear it.`,
+      isTargetMet: viewer.isTargetMet,
+      reasonLabels,
+      note,
    };
 }
 
@@ -302,6 +347,10 @@ export function buildWrappedStory(
          timesVsAverage: viewer.timesVsAverage,
          contributionPercent: viewer.contributionPercentage,
          teamName: viewer.teamName,
+         teamResult: viewer.teamResult,
+         isSoleUnassignedContributor:
+            viewer.teamResult === "no-team" &&
+            viewer.unassignedParticipantsCount === 1,
          hasData: viewer.totalSeconds > 0,
       },
       verdict: buildWrappedVerdict(viewer),

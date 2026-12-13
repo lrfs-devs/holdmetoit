@@ -7,6 +7,12 @@ import { FeedbackForm } from "./feedback-form";
 
 afterEach(cleanup);
 
+vi.mock("@/features/feedback/api/feedback-attachments.actions", () => ({
+   discardFeedbackAttachmentAction: vi.fn(),
+   requestFeedbackAttachmentUploadAction: vi.fn(),
+   confirmFeedbackAttachmentAction: vi.fn(),
+}));
+
 vi.mock("next/navigation", () => ({
    usePathname: () => "/test-page",
 }));

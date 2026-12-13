@@ -11,6 +11,7 @@ import {
    listAllChallengesForAdmin,
    lockChallengeResults,
    reassignParticipantTeam,
+   resetChallengeTeams,
    removeChallengeParticipant,
    unlockChallengeResults,
    updateAdminChallenge,
@@ -38,6 +39,7 @@ vi.mock("@/core/db", () => {
       },
       challengeParticipant: {
          findUnique: vi.fn(),
+         findMany: vi.fn(),
          create: vi.fn(),
          update: vi.fn(),
          updateMany: vi.fn(),
@@ -606,6 +608,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                   id: "p_2",
                   userId: "u_2",
                   teamId: "t_2",
+                  targetSeconds: 72000,
                   dailyStudyLogs: [
                      { durationSeconds: 36000 },
                      { durationSeconds: 36000 },
@@ -744,6 +747,75 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
       });
 
+      it("evaluates unassigned participants in a TEAM_VS_TEAM challenge on individual criteria without losing-team penalty (GH-#273)", async () => {
+         const teamBattleChallenge = {
+            ...mockLockChallenge([
+               mockParticipant({
+                  id: "p_team_win",
+                  userId: "u_win",
+                  teamId: "t_1",
+                  targetSeconds: 50000,
+                  dailyStudyLogs: [{ durationSeconds: 50000 }],
+               }),
+               mockParticipant({
+                  id: "p_team_lose",
+                  userId: "u_lose",
+                  teamId: "t_2",
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 36000 }],
+               }),
+               mockParticipant({
+                  id: "p_unassigned_met",
+                  userId: "u_unassigned_met",
+                  teamId: null,
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 36000 }],
+               }),
+               mockParticipant({
+                  id: "p_unassigned_missed",
+                  userId: "u_unassigned_missed",
+                  teamId: null,
+                  targetSeconds: 36000,
+                  dailyStudyLogs: [{ durationSeconds: 18000 }],
+               }),
+            ]),
+            format: "TEAM_VS_TEAM",
+         };
+
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            teamBattleChallenge as never
+         );
+         vi.mocked(prisma.task.findMany).mockResolvedValue([
+            { userId: "u_win", status: "COMPLETED" },
+            { userId: "u_lose", status: "COMPLETED" },
+            { userId: "u_unassigned_met", status: "COMPLETED" },
+            { userId: "u_unassigned_missed", status: "COMPLETED" },
+         ] as never);
+         vi.mocked(prisma.challenge.update).mockResolvedValue(
+            mockCompletedChallenge() as never
+         );
+
+         await lockChallengeResults("c_act", {
+            id: "admin_1",
+            username: "HostAdmin",
+         });
+
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_team_win", "p_unassigned_met"] } },
+            data: { status: "NORMAL" },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_team_lose", "p_unassigned_missed"] } },
+            data: { status: "PUNISHED" },
+         });
+         expect(prisma.punishmentRecord.createMany).toHaveBeenCalledWith({
+            data: [
+               { challengeId: "c_act", participantId: "p_team_lose" },
+               { challengeId: "c_act", participantId: "p_unassigned_missed" },
+            ],
+         });
+      });
+
       it("successfully locks an expired challenge (COMPLETED status) when results are not yet locked (Fix D1)", async () => {
          const pastEnd = new Date(Date.now() - 3600000); // Ended 1 hour ago
          vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
@@ -791,11 +863,80 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                endAt: pastEnd,
                resultsLockedAt: expect.any(Date),
                lockedMaxCountedDailyStudySeconds: 50_400,
+               lockedCapChallengeHoursAtTarget: true,
             },
          });
          expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
             where: { id: { in: ["p_expired_1"] } },
             data: { status: "NORMAL" },
+         });
+      });
+
+      it("caps participant contribution to teamTotals at targetSeconds on lock when capChallengeHoursAtTarget is enabled", async () => {
+         const pastEnd = new Date(Date.now() - 3600000);
+         vi.mocked(prisma.yptCronSettings.findUnique).mockResolvedValueOnce({
+            id: "default",
+            capChallengeHoursAtTarget: true,
+         } as never);
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+            id: "c_capped_lock",
+            title: "Capped Lock Battle",
+            format: "TEAM_VS_TEAM",
+            startAt: new Date(Date.now() - 7 * 86400000),
+            endAt: pastEnd,
+            resultsLockedAt: null,
+            teams: [{ id: "t_a" }, { id: "t_b" }],
+            participants: [
+               {
+                  id: "p_a",
+                  userId: "u_a",
+                  teamId: "t_a",
+                  targetSeconds: 72_000, // 20h target
+                  status: "NORMAL",
+                  // 2 days of 45,000s = 90,000s (25h) -> capped at 72,000s (20h)
+                  dailyStudyLogs: [
+                     { durationSeconds: 45_000 },
+                     { durationSeconds: 45_000 },
+                  ],
+                  punishmentRecords: [],
+               },
+               {
+                  id: "p_b",
+                  userId: "u_b",
+                  teamId: "t_b",
+                  targetSeconds: 82_800, // 23h target
+                  status: "NORMAL",
+                  // 82,800s (23h) > capped 20h of Team A
+                  dailyStudyLogs: [
+                     { durationSeconds: 45_000 },
+                     { durationSeconds: 37_800 },
+                  ],
+                  punishmentRecords: [],
+               },
+            ],
+         } as never);
+         vi.mocked(prisma.task.findMany).mockResolvedValue([] as never);
+         vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
+            id: "c_capped_lock",
+            title: "Capped Lock Battle",
+            startAt: new Date(Date.now() - 7 * 86400000),
+            endAt: pastEnd,
+            resultsLockedAt: new Date(),
+         } as never);
+
+         await lockChallengeResults("c_capped_lock", {
+            id: "admin_host",
+            username: "HostAdmin",
+         });
+
+         // Team B wins (82,800s > capped 72,000s), so p_b is saved and p_a is punished
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_b"] } },
+            data: { status: "NORMAL" },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["p_a"] } },
+            data: { status: "PUNISHED" },
          });
       });
 
@@ -953,6 +1094,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: {
                resultsLockedAt: null,
                lockedMaxCountedDailyStudySeconds: null,
+               lockedCapChallengeHoursAtTarget: null,
                endAt: new Date("2026-10-12T00:00:00.000Z"),
             },
          });
@@ -1024,6 +1166,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: {
                resultsLockedAt: null,
                lockedMaxCountedDailyStudySeconds: null,
+               lockedCapChallengeHoursAtTarget: null,
                endAt: explicitEndAt,
             },
          });
@@ -1121,6 +1264,28 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result).toEqual(mockParticipant);
+         expect(prisma.team.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({
+               include: {
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               },
+            })
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.team.findUnique).mock.invocationCallOrder[0]
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.create).mock
+               .invocationCallOrder[0]
+         );
          expect(prisma.challengeParticipant.create).toHaveBeenCalledWith({
             data: {
                userId: "u_2",
@@ -1364,6 +1529,28 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result).toEqual(mockUpdated);
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.team.findUnique).mock.invocationCallOrder[0]
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.update).mock
+               .invocationCallOrder[0]
+         );
+         expect(prisma.team.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({
+               include: {
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               },
+            })
+         );
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "part_1" },
             data: { teamId: "t_2" },
@@ -1431,6 +1618,121 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: { teamId: null },
             include: { team: true, user: true },
          });
+      });
+   });
+
+   describe("resetChallengeTeams", () => {
+      it("unassigns all assigned participants and writes one grouped audit event", async () => {
+         vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+            { id: "c_1", title: "Midterm Marathon" },
+         ] as never);
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue([
+            {
+               id: "part_1",
+               teamId: "team_1",
+               team: { id: "team_1", name: "Bees" },
+               user: { displayName: "Alice", username: "alice" },
+            },
+            {
+               id: "part_2",
+               teamId: "team_2",
+               team: { id: "team_2", name: "Owls" },
+               user: { displayName: "Bob", username: "bob" },
+            },
+         ] as never);
+
+         const result = await resetChallengeTeams({
+            challengeId: "c_1",
+            admin: { id: "admin_1", username: "HostAdmin" },
+         });
+
+         expect(result).toEqual({ unassignedCount: 2 });
+         expect(prisma.challengeParticipant.findMany).toHaveBeenCalledWith({
+            where: { challengeId: "c_1", teamId: { not: null } },
+            include: { team: true, user: true },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { challengeId: "c_1", teamId: { not: null } },
+            data: { teamId: null },
+         });
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledTimes(1);
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+               actorId: "admin_1",
+               actorUsername: "HostAdmin",
+               actionType: "ROSTER_RESET",
+               targetEntityId: "c_1",
+               targetEntityType: "CHALLENGE",
+               targetEntityName: "Midterm Marathon",
+               challengeId: "c_1",
+               previousValue: {
+                  assignedParticipantCount: 2,
+                  teamCount: 2,
+                  teams: [
+                     {
+                        teamId: "team_1",
+                        teamName: "Bees",
+                        members: [
+                           {
+                              participantId: "part_1",
+                              participantName: "Alice",
+                           },
+                        ],
+                     },
+                     {
+                        teamId: "team_2",
+                        teamName: "Owls",
+                        members: [
+                           {
+                              participantId: "part_2",
+                              participantName: "Bob",
+                           },
+                        ],
+                     },
+                  ],
+               },
+               newValue: {
+                  assignedParticipantCount: 0,
+                  unassignedParticipantCount: 2,
+                  teamId: null,
+                  teamName: "Not Assigned",
+               },
+               auditReason:
+                  "Reset team assignments for 2 participant(s) across 2 team(s); all are now unassigned.",
+            }),
+            { transactionClient: expect.anything() }
+         );
+      });
+
+      it("rejects resets after results have been locked", async () => {
+         vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([] as never);
+
+         await expect(
+            resetChallengeTeams({
+               challengeId: "c_1",
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).rejects.toThrow(
+            "Challenge was not found or its results are locked."
+         );
+
+         expect(prisma.challengeParticipant.findMany).not.toHaveBeenCalled();
+      });
+
+      it("does not issue an update or audit when everyone is already unassigned", async () => {
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue(
+            [] as never
+         );
+
+         await expect(
+            resetChallengeTeams({
+               challengeId: "c_1",
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).resolves.toEqual({ unassignedCount: 0 });
+
+         expect(prisma.challengeParticipant.updateMany).not.toHaveBeenCalled();
+         expect(auditRepo.recordAuditEvent).not.toHaveBeenCalled();
       });
    });
 
@@ -1661,11 +1963,26 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result.targetSeconds).toBe(90000);
+         expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+         const queryRawOrder = vi.mocked(prisma.$queryRaw).mock
+            .invocationCallOrder[0];
+         const findUniqueOrder = vi.mocked(
+            prisma.challengeParticipant.findUnique
+         ).mock.invocationCallOrder[0];
+         expect(queryRawOrder).toBeLessThan(findUniqueOrder);
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "p_1" },
             data: { targetSeconds: 90000 },
             include: { user: true, team: true, challenge: true },
          });
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+               actionType: "TARGET_HOURS_OVERRIDE",
+               targetEntityId: "p_1",
+            }),
+            { transactionClient: prisma }
+         );
       });
 
       it("rejects when participant is not found", async () => {
@@ -1697,6 +2014,30 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                admin: { id: "admin_1", username: "HostAdmin" },
             })
          ).rejects.toThrow("Participant does not belong to this challenge.");
+      });
+
+      it("rejects target edits once challenge results are locked", async () => {
+         vi.mocked(prisma.challengeParticipant.findUnique).mockResolvedValue({
+            id: "p_1",
+            challengeId: "c_1",
+            targetSeconds: 72000,
+            challenge: {
+               id: "c_1",
+               resultsLockedAt: new Date("2026-10-08T00:00:00.000Z"),
+            },
+         } as never);
+
+         await expect(
+            adminUpdateParticipantTarget({
+               challengeId: "c_1",
+               participantId: "p_1",
+               targetSeconds: 90000,
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).rejects.toThrow(
+            "Results are locked. Unlock challenge results before editing target hours."
+         );
+         expect(prisma.challengeParticipant.update).not.toHaveBeenCalled();
       });
    });
 });

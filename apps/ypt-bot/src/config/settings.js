@@ -66,6 +66,7 @@ function normalizeGroupIds(value, fallback) {
  *   maxCountedDailyStudySeconds: number,
  *   maxDailyStudySeconds: number,
  *   maxContinuousSessionSeconds: number,
+ *   capChallengeHoursAtTarget: boolean,
  *   cronLogRetentionDays: number,
  *   backupEnabled: boolean,
  *   backupCatchUpEnabled: boolean,
@@ -119,6 +120,10 @@ export function mergeSettingsRow(row, baseEnv = env) {
       maxCountedDailyStudySeconds,
       maxDailyStudySeconds,
       maxContinuousSessionSeconds,
+      capChallengeHoursAtTarget:
+         typeof row?.capChallengeHoursAtTarget === "boolean"
+            ? row.capChallengeHoursAtTarget
+            : true,
       cronLogRetentionDays: toNonNegInt(
          row?.cronLogRetentionDays,
          envCronRetention,

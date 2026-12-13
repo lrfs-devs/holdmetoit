@@ -21,7 +21,6 @@ import {
    type YptSettingsOverrides,
    type YptSettingsSources,
 } from "./ypt-settings.types";
-import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 
 export interface RawYptSettingsRow {
    ingestEnabled?: boolean | null;
@@ -39,6 +38,7 @@ export interface RawYptSettingsRow {
    coinSecondsPerCoin?: number | null;
    minWeeklyTargetSeconds?: number | null;
    maxWeeklyTargetSeconds?: number | null;
+   capChallengeHoursAtTarget?: boolean | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -117,6 +117,7 @@ export function resolveYptSettings(
       coinSecondsPerCoin: SECONDS_PER_COIN,
       minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
       maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
+      capChallengeHoursAtTarget: true,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -176,6 +177,10 @@ export function resolveYptSettings(
          typeof row?.maxWeeklyTargetSeconds === "number"
             ? row.maxWeeklyTargetSeconds
             : null,
+      capChallengeHoursAtTarget:
+         typeof row?.capChallengeHoursAtTarget === "boolean"
+            ? row.capChallengeHoursAtTarget
+            : null,
    };
 
    const maxDailyStudySeconds = clampInt(
@@ -203,13 +208,6 @@ export function resolveYptSettings(
       overrides.minWeeklyTargetSeconds,
       fallbacks.minWeeklyTargetSeconds,
       60,
-      maxWeeklyTargetSeconds
-   );
-
-   // Legacy rows may store a narrow range with no whole-hour target; widen the
-   // upper bound so the whole-hour enrollment input always has a valid choice.
-   const weeklyTargetBounds = ensureWholeHourTargetRange(
-      minWeeklyTargetSeconds,
       maxWeeklyTargetSeconds
    );
 
@@ -258,8 +256,11 @@ export function resolveYptSettings(
          1,
          3_600
       ),
-      minWeeklyTargetSeconds: weeklyTargetBounds.minSeconds,
-      maxWeeklyTargetSeconds: weeklyTargetBounds.maxSeconds,
+      minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds,
+      capChallengeHoursAtTarget:
+         overrides.capChallengeHoursAtTarget ??
+         fallbacks.capChallengeHoursAtTarget,
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -284,6 +285,7 @@ export function resolveYptSettings(
       coinSecondsPerCoin: resolveSource("coinSecondsPerCoin"),
       minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
       maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
+      capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
    };
 
    return { effective, overrides, fallbacks, sources };

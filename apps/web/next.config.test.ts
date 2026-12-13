@@ -66,4 +66,10 @@ describe("next.config.mjs redirects", () => {
          ])
       );
    });
+
+   it("traces root CHANGELOG.md across all server routes", () => {
+      expect(nextConfig.outputFileTracingIncludes).toEqual({
+         "/**": ["../../CHANGELOG.md"],
+      });
+   });
 });

@@ -574,6 +574,14 @@ describe("lockExpiredChallengesAfterGrace & Audit Log Creation", () => {
             updateCalledWith.data.resultsLockedAt.toISOString(),
             nowPastEnd.toISOString()
          );
+         assert.strictEqual(
+            updateCalledWith.data.lockedCapChallengeHoursAtTarget,
+            true
+         );
+         assert.strictEqual(
+            updateCalledWith.data.lockedMaxCountedDailyStudySeconds,
+            50400
+         );
 
          // Verify audit log creation
          assert.ok(auditCalledWith);
@@ -1062,6 +1070,128 @@ describe("reconcileChallengeAccountability (Law L6 / GH-#217)", () => {
          // Withdrawn A is not in either list!
          assert.deepStrictEqual(result.savedParticipantIds, ["p-active-a"]);
          assert.deepStrictEqual(result.punishedParticipantIds, ["p-active-b"]);
+      } finally {
+         prisma.$transaction = origTransaction;
+         prisma.challenge.findUnique = origChallengeFindUnique;
+         prisma.task.findMany = origTaskFindMany;
+         prisma.challengeParticipant.updateMany = origParticipantUpdateMany;
+         prisma.punishmentRecord.deleteMany = origPunishmentDeleteMany;
+         prisma.punishmentRecord.createMany = origPunishmentCreateMany;
+      }
+   });
+
+   test("applies weekly target cap to team totals when capChallengeHoursAtTarget is enabled and preserves uncapped scoring when disabled", async () => {
+      const origTransaction = prisma.$transaction;
+      const origChallengeFindUnique = prisma.challenge.findUnique;
+      const origTaskFindMany = prisma.task.findMany;
+      const origParticipantUpdateMany = prisma.challengeParticipant.updateMany;
+      const origPunishmentDeleteMany = prisma.punishmentRecord.deleteMany;
+      const origPunishmentCreateMany = prisma.punishmentRecord.createMany;
+
+      prisma.$transaction = async (fn) =>
+         typeof fn === "function" ? fn(prisma) : fn;
+
+      // Team A logs 25h across 2 days against a 20h target (20h capped vs 25h uncapped).
+      // Team B logs 23h against a 23h target.
+      const mockCapChallenge = {
+         id: "chal-weekly-cap",
+         format: "TEAM_VS_TEAM",
+         teams: [
+            { id: "team-a", isDeleted: false },
+            { id: "team-b", isDeleted: false },
+         ],
+         participants: [
+            {
+               id: "p-a",
+               userId: "u-a",
+               teamId: "team-a",
+               targetSeconds: 72_000, // 20h
+               status: "NORMAL",
+               isWithdrawn: false,
+               dailyStudyLogs: [
+                  { durationSeconds: 45_000 },
+                  { durationSeconds: 45_000 },
+               ], // 90,000s = 25h
+               punishmentRecords: [],
+            },
+            {
+               id: "p-b",
+               userId: "u-b",
+               teamId: "team-b",
+               targetSeconds: 82_800, // 23h
+               status: "NORMAL",
+               isWithdrawn: false,
+               dailyStudyLogs: [
+                  { durationSeconds: 41_400 },
+                  { durationSeconds: 41_400 },
+               ], // 82,800s = 23h
+               punishmentRecords: [],
+            },
+         ],
+      };
+
+      prisma.challenge.findUnique = async () => mockCapChallenge;
+      prisma.task.findMany = async () => [];
+      prisma.challengeParticipant.updateMany = async () => ({ count: 1 });
+      prisma.punishmentRecord.deleteMany = async () => ({ count: 0 });
+      prisma.punishmentRecord.createMany = async () => ({ count: 1 });
+
+      try {
+         // Capped: Team A = 20h < Team B = 23h -> Team B wins
+         const cappedResult = await reconcileChallengeAccountability(
+            "chal-weekly-cap",
+            new Date(),
+            undefined,
+            {
+               settings: {
+                  maxCountedDailyStudySeconds: 50_400,
+                  capChallengeHoursAtTarget: true,
+               },
+            }
+         );
+         assert.deepStrictEqual(cappedResult.savedParticipantIds, ["p-b"]);
+         assert.deepStrictEqual(cappedResult.punishedParticipantIds, ["p-a"]);
+
+         // Uncapped: Team A = 25h > Team B = 23h -> Team A wins
+         const uncappedResult = await reconcileChallengeAccountability(
+            "chal-weekly-cap",
+            new Date(),
+            undefined,
+            {
+               settings: {
+                  maxCountedDailyStudySeconds: 50_400,
+                  capChallengeHoursAtTarget: false,
+               },
+            }
+         );
+         assert.deepStrictEqual(uncappedResult.savedParticipantIds, ["p-a"]);
+         assert.deepStrictEqual(uncappedResult.punishedParticipantIds, ["p-b"]);
+
+         // Legacy locked row (resultsLockedAt set, lockedCapChallengeHoursAtTarget null)
+         // still applies effective capChallengeHoursAtTarget unless lockedCapChallengeHoursAtTarget is explicitly false.
+         mockCapChallenge.resultsLockedAt = new Date(
+            "2026-10-10T00:00:00.000Z"
+         );
+         mockCapChallenge.lockedCapChallengeHoursAtTarget = null;
+         const legacyLockedCappedResult =
+            await reconcileChallengeAccountability(
+               "chal-weekly-cap",
+               new Date(),
+               undefined,
+               {
+                  settings: {
+                     maxCountedDailyStudySeconds: 50_400,
+                     capChallengeHoursAtTarget: true,
+                  },
+               }
+            );
+         assert.deepStrictEqual(legacyLockedCappedResult.savedParticipantIds, [
+            "p-b",
+         ]);
+         assert.deepStrictEqual(
+            legacyLockedCappedResult.punishedParticipantIds,
+            ["p-a"]
+         );
       } finally {
          prisma.$transaction = origTransaction;
          prisma.challenge.findUnique = origChallengeFindUnique;

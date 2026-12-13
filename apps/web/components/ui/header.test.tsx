@@ -235,4 +235,20 @@ describe("AppHeader", () => {
       expect(html).not.toContain('data-testid="quick-preferences-button"');
       expect(html).not.toContain('href="/preferences"');
    });
+
+   it("never emits the unread changelog dot during SSR", async () => {
+      const { AppHeader } = await import("./header");
+      const html = renderToStaticMarkup(
+         createElement(AppHeader, {
+            user: null,
+            changelogRevisions: {
+               user: "2026-12-07:1:abcd1234",
+               all: null,
+            },
+         })
+      );
+
+      expect(html).toContain('data-testid="changelog-nav-link"');
+      expect(html).not.toContain('data-testid="changelog-unread-indicator"');
+   });
 });

@@ -7,6 +7,7 @@ import {
    formatSecondsToClock,
    formatSecondsToHuman,
    MAX_COUNTED_DAILY_STUDY_SECONDS,
+   capChallengeTargetSeconds,
    capDailyStudySeconds,
    clampDailyLogSeconds,
    MAX_DAILY_LOG_SECONDS,
@@ -223,5 +224,39 @@ describe("clampDailyLogSeconds", () => {
       expect(() => clampDailyLogSeconds(-1)).toThrow(DurationRangeError);
       expect(() => clampDailyLogSeconds(14.5)).toThrow(DurationRangeError);
       expect(() => clampDailyLogSeconds(NaN)).toThrow(DurationRangeError);
+   });
+});
+
+describe("capChallengeTargetSeconds", () => {
+   it("passes through totals at or below targetSeconds", () => {
+      expect(capChallengeTargetSeconds(0, 302_400)).toBe(0);
+      expect(capChallengeTargetSeconds(180_000, 302_400)).toBe(180_000);
+      expect(capChallengeTargetSeconds(302_400, 302_400)).toBe(302_400);
+   });
+
+   it("caps totals exceeding targetSeconds when capAtTarget is enabled", () => {
+      // 93:29:14 (336,554s) with 84:00:00 (302,400s) target -> 84:00:00
+      expect(capChallengeTargetSeconds(336_554, 302_400)).toBe(302_400);
+      expect(capChallengeTargetSeconds(336_554, 302_400, true)).toBe(302_400);
+   });
+
+   it("leaves totals uncapped when capAtTarget is false or targetSeconds is 0", () => {
+      expect(capChallengeTargetSeconds(336_554, 302_400, false)).toBe(336_554);
+      expect(capChallengeTargetSeconds(36_000, 0, true)).toBe(36_000);
+   });
+
+   it("rejects negative or non-integer inputs", () => {
+      expect(() => capChallengeTargetSeconds(-1, 3_600)).toThrow(
+         DurationRangeError
+      );
+      expect(() => capChallengeTargetSeconds(3_600, -1)).toThrow(
+         DurationRangeError
+      );
+      expect(() => capChallengeTargetSeconds(12.5, 3_600)).toThrow(
+         DurationRangeError
+      );
+      expect(() => capChallengeTargetSeconds(3_600, NaN)).toThrow(
+         DurationRangeError
+      );
    });
 });

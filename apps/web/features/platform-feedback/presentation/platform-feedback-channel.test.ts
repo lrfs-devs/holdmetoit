@@ -66,7 +66,17 @@ describe("platform feedback channel", () => {
 
       broadcastPlatformFeedbackHandled("form-1");
 
-      expect(onHandled).toHaveBeenCalledWith("form-1");
+      expect(onHandled).toHaveBeenCalledWith("form-1", null);
+
+      broadcastPlatformFeedbackHandled("form-1", "chal-1");
+      expect(onHandled).toHaveBeenCalledWith("form-1", "chal-1");
+
+      broadcastPlatformFeedbackHandled("form-1", "chal-1", {
+         submitted: true,
+      });
+      expect(onHandled).toHaveBeenCalledWith("form-1", "chal-1", {
+         submitted: true,
+      });
       unsubscribe();
    });
 

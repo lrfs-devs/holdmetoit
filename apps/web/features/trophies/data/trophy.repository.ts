@@ -425,9 +425,11 @@ export async function settleChallengeTrophies(
    let settledCount = 0;
 
    for (const participant of participants) {
-      const isInWinningTeam =
-         participant.teamId != null &&
-         winningTeamIds.includes(participant.teamId);
+      if (participant.teamId == null) {
+         continue;
+      }
+
+      const isInWinningTeam = winningTeamIds.includes(participant.teamId);
       const isSaved = savedParticipantIds.includes(participant.id);
 
       if (isInWinningTeam && isSaved) {

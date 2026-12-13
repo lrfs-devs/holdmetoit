@@ -24,6 +24,7 @@ const form = {
    id: "cmx1234567890abcdefghij",
    title: "Study routine",
    description: null,
+   kind: "PLATFORM" as const,
    status: "ACTIVE" as const,
    isStrict: false,
    questions: [

@@ -200,13 +200,34 @@ describe("buildWrappedVerdict", () => {
       const verdict = buildWrappedVerdict(
          buildViewer({
             verdict: "punished",
+            isTargetMet: false,
             reasons: ["hours_deficit", "incomplete_weekly_tasks"],
          })
       );
 
       expect(verdict.stamp).toBe("Punished");
       expect(verdict.headline).toBe("You missed it this time.");
-      expect(verdict.note).toContain("target hours · weekly tasks");
+      expect(verdict.isTargetMet).toBe(false);
+      expect(verdict.reasonLabels).toEqual([
+         "Missed target hours",
+         "Incomplete weekly tasks",
+      ]);
+   });
+
+   it("clarifies when target hours were met but team finished behind", () => {
+      const verdict = buildWrappedVerdict(
+         buildViewer({
+            verdict: "punished",
+            isTargetMet: true,
+            reasons: ["losing_team"],
+         })
+      );
+
+      expect(verdict.stamp).toBe("Punished");
+      expect(verdict.headline).toBe("Your team finished behind.");
+      expect(verdict.isTargetMet).toBe(true);
+      expect(verdict.reasonLabels).toEqual(["Team finished behind"]);
+      expect(verdict.note).toContain("You hit your target hours");
    });
 
    it("builds the excused verdict", () => {
@@ -217,6 +238,23 @@ describe("buildWrappedVerdict", () => {
       expect(verdict.stamp).toBe("Excused");
       expect(verdict.tone).toBe("excused");
       expect(verdict.headline).toBe("The host excused you.");
+   });
+
+   it("uses individual-criteria copy when an unassigned participant fails weekly tasks", () => {
+      const verdict = buildWrappedVerdict(
+         buildViewer({
+            teamId: "no-assigned",
+            teamName: "Unassigned",
+            teamResult: "no-team",
+            verdict: "punished",
+            isTargetMet: true,
+            reasons: ["incomplete_weekly_tasks"],
+         })
+      );
+
+      expect(verdict.headline).toBe("Weekly goals left unfinished.");
+      expect(verdict.note).not.toContain("all 3 conditions");
+      expect(verdict.note).toContain("weekly tasks must be completed");
    });
 });
 
@@ -234,6 +272,37 @@ describe("buildWrappedStory", () => {
       expect(story?.time.totalHuman).toBe("3h 30m");
       expect(story?.chartCopy.timesVsAverage).toBe(1.5);
       expect(story?.chartCopy.contributionPercent).toBe(75);
+      expect(story?.chartCopy.isSoleUnassignedContributor).toBe(false);
       expect(story?.verdict.stamp).toBe("Saved");
+   });
+
+   it("sets isSoleUnassignedContributor from unassignedParticipantsCount rather than rounded percentage", () => {
+      const soleStory = buildWrappedStory(
+         buildWrapped(
+            buildViewer({
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               teamResult: "no-team",
+               contributionPercentage: 100,
+               unassignedParticipantsCount: 1,
+            })
+         )
+      );
+      expect(soleStory?.chartCopy.isSoleUnassignedContributor).toBe(true);
+
+      const groupRoundedTo100Story = buildWrappedStory(
+         buildWrapped(
+            buildViewer({
+               teamId: "no-assigned",
+               teamName: "Unassigned",
+               teamResult: "no-team",
+               contributionPercentage: 100,
+               unassignedParticipantsCount: 2,
+            })
+         )
+      );
+      expect(
+         groupRoundedTo100Story?.chartCopy.isSoleUnassignedContributor
+      ).toBe(false);
    });
 });

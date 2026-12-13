@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+   computeChangelogRevision,
    countAudienceEntries,
    formatEntryDate,
+   getChangelogRevisions,
    hasEntries,
+   hasUnreadChangelog,
    parseChangelogMarkdown,
+   resolveViewerRevision,
    selectVisibleGroups,
    sortGroupsByDate,
    type ChangelogGroup,
@@ -202,6 +206,71 @@ describe("changelog domain", () => {
 
          expect(hasEntries(groups[0])).toBe(true);
          expect(hasEntries({ date: "2026-10-10", entries: [] })).toBe(false);
+      });
+   });
+
+   describe("computeChangelogRevision & getChangelogRevisions", () => {
+      it("returns null when no entries are visible to the audience", () => {
+         const groups = parseChangelogMarkdown(
+            "## 2026-10-11\n\n### Internal only\nHidden from users."
+         );
+
+         expect(computeChangelogRevision(groups, false)).toBeNull();
+         expect(computeChangelogRevision(groups, true)).toMatch(
+            /^2026-10-11:1:[0-9a-f]{8}$/
+         );
+      });
+
+      it("ignores internal-only additions for non-admin revisions", () => {
+         const base = parseChangelogMarkdown(SAMPLE);
+         const withInternal = parseChangelogMarkdown(
+            `${SAMPLE}\n## 2026-10-12\n\n### Internal infra update\nNot for users.`
+         );
+
+         expect(computeChangelogRevision(withInternal, false)).toBe(
+            computeChangelogRevision(base, false)
+         );
+         expect(computeChangelogRevision(withInternal, true)).not.toBe(
+            computeChangelogRevision(base, true)
+         );
+      });
+
+      it("changes revision when a same-day entry is added", () => {
+         const base = parseChangelogMarkdown(SAMPLE);
+         const withSameDay = parseChangelogMarkdown(
+            `${SAMPLE}\n## 2026-10-10\n\n### Third visible [user]\nMore news.`
+         );
+
+         expect(computeChangelogRevision(withSameDay, false)).not.toBe(
+            computeChangelogRevision(base, false)
+         );
+      });
+
+      it("computes both user and all revisions together", () => {
+         const revisions = getChangelogRevisions(
+            parseChangelogMarkdown(SAMPLE)
+         );
+
+         expect(revisions.user).toMatch(/^2026-10-10:2:[0-9a-f]{8}$/);
+         expect(revisions.all).toMatch(/^2026-10-11:3:[0-9a-f]{8}$/);
+      });
+   });
+
+   describe("resolveViewerRevision & hasUnreadChangelog", () => {
+      it("selects the scope matching admin visibility", () => {
+         const revisions = { user: "rev-user", all: "rev-all" };
+
+         expect(resolveViewerRevision(revisions, false)).toBe("rev-user");
+         expect(resolveViewerRevision(revisions, true)).toBe("rev-all");
+         expect(resolveViewerRevision(null, false)).toBeNull();
+      });
+
+      it("reports unread only when latestRevision exists and differs from seenRevision", () => {
+         expect(hasUnreadChangelog(null, null)).toBe(false);
+         expect(hasUnreadChangelog(null, "rev-1")).toBe(false);
+         expect(hasUnreadChangelog("rev-1", null)).toBe(true);
+         expect(hasUnreadChangelog("rev-1", "rev-2")).toBe(true);
+         expect(hasUnreadChangelog("rev-1", "rev-1")).toBe(false);
       });
    });
 });
