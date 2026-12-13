@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Users2 } from "lucide-react";
+import { Loader2, Users2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,10 +17,13 @@ import {
    applyAutoTeamPresetAction,
    getAutoTeamPresetsAction,
 } from "@/features/challenges/api/auto-team.actions";
-import type {
-   AutoTeamCandidateInput,
-   AutoTeamPreset,
+import {
+   buildAutoTeamMatrix,
+   type AutoTeamCandidateInput,
+   type AutoTeamMatrix,
+   type AutoTeamPreset,
 } from "@/features/challenges/domain/auto-team-creation";
+import { getTeamColorPalette } from "@/features/challenges/domain/team-colors";
 import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 
 interface AutoTeamModalProps {
@@ -29,69 +32,11 @@ interface AutoTeamModalProps {
    onOpenChange: (open: boolean) => void;
 }
 
-interface TeamRosterColumn {
-   teamId: string;
-   teamName: string;
-   participantIds: string[];
+function matrixColumnTemplateCount(presets: AutoTeamMatrix["presets"]) {
+   return `minmax(0,1fr) 104px 96px 104px repeat(${presets.length}, 156px)`;
 }
 
-function groupPresetTeams(preset: AutoTeamPreset): TeamRosterColumn[] {
-   const teams = new Map<string, TeamRosterColumn>();
-
-   for (const assignment of preset.assignments) {
-      let team = teams.get(assignment.teamId);
-      if (!team) {
-         team = {
-            teamId: assignment.teamId,
-            teamName: assignment.teamName,
-            participantIds: [],
-         };
-         teams.set(team.teamId, team);
-      }
-      team.participantIds.push(...assignment.participantIds);
-   }
-
-   return Array.from(teams.values());
-}
-
-function formatBattleDateRange(startAt: string, endAt: string): string {
-   const format = (value: string) =>
-      new Date(value).toLocaleDateString("en-US", {
-         month: "short",
-         day: "numeric",
-         year: "numeric",
-         timeZone: "UTC",
-      });
-   return `${format(startAt)} – ${format(endAt)}`;
-}
-
-function averageTargetSeconds(
-   team: TeamRosterColumn,
-   candidates: AutoTeamCandidateInput[]
-): number | null {
-   const targets = team.participantIds
-      .map((participantId) =>
-         candidates.find(
-            (candidate) => candidate.participantId === participantId
-         )
-      )
-      .filter(
-         (candidate): candidate is AutoTeamCandidateInput =>
-            candidate !== undefined
-      )
-      .map((candidate) => candidate.targetSeconds);
-
-   if (targets.length === 0) {
-      return null;
-   }
-
-   return Math.round(
-      targets.reduce((total, targetSeconds) => total + targetSeconds, 0) /
-         targets.length
-   );
-}
-
-/** Admin dialog that lists auto team creation presets and applies a selection. */
+/** Admin dialog that shows the member x preset matrix and applies a selection. */
 export function AutoTeamModal({
    challengeId,
    isOpen,
@@ -100,6 +45,9 @@ export function AutoTeamModal({
    const router = useRouter();
    const [presets, setPresets] = useState<AutoTeamPreset[]>([]);
    const [candidates, setCandidates] = useState<AutoTeamCandidateInput[]>([]);
+   const [teamColors, setTeamColors] = useState<
+      Array<{ teamId: string; color: string | null }>
+   >([]);
    const [isLoading, setIsLoading] = useState(false);
    const [errorMsg, setErrorMsg] = useState<string | null>(null);
    const [selectedPresetIndex, setSelectedPresetIndex] = useState<
@@ -128,7 +76,8 @@ export function AutoTeamModal({
             }
             setPresets(result.data.presets);
             setCandidates(result.data.candidates);
-            setSelectedPresetIndex(null);
+            setTeamColors(result.data.teamColors);
+            setSelectedPresetIndex(0);
             setIsLoading(false);
          })
          .catch(() => {
@@ -142,6 +91,24 @@ export function AutoTeamModal({
          cancelled = true;
       };
    }, [isOpen, challengeId]);
+
+   const matrix: AutoTeamMatrix | null = useMemo(
+      () =>
+         presets.length > 0
+            ? buildAutoTeamMatrix({ presets, candidates })
+            : null,
+      [presets, candidates]
+   );
+
+   const teamColorById = useMemo(
+      () =>
+         new Map(
+            teamColors.map(({ teamId, color }) => [teamId, color] as const)
+         ),
+      [teamColors]
+   );
+   const isDuoMode = matrix?.presets[0]?.kind === "duo";
+   const selectedPreset = matrix?.presets[selectedPresetIndex ?? 0];
 
    const handleOpenChange = (open: boolean) => {
       if (isPending) return;
@@ -166,6 +133,13 @@ export function AutoTeamModal({
       });
    };
 
+   const commonHeaderCells = [
+      "Member",
+      "Weekly target",
+      "Daily target",
+      "Recent battles",
+   ];
+
    return (
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
          <DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[min(90dvh,56rem)] w-[calc(100%-1.5rem)] max-w-6xl gap-3 overflow-hidden p-3 sm:gap-4 sm:p-5">
@@ -177,8 +151,8 @@ export function AutoTeamModal({
                   Auto Create Teams
                </DialogTitle>
                <DialogDescription>
-                  Compare balanced roster proposals, then choose one to assign.
-                  You can still adjust the teams in the roster editor.
+                  Pick a preset roster. You can still adjust assignments
+                  afterwards using the roster editor.
                </DialogDescription>
             </DialogHeader>
 
@@ -242,294 +216,271 @@ export function AutoTeamModal({
                   </div>
                )}
 
-               {!isLoading && !errorMsg && presets.length > 0 && (
+               {!isLoading && !errorMsg && matrix && isDuoMode && (
                   <div
-                     data-testid="auto-team-preset-list"
-                     className="space-y-3 sm:space-y-4"
+                     data-testid="auto-team-duo-proposals"
+                     className="space-y-3"
                   >
-                     {presets.map((preset, index) => {
-                        const teams = groupPresetTeams(preset);
-                        const participantCount = teams.reduce(
-                           (total, team) => total + team.participantIds.length,
-                           0
-                        );
-                        const isSelected = selectedPresetIndex === index;
-
-                        return (
-                           <section
-                              key={preset.id}
-                              data-testid={`auto-team-preset-card-${index}`}
-                              aria-label={`Roster proposal ${index + 1}`}
-                              className={`min-w-0 rounded-2xl border p-3 transition-colors sm:p-4 ${
-                                 isSelected
-                                    ? "border-border-brand bg-surface-primary shadow-sm ring-1 ring-border-brand"
-                                    : "border-border-default bg-surface-nested"
-                              }`}
-                           >
+                     <div
+                        role="group"
+                        aria-label="Duo pairing presets"
+                        className="grid grid-cols-3 gap-2"
+                     >
+                        {matrix.presets.map((preset, index) => {
+                           const isSelected = selectedPresetIndex === index;
+                           return (
                               <button
+                                 key={preset.id}
                                  type="button"
-                                 data-testid={`auto-team-preset-option-${index}`}
+                                 data-testid={`auto-team-duo-preset-${index}`}
                                  onClick={() => setSelectedPresetIndex(index)}
                                  aria-pressed={isSelected}
-                                 className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                                 aria-label={`Select Duo preset ${index + 1}`}
+                                 className={`flex min-h-11 min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:flex-row sm:items-center sm:justify-between sm:gap-1 sm:px-3 sm:py-2 ${
+                                    isSelected
+                                       ? "border-border-focus bg-surface-primary text-text-primary"
+                                       : "border-border-default bg-surface-nested text-text-secondary"
+                                 }`}
                               >
-                                 <span className="min-w-0">
-                                    <span className="block text-label font-semibold uppercase tracking-wider text-text-tertiary">
-                                       Proposal {index + 1}
-                                    </span>
-                                    <span className="mt-0.5 block text-sm text-text-primary">
-                                       {participantCount}{" "}
-                                       {participantCount === 1
-                                          ? "member"
-                                          : "members"}{" "}
-                                       across {teams.length}{" "}
-                                       {teams.length === 1 ? "team" : "teams"}
-                                    </span>
+                                 <span className="truncate text-xs font-semibold sm:text-sm">
+                                    Preset {index + 1}
                                  </span>
-                                 <span
-                                    className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-label font-semibold ${
-                                       isSelected
-                                          ? "border-border-brand bg-surface-brand-1 text-text-inverse"
-                                          : "border-border-default bg-surface-primary text-text-secondary"
-                                    }`}
-                                 >
-                                    {isSelected && (
-                                       <Check
-                                          aria-hidden="true"
-                                          className="h-3.5 w-3.5"
-                                       />
-                                    )}
-                                    {isSelected ? "Selected" : "Select"}
+                                 <span className="shrink-0 text-label text-text-tertiary">
+                                    {preset.gapLabel}
                                  </span>
                               </button>
+                           );
+                        })}
+                     </div>
 
-                              <div
-                                 data-testid={`auto-team-roster-columns-${index}`}
-                                 className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3"
-                              >
-                                 {teams.map((team) => {
-                                    const average = averageTargetSeconds(
-                                       team,
-                                       candidates
-                                    );
-
-                                    return (
-                                       <div
-                                          key={team.teamId}
-                                          data-testid={`auto-team-column-${index}-${team.teamId}`}
-                                          className="min-w-0 rounded-xl border border-border-default bg-surface-primary p-2.5 sm:p-3"
-                                       >
-                                          <div className="flex min-w-0 items-start justify-between gap-2 border-b border-border-default pb-2">
-                                             <span
-                                                className="min-w-0 truncate text-sm font-semibold text-text-primary"
-                                                title={team.teamName}
-                                             >
-                                                {team.teamName}
-                                             </span>
-                                             <span className="shrink-0 text-right">
-                                                <span className="block text-caption leading-tight text-text-tertiary">
-                                                   Avg weekly target
-                                                </span>
-                                                <span
-                                                   data-testid={`auto-team-average-${index}-${team.teamId}`}
-                                                   className="font-mono text-meta tabular-nums text-text-secondary"
-                                                >
-                                                   {average === null
-                                                      ? "—"
-                                                      : formatSecondsToClock(
-                                                           average
-                                                        )}
-                                                </span>
-                                             </span>
-                                          </div>
-
-                                          <div className="mt-2 space-y-2">
-                                             {team.participantIds.map(
-                                                (participantId) => {
-                                                   const candidate =
-                                                      candidates.find(
-                                                         (entry) =>
-                                                            entry.participantId ===
-                                                            participantId
-                                                      );
-                                                   const recentBattles =
-                                                      candidate?.recentBattles?.slice(
-                                                         0,
-                                                         3
-                                                      ) ?? [];
-                                                   const dailyTargetSeconds =
-                                                      candidate === undefined
-                                                         ? null
-                                                         : Math.round(
-                                                              candidate.targetSeconds /
-                                                                 7
-                                                           );
-
-                                                   return (
-                                                      <article
-                                                         key={participantId}
-                                                         className="min-w-0 rounded-lg border border-border-subtle bg-surface-nested p-2.5"
-                                                      >
-                                                         <div className="flex min-w-0 items-center justify-between gap-2">
-                                                            <span
-                                                               className="min-w-0 truncate text-meta font-medium text-text-primary"
-                                                               title={
-                                                                  candidate?.name ??
-                                                                  participantId
-                                                               }
-                                                            >
-                                                               {candidate?.name ??
-                                                                  participantId}
-                                                            </span>
-                                                            <span className="shrink-0 rounded-lg border border-border-default bg-surface-primary px-2 py-1 text-right">
-                                                               <span className="block text-caption leading-tight text-text-tertiary">
-                                                                  Weekly target
-                                                               </span>
-                                                               <span className="font-mono text-meta tabular-nums text-text-secondary">
-                                                                  {candidate
-                                                                     ? formatSecondsToClock(
-                                                                          candidate.targetSeconds
-                                                                       )
-                                                                     : "—"}
-                                                               </span>
-                                                            </span>
-                                                         </div>
-
-                                                         {candidate && (
-                                                            <>
-                                                               <dl className="mt-2 grid grid-cols-1 gap-1 border-t border-border-default pt-2 text-label sm:grid-cols-2">
-                                                                  <div className="flex min-w-0 items-center justify-between gap-2">
-                                                                     <dt className="text-text-tertiary">
-                                                                        Daily
-                                                                        target
-                                                                     </dt>
-                                                                     <dd className="shrink-0 font-mono tabular-nums text-text-secondary">
-                                                                        {formatSecondsToClock(
-                                                                           dailyTargetSeconds ??
-                                                                              0
-                                                                        )}
-                                                                     </dd>
-                                                                  </div>
-                                                                  {recentBattles.length >
-                                                                     0 && (
-                                                                     <div className="flex min-w-0 items-center justify-between gap-2">
-                                                                        <dt className="text-text-tertiary">
-                                                                           History
-                                                                           avg
-                                                                        </dt>
-                                                                        <dd className="shrink-0 font-mono tabular-nums text-text-secondary">
-                                                                           {formatSecondsToClock(
-                                                                              candidate.historicalDailyAverageSeconds ??
-                                                                                 dailyTargetSeconds ??
-                                                                                 0
-                                                                           )}
-                                                                        </dd>
-                                                                     </div>
-                                                                  )}
-                                                               </dl>
-
-                                                               {recentBattles.length >
-                                                               0 ? (
-                                                                  <>
-                                                                     <p className="mt-1 text-label text-text-tertiary">
-                                                                        {
-                                                                           recentBattles.length
-                                                                        }{" "}
-                                                                        {recentBattles.length ===
-                                                                        1
-                                                                           ? "recent battle"
-                                                                           : "recent battles"}
-                                                                     </p>
-                                                                     <details className="mt-1 border-t border-border-default pt-1">
-                                                                        <summary className="flex min-h-11 cursor-pointer items-center rounded-md px-1 text-label font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus">
-                                                                           View
-                                                                           battle
-                                                                           history
-                                                                        </summary>
-                                                                        <ul className="space-y-2 pb-1">
-                                                                           {recentBattles.map(
-                                                                              (
-                                                                                 battle
-                                                                              ) => (
-                                                                                 <li
-                                                                                    key={
-                                                                                       battle.challengeId
-                                                                                    }
-                                                                                    className="rounded-lg border border-border-default bg-surface-primary p-2 text-label"
-                                                                                 >
-                                                                                    <p
-                                                                                       className="truncate font-medium text-text-primary"
-                                                                                       title={
-                                                                                          battle.title
-                                                                                       }
-                                                                                    >
-                                                                                       {
-                                                                                          battle.title
-                                                                                       }
-                                                                                    </p>
-                                                                                    <p className="mt-1 text-text-tertiary">
-                                                                                       {formatBattleDateRange(
-                                                                                          battle.startAt,
-                                                                                          battle.endAt
-                                                                                       )}{" "}
-                                                                                       ·{" "}
-                                                                                       {
-                                                                                          battle.challengeDays
-                                                                                       }{" "}
-                                                                                       {battle.challengeDays ===
-                                                                                       1
-                                                                                          ? "day"
-                                                                                          : "days"}
-                                                                                    </p>
-                                                                                    <p className="mt-1 text-text-secondary">
-                                                                                       Avg{" "}
-                                                                                       <span className="font-mono tabular-nums">
-                                                                                          {formatSecondsToClock(
-                                                                                             battle.averageDailyStudySeconds
-                                                                                          )}
-                                                                                       </span>
-                                                                                       /day
-                                                                                       ·
-                                                                                       Counted{" "}
-                                                                                       <span className="font-mono tabular-nums">
-                                                                                          {formatSecondsToClock(
-                                                                                             battle.countedStudySeconds
-                                                                                          )}
-                                                                                       </span>
-                                                                                    </p>
-                                                                                 </li>
-                                                                              )
-                                                                           )}
-                                                                        </ul>
-                                                                     </details>
-                                                                  </>
-                                                               ) : (
-                                                                  <p className="mt-2 border-t border-border-default pt-2 text-label text-text-tertiary">
-                                                                     No recent
-                                                                     history (0
-                                                                     battles)
-                                                                  </p>
-                                                               )}
-                                                            </>
-                                                         )}
-                                                      </article>
-                                                   );
-                                                }
-                                             )}
-                                             {team.participantIds.length ===
-                                                0 && (
-                                                <p className="rounded-lg border border-dashed border-border-default bg-surface-nested px-3 py-4 text-center text-label text-text-tertiary">
-                                                   No unassigned members
-                                                </p>
-                                             )}
-                                          </div>
-                                       </div>
-                                    );
-                                 })}
+                     <div
+                        data-testid="auto-team-duo-pairs"
+                        className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+                     >
+                        {selectedPreset?.duos.map((duo, index) => (
+                           <article
+                              key={`${duo.teamId}-${index}`}
+                              data-testid={`auto-team-duo-pair-${index}`}
+                              className="min-w-0 rounded-xl border border-border-default bg-surface-primary p-3"
+                           >
+                              <div className="flex min-w-0 items-center justify-between gap-2">
+                                 <div className="flex min-w-0 items-center gap-2">
+                                    <span
+                                       data-testid={`auto-team-duo-team-dot-${selectedPresetIndex ?? 0}-${duo.teamId}`}
+                                       aria-hidden="true"
+                                       className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                       style={{
+                                          backgroundColor: getTeamColorPalette(
+                                             teamColorById.get(duo.teamId),
+                                             index
+                                          ).solid,
+                                       }}
+                                    />
+                                    <span className="truncate text-sm font-semibold text-text-primary">
+                                       {duo.teamName}
+                                    </span>
+                                 </div>
+                                 <span className="shrink-0 text-right text-label text-text-secondary">
+                                    <span className="block text-text-tertiary">
+                                       Pair average
+                                    </span>
+                                    <span className="font-mono tabular-nums text-text-primary">
+                                       {duo.averageLabel}
+                                    </span>
+                                 </span>
                               </div>
-                           </section>
-                        );
-                     })}
+                              <div className="mt-3 space-y-2">
+                                 {duo.members.map((member) => (
+                                    <div
+                                       key={member.participantId}
+                                       className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-surface-nested px-2 py-2"
+                                    >
+                                       <span className="min-w-0 truncate text-sm text-text-primary">
+                                          {member.name}
+                                       </span>
+                                       <span className="shrink-0 text-right font-mono text-label tabular-nums text-text-secondary">
+                                          <span className="block">
+                                             Wk{" "}
+                                             {formatSecondsToClock(
+                                                member.weeklyTargetSeconds
+                                             )}
+                                          </span>
+                                          <span className="block text-text-tertiary">
+                                             Day{" "}
+                                             {formatSecondsToClock(
+                                                member.dailyTargetSeconds
+                                             )}
+                                          </span>
+                                       </span>
+                                    </div>
+                                 ))}
+                              </div>
+                           </article>
+                        ))}
+                     </div>
+
+                     {selectedPreset && (
+                        <p
+                           data-testid="auto-team-matrix-summary"
+                           className="text-xs text-text-tertiary"
+                        >
+                           {selectedPreset.summary}
+                        </p>
+                     )}
+                  </div>
+               )}
+
+               {!isLoading && !errorMsg && matrix && !isDuoMode && (
+                  <div className="space-y-3 sm:space-4">
+                     <div
+                        data-testid="auto-team-matrix"
+                        className="overflow-x-auto rounded-xl border border-border-default bg-surface-primary"
+                     >
+                        <div
+                           className="grid min-w-0"
+                           style={{
+                              gridTemplateColumns: matrixColumnTemplateCount(
+                                 matrix.presets
+                              ),
+                           }}
+                        >
+                           {commonHeaderCells.map((label) => (
+                              <span
+                                 key={label}
+                                 className="flex items-end border-b border-border-default px-3 py-2 text-label text-text-tertiary"
+                              >
+                                 {label}
+                              </span>
+                           ))}
+                           {matrix.presets.map((preset, index) => {
+                              const isSelected = selectedPresetIndex === index;
+                              return (
+                                 <button
+                                    key={preset.id}
+                                    type="button"
+                                    data-testid={`auto-team-matrix-preset-${index}`}
+                                    onClick={() =>
+                                       setSelectedPresetIndex(index)
+                                    }
+                                    aria-pressed={isSelected}
+                                    className={`flex min-w-0 flex-col items-start gap-1 border-t border-border-default px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
+                                       isSelected
+                                          ? "bg-surface-primary"
+                                          : "bg-surface-nested"
+                                    }`}
+                                 >
+                                    <span className="flex items-center gap-2 text-sm font-semibold">
+                                       <span className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-border-default">
+                                          {isSelected && (
+                                             <span className="h-2 w-2 rounded-full bg-current" />
+                                          )}
+                                       </span>
+                                       Preset {index + 1}
+                                    </span>
+                                    <span
+                                       data-testid={`auto-team-matrix-gap-${index}`}
+                                       className="rounded-full bg-surface-nested px-2 py-0.5 text-label font-medium"
+                                    >
+                                       {preset.gapLabel}
+                                    </span>
+                                    {preset.teams.map((team, teamIndex) => (
+                                       <span
+                                          key={team.teamId}
+                                          className="flex items-center gap-2 text-label text-text-secondary"
+                                       >
+                                          <span
+                                             data-testid={`auto-team-matrix-team-dot-${index}-${team.teamId}`}
+                                             aria-hidden="true"
+                                             className="h-2 w-2 shrink-0 rounded-full"
+                                             style={{
+                                                backgroundColor:
+                                                   getTeamColorPalette(
+                                                      teamColorById.get(
+                                                         team.teamId
+                                                      ),
+                                                      teamIndex
+                                                   ).solid,
+                                             }}
+                                          />
+                                          {team.teamName}
+                                          <span className="font-mono tabular-nums">
+                                             {team.averageLabel}
+                                          </span>
+                                       </span>
+                                    ))}
+                                 </button>
+                              );
+                           })}
+                        </div>
+
+                        {matrix.members.map((member) => (
+                           <div
+                              key={member.participantId}
+                              data-testid={`auto-team-matrix-member-${member.participantId}`}
+                              className="grid min-w-0 border-b border-border-default"
+                              style={{
+                                 gridTemplateColumns: matrixColumnTemplateCount(
+                                    matrix.presets
+                                 ),
+                              }}
+                           >
+                              <span className="flex items-center px-3 text-sm">
+                                 {member.name}
+                              </span>
+                              <span className="flex items-center justify-end px-3 py-2 font-mono text-xs tabular-nums text-text-secondary">
+                                 {formatSecondsToClock(
+                                    member.weeklyTargetSeconds
+                                 )}
+                              </span>
+                              <span className="flex items-center justify-end px-3 py-2 font-mono text-xs tabular-nums text-text-secondary">
+                                 {formatSecondsToClock(
+                                    member.dailyTargetSeconds
+                                 )}
+                              </span>
+                              <span className="flex items-center justify-end px-3 py-2 text-xs text-text-tertiary">
+                                 {member.recentBattles}
+                              </span>
+                              {matrix.presets.map((preset, index) => {
+                                 const isSelected =
+                                    selectedPresetIndex === index;
+                                 const teamId =
+                                    preset.memberTeamIdByParticipant.get(
+                                       member.participantId
+                                    ) ?? null;
+                                 const team = teamId
+                                    ? preset.teams.find(
+                                         (entry) => entry.teamId === teamId
+                                      )
+                                    : undefined;
+                                 return (
+                                    <span
+                                       key={index}
+                                       className={`flex items-center justify-center px-1 py-2 text-xs ${
+                                          isSelected
+                                             ? "bg-surface-primary"
+                                             : "bg-surface-nested"
+                                       }`}
+                                    >
+                                       {team ? team.teamName : "—"}
+                                    </span>
+                                 );
+                              })}
+                           </div>
+                        ))}
+                     </div>
+                     {matrix.presets.length > 0 && (
+                        <p
+                           data-testid="auto-team-matrix-summary"
+                           className="text-xs text-text-tertiary"
+                        >
+                           {
+                              matrix.presets[
+                                 (selectedPresetIndex ?? 0) %
+                                    matrix.presets.length
+                              ]?.summary
+                           }
+                        </p>
+                     )}
                   </div>
                )}
             </div>
@@ -550,7 +501,9 @@ export function AutoTeamModal({
                   disabled={isPending || selectedPresetIndex == null}
                   className="min-h-11 w-full sm:w-auto"
                >
-                  {isPending ? "Applying..." : "Apply Preset"}
+                  {isPending
+                     ? "Applying..."
+                     : `Apply Preset ${(selectedPresetIndex ?? 0) + 1}`}
                </Button>
             </DialogFooter>
          </DialogContent>

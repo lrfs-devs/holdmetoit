@@ -51,8 +51,6 @@ const CANDIDATES = [
       participantId: "p1",
       targetSeconds: 3600,
       name: "Alice",
-      historicalDailyAverageSeconds: 1_800,
-      caliberScoreSecondsPerDay: 1_029,
       recentBattles: [
          {
             challengeId: "history-1",
@@ -69,7 +67,33 @@ const CANDIDATES = [
    { participantId: "p2", targetSeconds: 1800, name: "Bob" },
    { participantId: "p3", targetSeconds: 7200, name: "Casey" },
    { participantId: "p4", targetSeconds: 5400, name: "Dana" },
+   { participantId: "p5", targetSeconds: 900, name: "Eve" },
 ];
+
+const DUO_CANDIDATES = Array.from({ length: 30 }, (_, index) => ({
+   participantId: `duo-member-${index + 1}`,
+   targetSeconds: (index + 1) * 3_600,
+   name: `Scholar ${String(index + 1).padStart(2, "0")}`,
+}));
+
+const DUO_PRESETS: AutoTeamPreset[] = Array.from(
+   { length: 3 },
+   (_, presetIndex) => ({
+      id: `duo-auto-${presetIndex + 1}`,
+      assignments: Array.from({ length: 15 }, (_, teamIndex) => {
+         const lowerIndex = (14 - teamIndex + presetIndex) % 15;
+         return {
+            kind: "duo" as const,
+            teamId: `duo-team-${teamIndex + 1}`,
+            teamName: `Duo ${teamIndex + 1}`,
+            participantIds: [
+               DUO_CANDIDATES[teamIndex]!.participantId,
+               DUO_CANDIDATES[15 + lowerIndex]!.participantId,
+            ] as [string, string],
+         };
+      }),
+   })
+);
 
 function renderModal() {
    return render(
@@ -85,74 +109,145 @@ describe("AutoTeamModal", () => {
          data: {
             challengeId: "chal-1",
             presets: [PRESET],
+            teamColors: [
+               { teamId: "team-1", color: "#123456" },
+               { teamId: "team-2", color: "#abcdef" },
+            ],
             candidates: CANDIDATES,
          },
       } as never);
       vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({ ok: true });
    });
 
-   it("compares stacked roster proposals without nested horizontal scrolling", async () => {
+   it("renders the member x preset matrix", async () => {
       renderModal();
 
       await waitFor(() =>
-         expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
       );
 
-      const dialog = screen.getByRole("dialog");
-      const presetList = screen.getByTestId("auto-team-preset-list");
-      const rosterColumns = screen.getByTestId("auto-team-roster-columns-0");
-      expect(dialog.className).toContain("w-[calc(100%-1.5rem)]");
-      expect(dialog.className).toContain("max-h-[min(90dvh,56rem)]");
-      expect(presetList.className).toContain("space-y-3");
-      expect(presetList.className).not.toContain("overflow-x-auto");
-      expect(rosterColumns.className).toContain("grid-cols-1");
-      expect(rosterColumns.className).toContain("sm:grid-cols-2");
-      expect(rosterColumns.className).not.toContain("grid-flow-col");
-      expect(rosterColumns.className).not.toContain("overflow-x-auto");
+      const matrix = screen.getByTestId("auto-team-matrix");
+      expect(matrix.textContent).toContain("Member");
+      expect(matrix.textContent).toContain("Weekly target");
+      expect(matrix.textContent).toContain("Daily target");
+      expect(matrix.textContent).toContain("Recent battles");
 
-      const firstTeam = screen.getByTestId("auto-team-column-0-team-1");
-      expect(firstTeam.textContent).toContain("Alice");
-      expect(firstTeam.textContent).toContain("01:00:00");
-      expect(firstTeam.textContent).toContain("Bob");
-      expect(firstTeam.textContent).toContain("00:30:00");
-      expect(firstTeam.textContent).toContain("00:45:00");
+      expect(screen.getByTestId("auto-team-matrix-preset-0")).toBeTruthy();
+      expect(screen.getByTestId("auto-team-matrix-gap-0").textContent).toBe(
+         "60 min gap"
+      );
+      expect(
+         screen.getByTestId("auto-team-matrix-preset-0").textContent
+      ).toContain("Preset 1");
+      expect(
+         screen.getByTestId("auto-team-matrix-preset-0").textContent
+      ).toContain("Team A");
+      expect(
+         screen.getByTestId("auto-team-matrix-preset-0").textContent
+      ).toContain("00:45:00");
+      expect(
+         screen.getByTestId("auto-team-matrix-team-dot-0-team-1").style
+            .backgroundColor
+      ).toBe("rgb(18, 52, 86)");
+      expect(
+         screen.getByTestId("auto-team-matrix-team-dot-0-team-2").style
+            .backgroundColor
+      ).toBe("rgb(171, 205, 239)");
 
-      const secondTeam = screen.getByTestId("auto-team-column-0-team-2");
-      expect(secondTeam.textContent).toContain("Casey");
-      expect(secondTeam.textContent).toContain("02:00:00");
-      expect(secondTeam.textContent).toContain("Dana");
-      expect(secondTeam.textContent).toContain("01:30:00");
-      expect(secondTeam.textContent).toContain("01:45:00");
+      // Members sorted by weekly target desc: Casey, Dana, Alice, Bob, Eve
+      const memberRow = screen.getByTestId("auto-team-matrix-member-p3");
+      expect(memberRow.textContent).toContain("Casey");
+      expect(memberRow.textContent).toContain("02:00:00");
+      expect(memberRow.textContent).toContain("00:17:09");
+      expect(memberRow.textContent).toContain("0");
+      expect(memberRow.textContent).toContain("Team B");
+
+      const unassignedRow = screen.getByTestId("auto-team-matrix-member-p5");
+      expect(unassignedRow.textContent).toContain("Eve");
+      expect(unassignedRow.textContent).toContain("—");
+
+      expect(
+         screen.getByTestId("auto-team-matrix-summary").textContent
+      ).toContain("Preset auto-1 · Team Team B averages 60 min more per week");
    });
 
-   it("shows daily targets and expandable recent battle history outside the selection button", async () => {
+   it("renders three selectable Duo presets as compact pair cards", async () => {
+      vi.mocked(getAutoTeamPresetsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            challengeId: "chal-1",
+            presets: DUO_PRESETS,
+            teamColors: Array.from({ length: 15 }, (_, index) => ({
+               teamId: `duo-team-${index + 1}`,
+               color: index === 0 ? "#123456" : null,
+            })),
+            candidates: DUO_CANDIDATES,
+         },
+      } as never);
+
       renderModal();
 
       await waitFor(() =>
-         expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
+         expect(screen.getByTestId("auto-team-duo-pair-0")).toBeTruthy()
       );
 
-      const selectionButton = screen.getByTestId("auto-team-preset-option-0");
-      const battleHistorySummary = screen.getByText("View battle history");
-      const details = battleHistorySummary.closest("details");
-
-      expect(details).not.toBeNull();
-      expect(selectionButton.contains(details)).toBe(false);
-      expect(selectionButton.querySelector("button")).toBeNull();
+      expect(screen.queryByTestId("auto-team-matrix")).toBeNull();
       expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("Daily target00:08:34History avg00:30:001 recent battle");
+         Array.from({ length: 15 }, (_, index) =>
+            screen.getByTestId(`auto-team-duo-pair-${index}`)
+         )
+      ).toHaveLength(15);
       expect(
-         screen.getByTestId("auto-team-column-0-team-1").textContent
-      ).toContain("No recent history (0 battles)");
+         screen
+            .getByTestId("auto-team-duo-preset-0")
+            .getAttribute("aria-pressed")
+      ).toBe("true");
+      expect(screen.getByTestId("auto-team-duo-preset-1")).toBeTruthy();
+      expect(screen.getByTestId("auto-team-duo-preset-2")).toBeTruthy();
 
-      fireEvent.click(battleHistorySummary);
+      const firstPair = screen.getByTestId("auto-team-duo-pair-0");
+      expect(firstPair.textContent).toContain("Duo 1");
+      expect(firstPair.textContent).toContain("Scholar 01");
+      expect(firstPair.textContent).toContain("Scholar 30");
+      expect(firstPair.textContent).toContain("Wk 01:00:00");
+      expect(firstPair.textContent).toContain("Day 00:08:34");
+      expect(
+         screen.getByTestId("auto-team-duo-team-dot-0-duo-team-1").style
+            .backgroundColor
+      ).toBe("rgb(18, 52, 86)");
+      expect(
+         screen.getByTestId("auto-team-matrix-summary").textContent
+      ).toContain("15 pairs");
 
-      expect(details?.open).toBe(true);
-      expect(screen.getByText("Archived team battle")).toBeTruthy();
-      expect(details?.textContent).toContain(
-         "Avg 00:30:00/day · Counted 01:00:00"
+      fireEvent.click(screen.getByTestId("auto-team-duo-preset-1"));
+      expect(
+         screen
+            .getByTestId("auto-team-duo-preset-1")
+            .getAttribute("aria-pressed")
+      ).toBe("true");
+      expect(firstPair.textContent).toContain("Scholar 16");
+      expect(firstPair.textContent).not.toContain("Scholar 30");
+      fireEvent.click(screen.getByText("Apply Preset 2"));
+
+      await waitFor(() =>
+         expect(applyAutoTeamPresetAction).toHaveBeenCalledWith({
+            challengeId: "chal-1",
+            presetIndex: 1,
+         })
       );
+   });
+
+   it("marks the default selected preset", async () => {
+      renderModal();
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+
+      const presetButton = screen.getByTestId("auto-team-matrix-preset-0");
+      expect(presetButton.getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(presetButton);
+      expect(presetButton.getAttribute("aria-pressed")).toBe("true");
    });
 
    it("applies the selected preset", async () => {
@@ -166,14 +261,10 @@ describe("AutoTeamModal", () => {
       );
 
       await waitFor(() =>
-         expect(screen.getByTestId("auto-team-preset-option-0")).toBeTruthy()
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
       );
 
-      const presetButton = screen.getByTestId("auto-team-preset-option-0");
-      expect(presetButton.getAttribute("aria-pressed")).toBe("false");
-      fireEvent.click(presetButton);
-      expect(presetButton.getAttribute("aria-pressed")).toBe("true");
-      fireEvent.click(screen.getByText("Apply Preset"));
+      fireEvent.click(screen.getByText("Apply Preset 1"));
 
       await waitFor(() =>
          expect(applyAutoTeamPresetAction).toHaveBeenCalledWith({
