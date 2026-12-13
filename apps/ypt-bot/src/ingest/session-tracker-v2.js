@@ -136,6 +136,11 @@ function attachWatermark(write, cacheState) {
          0,
          Math.floor(Number(cacheState?.sessionStartYptSeconds || 0))
       ),
+      provisionalCreditSeconds: Math.max(
+         0,
+         Math.floor(Number(cacheState?.provisionalCreditSeconds || 0))
+      ),
+      provisionalCreditYptDate: cacheState?.provisionalCreditYptDate ?? null,
    };
 }
 
@@ -1528,12 +1533,27 @@ export function evaluateV2MemberTransition({
    // 3. No active session in cache (OFFLINE, PAUSED, CAP_STOPPED, or fresh)
    // Roll cache day bucket forward if idle across challenge day boundary (startAt + N * 24h)
    const rolledIdleDay = baseState.logDateKey !== currentLogDateKey;
+   const carriedProvisionalOnIdleRoll =
+      rolledIdleDay &&
+      yptStudyDate &&
+      baseState.provisionalCreditSeconds > 0 &&
+      baseState.provisionalCreditYptDate === yptStudyDate
+         ? Math.max(
+              0,
+              Math.floor(Number(baseState.provisionalCreditSeconds || 0))
+           )
+         : 0;
    const idleBaselineDate = rolledIdleDay ? yptStudyDate : baselineDate;
    const idleBaselineSeconds = rolledIdleDay
       ? yptStudyDate &&
         (yptStudyDate === baseState.yptDayBaselineDate ||
-           yptStudyDate === baseState.lastYptStudyDate)
-         ? Math.max(baselineSeconds, baseState.lastYptTodaySeconds ?? 0)
+           yptStudyDate === baseState.lastYptStudyDate ||
+           carriedProvisionalOnIdleRoll > 0)
+         ? Math.max(
+              baselineSeconds,
+              (baseState.lastYptTodaySeconds ?? 0) +
+                 carriedProvisionalOnIdleRoll
+           )
          : 0
       : baselineSeconds;
 

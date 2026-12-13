@@ -1735,4 +1735,69 @@ describe("buildChallengeLockFlushWrite", () => {
          "2026-10-07T00:00:00.000Z"
       );
    });
+
+   it("persists provisionalCreditSeconds on END writes and carries it across rolledIdleDay on same YPT studyDate", () => {
+      const nonMidnightChallenge = {
+         id: "chal-18z-prov",
+         startAt: new Date("2026-10-05T18:00:00.000Z"),
+         endAt: new Date("2026-10-12T18:00:00.000Z"),
+      };
+
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-06T16:50:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T16:50:10.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+
+      // Ends 17:50Z on Day 1 while YPT dl.sm is still 0 -> persists 3600s provisionalCreditSeconds in write!
+      const endRes = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T17:50:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      assert.equal(endRes.action, "END");
+      assert.equal(endRes.writes[0].provisionalCreditSeconds, 3600);
+      assert.equal(endRes.writes[0].provisionalCreditYptDate, "2026-10-06");
+
+      // Challenge rolls to Day 2 at 18:00Z while YPT studyDate is STILL "2026-10-06" and flushes Day 1's 3600s:
+      // Day 2 must NOT double-count Day 1's delayed flush!
+      const day2Flush = evaluateV2MemberTransition({
+         cached: endRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 3600 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T18:05:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2Flush.action, "NOOP");
+      assert.equal(day2Flush.writes.length, 0);
+      assert.equal(day2Flush.nextCache.durationSeconds, 0);
+   });
 });

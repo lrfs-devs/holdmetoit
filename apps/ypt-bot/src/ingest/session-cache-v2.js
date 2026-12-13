@@ -68,6 +68,11 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
    const capStoppedSessionStartMs = rawCapAnchor
       ? new Date(rawCapAnchor).getTime()
       : null;
+   const provisionalSeconds = Math.max(
+      0,
+      Math.floor(Number(row.provisionalCreditSeconds || 0))
+   );
+   const provisionalYptDate = row.provisionalCreditYptDate ?? null;
 
    return {
       participantId: row.participantId,
@@ -92,9 +97,10 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
       yptDayBaselineSeconds: row.yptDayBaselineSeconds ?? 0,
       sessionStartYptDate: row.sessionStartYptDate ?? null,
       sessionStartYptSeconds: row.sessionStartYptSeconds ?? 0,
-      provisionalCreditSeconds: 0,
-      provisionalCreditYptDate: null,
-      provisionalCreditLogDateKey: null,
+      provisionalCreditSeconds: provisionalSeconds,
+      provisionalCreditYptDate:
+         provisionalSeconds > 0 ? provisionalYptDate : null,
+      provisionalCreditLogDateKey: provisionalSeconds > 0 ? logDateKey : null,
    };
 }
 
@@ -117,6 +123,8 @@ const V2_CACHE_SELECT = {
    yptDayBaselineSeconds: true,
    sessionStartYptDate: true,
    sessionStartYptSeconds: true,
+   provisionalCreditSeconds: true,
+   provisionalCreditYptDate: true,
 };
 
 function selectLatestRowsByParticipant(rows) {

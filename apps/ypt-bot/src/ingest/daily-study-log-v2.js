@@ -62,6 +62,8 @@ function buildPrismaWriteOperation(tx, write) {
          yptDayBaselineSeconds: write.yptDayBaselineSeconds ?? 0,
          sessionStartYptDate: write.sessionStartYptDate ?? null,
          sessionStartYptSeconds: write.sessionStartYptSeconds ?? 0,
+         provisionalCreditSeconds: write.provisionalCreditSeconds ?? 0,
+         provisionalCreditYptDate: write.provisionalCreditYptDate ?? null,
       },
       update: {
          dayNumber: write.dayNumber,
@@ -78,6 +80,8 @@ function buildPrismaWriteOperation(tx, write) {
          yptDayBaselineSeconds: write.yptDayBaselineSeconds ?? 0,
          sessionStartYptDate: write.sessionStartYptDate ?? null,
          sessionStartYptSeconds: write.sessionStartYptSeconds ?? 0,
+         provisionalCreditSeconds: write.provisionalCreditSeconds ?? 0,
+         provisionalCreditYptDate: write.provisionalCreditYptDate ?? null,
       },
    });
 }
@@ -406,6 +410,8 @@ export async function ingestMembersToDailyStudyLogV2({
                yptDayBaselineSeconds: closedCache.yptDayBaselineSeconds ?? 0,
                sessionStartYptDate: null,
                sessionStartYptSeconds: 0,
+               provisionalCreditSeconds: 0,
+               provisionalCreditYptDate: null,
             },
          ],
          nextCache: closedCache,
@@ -561,6 +567,8 @@ export async function flushOpenV2SessionsForChallenge({
                lastCapStoppedAt: updatePayload.lastCapStoppedAt,
                capStoppedSessionStartAt:
                   updatePayload.capStoppedSessionStartAt ?? null,
+               provisionalCreditSeconds: 0,
+               provisionalCreditYptDate: null,
                status: updatePayload.status,
             },
          });
@@ -573,6 +581,8 @@ export async function flushOpenV2SessionsForChallenge({
                   activeSessionStartedAt: null,
                   lastCapStoppedAt: updatePayload.lastCapStoppedAt,
                   capStoppedSessionStartAt: null,
+                  provisionalCreditSeconds: 0,
+                  provisionalCreditYptDate: null,
                   status: updatePayload.status,
                },
             });

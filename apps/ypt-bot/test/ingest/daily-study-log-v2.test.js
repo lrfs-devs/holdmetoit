@@ -1666,4 +1666,139 @@ describe("Critical Review Fixes (PR #344): Cache, CronLog Error Propagation & Lo
          prisma.$transaction = origTx;
       }
    });
+
+   it("persists END provisionalCreditSeconds and reconciles delayed YPT flush across simulated bot restart", async () => {
+      const persistedRows = new Map();
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async () => Array.from(persistedRows.values()),
+            upsert: async ({ where, create, update }) => {
+               const key = `${where.participantId_logDate.participantId}:${where.participantId_logDate.logDate.toISOString().slice(0, 10)}`;
+               const existing = persistedRows.get(key);
+               const merged = existing
+                  ? { ...existing, ...update }
+                  : {
+                       id: "row-prov-1",
+                       ...create,
+                       capStoppedSessionStartAt:
+                          create.capStoppedSessionStartAt ?? null,
+                    };
+               persistedRows.set(key, merged);
+               return merged;
+            },
+         },
+      };
+      const flagState = {
+         key: "study_logs_v2",
+         enabled: true,
+         rolloutMode: "GLOBAL",
+         targetUserIds: new Set(),
+      };
+      const singleParticipantMap = new Map([
+         ["ypt-1", { participantId: "p-1", userId: "user-1", yptId: "ypt-1" }],
+      ]);
+
+      const cache1 = new V2SessionCache();
+      // 1. START at 10:00Z
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap: singleParticipantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: new Date("2026-10-05T10:00:00.000Z").getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         flagState,
+         cache: cache1,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+
+      // 2. END at 11:00Z while YPT dl.sm is still 0 -> persists provisionalCreditSeconds=3600
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap: singleParticipantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: false,
+               isPaused: false,
+               sessionStartMs: null,
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T11:00:00.000Z"),
+         flagState,
+         cache: cache1,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      const storedAfterEnd = persistedRows.get("p-1:2026-10-05");
+      assert.equal(storedAfterEnd.durationSeconds, 3600);
+      assert.equal(storedAfterEnd.provisionalCreditSeconds, 3600);
+      assert.equal(storedAfterEnd.provisionalCreditYptDate, "2026-10-05");
+
+      // 3. Simulate FULL bot container restart (empty V2SessionCache) before YPT flushes!
+      const restartedCache = new V2SessionCache();
+      const delayedFlushRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap: singleParticipantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: false,
+               isPaused: false,
+               sessionStartMs: null,
+               todayStudyMs: 3600 * 1000, // delayed YPT flush
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T11:00:30.000Z"),
+         flagState,
+         cache: restartedCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(delayedFlushRes.actions.NOOP, 1);
+      assert.equal(delayedFlushRes.writesCount, 0);
+      assert.equal(persistedRows.get("p-1:2026-10-05").durationSeconds, 3600);
+
+      // 4. Even after another restart, separate 1800s offline session (total 5400s) adds ONLY +1800s!
+      const restartedCache2 = new V2SessionCache();
+      const extraSessionRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap: singleParticipantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: false,
+               isPaused: false,
+               sessionStartMs: null,
+               todayStudyMs: 5400 * 1000,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T11:30:30.000Z"),
+         flagState,
+         cache: restartedCache2,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(extraSessionRes.actions.SYNC_EXTERNAL, 1);
+      const storedFinal = persistedRows.get("p-1:2026-10-05");
+      assert.equal(storedFinal.durationSeconds, 5400);
+      assert.equal(storedFinal.provisionalCreditSeconds, 0);
+      assert.equal(storedFinal.provisionalCreditYptDate, null);
+   });
 });
