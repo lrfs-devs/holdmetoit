@@ -44,6 +44,8 @@ const serverEnvSchema = z.object({
    SUPABASE_PUNISHMENT_PFPS_FOLDER: optionalString,
    SUPABASE_FEEDBACK_ATTACHMENTS_FOLDER: optionalString,
 
+   CRON_SECRET: optionalString,
+
    YPT_INGEST_API_KEY: optionalString,
    YPT_EMAIL: optionalString,
    YPT_PASSWORD: optionalString,

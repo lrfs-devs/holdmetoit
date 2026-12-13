@@ -129,6 +129,7 @@ Plus 4 deployment-time operational checks that are not code defects.
 - **Problem:** Signed upload URLs are issued without a session; the browser uploads directly to Supabase with a client-controlled `Content-Type`; verification sniffs only 32 bytes; abandoned uploads are only cleaned up if the client calls discard.
 - **Impact:** Polyglot files can be hosted on the Supabase domain, storage can be filled anonymously, and staff may open untrusted attachments.
 - **Fix:** Require login or CAPTCHA, apply per-user quotas, set bucket-level MIME/size limits, re-check stored metadata after upload, add a cleanup job, and serve `X-Content-Type-Options: nosniff`.
+- **Status (2026-12-09, GH #229):** Code fixed on branch `fix/feedback-attachment-upload-hardening`: login required for upload URLs, stored `Content-Type` verified, and a `CRON_SECRET`-protected orphan sweep route. Remaining: per-user quota (no storage mechanism exists since in-memory limiting was removed), Supabase bucket MIME/size limits, `nosniff` check on served objects, and scheduling the cron in `vercel.json`.
 - **Source:** `SECURITY.md` SEC-07.
 
 ### SEC-08 — Feedback fields injected into Discord/GitHub/Jira without validation

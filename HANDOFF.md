@@ -2,7 +2,7 @@
 
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
-> **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
+> **Integration/Deploy Branch:** `dev` (latest `91f86f6`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
 > **Document Status:** Active Operational Relay (Living Document)  
 > **Last Updated:** 2026-12-14 (Session 235 — Member x Preset Matrix in Auto Team Modal)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
@@ -156,9 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **Current branch:** `cc/auto-team-creation-https-github`.
 >
-> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up.
-> **NEXT:** Keep the broader V1 15-hour cap and host workbench marked as planned unless
-> explicitly brought into scope.
+> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up; the merge with `dev` through `91f86f6` is resolved and validated.
+> **NEXT:** Commit the resolved merge, then push this branch. Keep the broader V1 15-hour cap and host workbench marked as planned unless explicitly brought into scope.
 
 ---
 
@@ -193,6 +192,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
 - **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
-- **Working state:** The Session 235 matrix redesign is integrated; review fixes for stale preset application, capacity synchronization, modal states, and reset feedback are complete and validated. Changes remain uncommitted.
+- **Working state:** The Session 235 matrix redesign and review fixes are committed and pushed; the merge from `dev` at `91f86f6` is conflict-resolved and validated. The merge commit and push remain.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.

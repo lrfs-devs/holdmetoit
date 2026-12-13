@@ -11,6 +11,26 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
 
+## 2026-12-11
+
+### Profile Overview default tab & daily study activity heatmap [user]
+
+Opening a scholar profile (`/@username`) now defaults to the **Overview** tab instead of Challenge History, removes the redundant "Back to Challenge Leaderboard" link from Challenge History, and adds a GitHub-style 53-week **Study Activity** heatmap on Overview showing each day's study duration on hover or tap.
+
+### Gate Pokédex profile card behind pokemon feature flag [internal]
+
+Evaluated `FEATURE_FLAG_KEYS.pokemon` (`pokemon_system_v1`) on `/@[userHandle]` and gated the `Pokédex Collection` career card in `GlobalProfileView` behind `isPokemonEnabled` (`GH #340`).
+
+## 2026-12-09
+
+### Sign in to attach files to bug reports [user]
+
+Attaching screenshots or videos to a bug report now requires signing in with Discord. Guests can still send text-only feedback.
+
+### Feedback attachment upload hardening [internal]
+
+Signed upload URLs are now issued only to signed-in users, verification rejects (and discards, when unreferenced) objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+
 ## 2026-12-08
 
 ### Fractional weekly challenge targets [user]
