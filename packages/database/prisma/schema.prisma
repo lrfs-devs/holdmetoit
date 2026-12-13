@@ -46,6 +46,7 @@ model User {
   hostedChallenges Challenge[] @relation("ChallengeHost")
   participations ChallengeParticipant[]
   overriddenLogs   DailyStudyLog[]   @relation("LogOverrideAdmin")
+  overriddenLogsV2 DailyStudyLogV2[] @relation("LogOverrideAdminV2")
   pardonsIssued  PunishmentRecord[] @relation("PardonAdmin")
   categories         Category[]
   tasks              Task[]
@@ -210,7 +211,8 @@ model ChallengeParticipant {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   team      Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
-  dailyStudyLogs   DailyStudyLog[]
+  dailyStudyLogs    DailyStudyLog[]
+  dailyStudyLogsV2  DailyStudyLogV2[]
   punishmentRecords PunishmentRecord[]
 
   @@unique([challengeId, userId])
@@ -250,6 +252,49 @@ model DailyStudyLog {
   @@index([participantId])
   @@index([logDate])
   @@index([participantId, externalActivityId])
+}
+
+// ---------------------------------------------------------------------------
+// Experimental Study Logging V2 (GH #312 — Session-anchor transition writes)
+// ---------------------------------------------------------------------------
+
+model DailyStudyLogV2 {
+  id                     String    @id @default(cuid())
+  participantId          String
+  logDate                DateTime  @db.Date
+  dayNumber              Int
+  durationSeconds        Int       @default(0)
+  activeSessionStartedAt DateTime?
+  lastSessionStartAt     DateTime?
+  lastCapStoppedAt       DateTime?
+  status                 String?
+  isLeave                Boolean   @default(false)
+
+  isOverride     Boolean @default(false)
+  overrideById   String?
+  overrideReason String?
+
+  source             String  @default("YPT_BOT_V2") @db.VarChar(32)
+  externalActivityId String? @db.VarChar(128)
+  yptSubject         String? @db.VarChar(128)
+
+  lastYptStudyDate       String? @db.VarChar(16)
+  lastYptTodaySeconds    Int     @default(0)
+  yptDayBaselineDate     String? @db.VarChar(16)
+  yptDayBaselineSeconds  Int     @default(0)
+  sessionStartYptDate    String? @db.VarChar(16)
+  sessionStartYptSeconds Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participant ChallengeParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  overrideBy  User?                @relation("LogOverrideAdminV2", fields: [overrideById], references: [id], onDelete: SetNull)
+
+  @@unique([participantId, logDate])
+  @@index([participantId])
+  @@index([logDate])
+  @@index([activeSessionStartedAt])
 }
 
 // ---------------------------------------------------------------------------
