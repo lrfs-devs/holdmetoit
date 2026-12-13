@@ -174,7 +174,7 @@ function backupNextEnv(): void {
 
 interface SeedUser {
    id: string;
-   role: "ADMIN" | "PARTICIPANT";
+   role: "DEV" | "ADMIN" | "PARTICIPANT";
    username: string;
    displayName: string;
 }
@@ -185,6 +185,12 @@ const seedUsers: SeedUser[] = [
       role: "ADMIN",
       username: "e2e_host",
       displayName: "E2E Host",
+   },
+   {
+      id: "e2e-dev",
+      role: "DEV",
+      username: "e2e_dev",
+      displayName: "E2E Developer",
    },
    {
       id: "e2e-participant-1",
@@ -296,6 +302,23 @@ async function seed(): Promise<void> {
             createdBy: admin.id,
          },
       });
+      await prisma.featureFlag.upsert({
+         where: { key: "study_logs_v2" },
+         update: {
+            rolloutMode: "DISABLED",
+            isDeleted: false,
+            deletedAt: null,
+            createdBy: admin.id,
+         },
+         create: {
+            key: "study_logs_v2",
+            name: "Study Logs V2 (Session Anchor)",
+            description:
+               "Experimental DB-efficient session-anchor study tracking into DailyStudyLogV2 alongside legacy DailyStudyLog ingestion (GH #312).",
+            rolloutMode: "DISABLED",
+            createdBy: admin.id,
+         },
+      });
 
       const userIds = seedUsers.map((user) => user.id);
       await prisma.session.deleteMany({
@@ -321,10 +344,11 @@ async function seed(): Promise<void> {
       fs.mkdirSync(authDir, { recursive: true });
       const stateFiles: Array<[string, number]> = [
          ["admin.json", 0],
-         ["participant-1.json", 1],
-         ["participant-2.json", 2],
-         ["participant-3.json", 3],
-         ["participant-4.json", 4],
+         ["dev.json", 1],
+         ["participant-1.json", 2],
+         ["participant-2.json", 3],
+         ["participant-3.json", 4],
+         ["participant-4.json", 5],
       ];
       for (const [fileName, index] of stateFiles) {
          fs.writeFileSync(
