@@ -1,12 +1,12 @@
 import type { DayKey, EditionConfig } from "./annual.types";
 
 // These instants are independent of both the host clock and the viewer's timezone.
-export const CUTOFF_EXCLUSIVE = "2026-12-14T00:00:00.000Z";
+export const CUTOFF_EXCLUSIVE = "2026-12-12T00:00:00.000Z";
 export const START_INCLUSIVE = "2026-01-01T00:00:00.000Z";
 const fixed = {
    year: 2026,
    zone: "UTC",
-   through: "2026-12-13",
+   through: "2026-12-11",
    releaseAt: "2026-12-23T18:30:00.000Z",
    homeUntilExclusive: "2027-01-06T18:30:00.000Z",
    rulesVersion: 1,

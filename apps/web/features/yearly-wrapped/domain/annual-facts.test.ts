@@ -11,7 +11,7 @@ describe("2026 edition golden facts", () => {
          totalSeconds: 68401,
          activeDays: 3,
          longestRun: 2,
-         bestDay: { date: "2026-12-11", seconds: 50400 },
+         bestDay: { date: "2026-12-09", seconds: 50400 },
          bestWeek: null,
       });
       expect(a.days.map((d) => d.seconds)).toEqual([18000, 50400, 0, 1]);
@@ -26,7 +26,7 @@ describe("2026 edition golden facts", () => {
       const a = buildAnnualReport(config, [comeback()]).members.get("A")!;
       expect(a.recoveryCount).toBe(1);
       expect(a.bestRecovery).toMatchObject({
-         gapDate: "2026-12-11",
+         gapDate: "2026-12-09",
          gapSeconds: 10800,
          targetSeconds: 43200,
       });

@@ -6,6 +6,7 @@ import {
 } from "./annual-source.repository";
 import { CUTOFF_EXCLUSIVE } from "../domain/edition";
 
+const factory = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({
    $disconnect: vi.fn(),
    $transaction: vi.fn(),
@@ -13,19 +14,19 @@ const db = vi.hoisted(() => ({
    yptCronSettings: { findUnique: vi.fn() },
    challenge: { findMany: vi.fn() },
 }));
-vi.mock("@holdmetoit/database", () => ({ createPrismaClient: () => db }));
+vi.mock("@holdmetoit/database/client", () => ({ createPrismaClient: factory }));
 
 const url = "postgresql://localhost/wrapped";
 const evidence: SnapshotEvidence = {
    sourceId: BACKUP_OBJECT,
    asOfExclusive: CUTOFF_EXCLUSIVE,
-   backupStartedAt: "2026-12-14T00:00:01.003Z",
+   backupStartedAt: "2026-12-12T00:00:01.003Z",
    coverageStart: "2026-01-01",
    dailyCapSeconds: 50400,
    weeklyTaskHistoryComplete: true,
 };
-const start = new Date("2026-12-13");
-const lock = new Date("2026-12-13T22:00:00Z");
+const start = new Date("2026-12-11");
+const lock = new Date("2026-12-11T22:00:00Z");
 function row(id: string) {
    return {
       id,
@@ -80,6 +81,7 @@ function row(id: string) {
 
 beforeEach(() => {
    vi.resetAllMocks();
+   factory.mockReturnValue(db);
    db.$transaction.mockImplementation((fn) => fn(db));
    db.$queryRaw.mockResolvedValue([
       { readOnly: true, sourceId: BACKUP_OBJECT },
@@ -89,15 +91,16 @@ beforeEach(() => {
       updatedAt: start,
    });
 });
-describe("regular Dec 14 UTC backup", () => {
+describe("December 11 UTC log snapshot", () => {
    it("uses stable whole-challenge batches and a single read-only snapshot", async () => {
       const second = row("b");
-      second.tasks[0].updatedAt = new Date("2026-12-13T23:00:00Z");
+      second.tasks[0].updatedAt = new Date("2026-12-11T23:00:00Z");
       db.challenge.findMany
          .mockResolvedValueOnce([row("a")])
          .mockResolvedValueOnce([second])
          .mockResolvedValueOnce([]);
       const r = await readAnnualSource(url, evidence, 1);
+      expect(factory).toHaveBeenCalledWith(url, { silent: true });
       expect(r.source.rows).toEqual({
          challenges: 2,
          participants: 2,
@@ -126,14 +129,15 @@ describe("regular Dec 14 UTC backup", () => {
          select: {
             tasks: { where: { taskType: "WEEKLY" } },
             participants: {
+               where: { enrolledAt: { lt: new Date(CUTOFF_EXCLUSIVE) } },
                select: {
                   dailyStudyLogs: {
                      where: {
                         logDate: {
                            gte: new Date("2026-01-01"),
-                           lt: new Date("2026-12-14"),
+                           lt: new Date("2026-12-12"),
                         },
-                        createdAt: { lt: new Date("2026-12-14") },
+                        createdAt: { lt: new Date("2026-12-12") },
                      },
                   },
                },
@@ -141,6 +145,40 @@ describe("regular Dec 14 UTC backup", () => {
          },
       });
       expect(db.$disconnect).toHaveBeenCalledOnce();
+   });
+   it("suppresses team claims for the entire roster after a post-lock reassignment", async () => {
+      const original = row("a");
+      const participant = original.participants[0];
+      db.challenge.findMany.mockResolvedValue([
+         {
+            ...original,
+            format: "DUOS",
+            teams: [{ id: "red", isDeleted: false, deletionTime: null }],
+            participants: [
+               { ...participant, teamId: "red" },
+               {
+                  ...participant,
+                  userId: "B",
+                  teamId: "red",
+                  updatedAt: new Date("2026-12-11T23:00:00Z"),
+               },
+            ],
+         },
+      ]);
+      const result = await readAnnualSource(url, evidence);
+      expect(result.members.get("A")).toMatchObject({
+         totalSeconds: 10,
+         partners: [],
+         events: [{ team: null }],
+      });
+   });
+   it("rejects changed retained participants before scoring", async () => {
+      const changed = row("b");
+      changed.participants[0].updatedAt = new Date(CUTOFF_EXCLUSIVE);
+      db.challenge.findMany.mockResolvedValue([changed]);
+      await expect(readAnnualSource(url, evidence)).rejects.toThrow(
+         /post-cutoff/
+      );
    });
    it("omits unconfirmed history even when a task happens to be complete", async () => {
       db.challenge.findMany.mockResolvedValue([row("a")]);
@@ -155,7 +193,7 @@ describe("regular Dec 14 UTC backup", () => {
       await expect(
          readAnnualSource(url, {
             ...evidence,
-            backupStartedAt: "2026-12-13T00:00:00Z",
+            backupStartedAt: "2026-12-11T00:00:00Z",
          })
       ).rejects.toThrow(/cutoff/);
       await expect(

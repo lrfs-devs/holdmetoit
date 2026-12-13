@@ -13,6 +13,29 @@ import {
 } from "../test/fixtures";
 
 describe("independent event outcomes", () => {
+   it("omits team and partner claims when the lock roster is uncertain", () => {
+      const e = tiedTeams();
+      e.rosterVerifiedAtLock = false;
+      const a = buildAnnualReport(config, [e]).members.get("A")!;
+      expect(a).toMatchObject({
+         totalSeconds: 25200,
+         targetsMet: 1,
+         partners: [],
+         events: [{ team: null }],
+      });
+   });
+   it("blocks competitive reconstruction for positive leave but accepts ordinary leave", () => {
+      const e = tiedTeams();
+      const leave = log("2026-12-09", 3600, true);
+      e.participants[1].logs.push(leave);
+      const facts = () => buildAnnualReport(config, [e]).members.get("A")!;
+      expect(facts()).toMatchObject({
+         totalSeconds: 25200,
+         events: [{ team: null, targetMet: null, result: "unknown" }],
+      });
+      leave.seconds = 0;
+      expect(facts().events[0].team).toBe("shared-first");
+   });
    it("caps only event credit at the declared target, shares first and respects pardons", () => {
       const e = tiedTeams();
       const r = buildAnnualReport(config, [e]);
@@ -56,8 +79,8 @@ describe("independent event outcomes", () => {
       const e = tiedTeams();
       const p = e.participants[1];
       p.isWithdrawn = true;
-      p.withdrawalAt = "2026-12-10T10:00:00Z";
-      p.logs.push(log("2026-12-11", 3600));
+      p.withdrawalAt = "2026-12-08T10:00:00Z";
+      p.logs.push(log("2026-12-09", 3600));
       const r = buildAnnualReport(config, [e]);
       expect(r.members.get("B")).toMatchObject({
          totalSeconds: 14400,
@@ -103,7 +126,7 @@ describe("independent event outcomes", () => {
             e.capAtTarget &&
             e.lockedAt !== CUTOFF_EXCLUSIVE
          )
-            e.participants[0].logs[0].updatedAt = "2026-12-13T17:00:00Z";
+            e.participants[0].logs[0].updatedAt = "2026-12-11T17:00:00Z";
          expect(buildAnnualReport(config, [e]).members.get("A")).toMatchObject({
             totalSeconds: 43200,
             bestRecovery: null,
@@ -116,20 +139,20 @@ describe("independent event outcomes", () => {
       const e = comeback();
       const p = e.participants[0];
       p.logs = [
-         log("2026-12-10", HOUR),
-         log("2026-12-11", 0, true),
-         log("2026-12-12", 4 * HOUR),
-         log("2026-12-13", 7 * HOUR),
+         log("2026-12-08", HOUR),
+         log("2026-12-09", 0, true),
+         log("2026-12-10", 4 * HOUR),
+         log("2026-12-11", 7 * HOUR),
       ];
       const r = buildAnnualReport(config, [
          e,
-         { ...e, key: "a", endAt: "2026-12-13T15:30:00Z" },
+         { ...e, key: "a", endAt: "2026-12-11T15:30:00Z" },
          { ...e, key: "b" },
       ]).members.get("A")!;
       expect(r.recoveryCount).toBe(3);
       expect(r.bestRecovery).toMatchObject({
          challengeKey: "b",
-         gapDate: "2026-12-10",
+         gapDate: "2026-12-08",
          gapSeconds: 10800,
       });
       expect(r.bestRecovery?.points.map((d) => d.paceSeconds)).toEqual([

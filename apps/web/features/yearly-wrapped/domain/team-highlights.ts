@@ -12,6 +12,11 @@ export function teamHighlights(
    event: EventInput,
    scores: ReadonlyMap<string, number>
 ) {
+   if (!event.rosterVerifiedAtLock)
+      return (): { team: ChallengeFact["team"]; partners: string[] } => ({
+         team: event.format === "SOLOS" ? "none" : null,
+         partners: [],
+      });
    const valid = new Set(event.teamIds);
    const peers = new Map<string, string[]>();
    const entries = [];

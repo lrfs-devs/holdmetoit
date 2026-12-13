@@ -23,7 +23,7 @@ export function participant(
 ): ParticipantInput {
    return {
       memberRef,
-      enrolledAt: "2026-12-10T00:00:00.000Z",
+      enrolledAt: "2026-12-08T00:00:00.000Z",
       teamId: null,
       targetSeconds: 0,
       isWithdrawn: false,
@@ -44,9 +44,10 @@ export function event(
       key,
       title: "Study · पढ़ाई · " + key,
       format: "SOLOS",
-      startAt: "2026-12-10T00:00:00.000Z",
-      endAt: "2026-12-13T15:00:00.000Z",
+      startAt: "2026-12-08T00:00:00.000Z",
+      endAt: "2026-12-11T15:00:00.000Z",
       isDeleted: false,
+      rosterVerifiedAtLock: true,
       teamIds: [],
       lockedAt: null,
       lockedDailyCap: null,
@@ -56,23 +57,23 @@ export function event(
    };
 }
 export const settled = {
-   lockedAt: "2026-12-13T16:00:00.000Z",
+   lockedAt: "2026-12-11T16:00:00.000Z",
    lockedDailyCap: 14 * HOUR,
    capAtTarget: true,
 };
 
 export function overlap() {
    return [
-      event("smaller", [participant("A", [log("2026-12-10", 3 * HOUR)])]),
+      event("smaller", [participant("A", [log("2026-12-08", 3 * HOUR)])]),
       event("larger", [
          participant("A", [
-            log("2026-12-10", 5 * HOUR),
-            log("2026-12-11", 16 * HOUR),
-            log("2026-12-12", 0, true),
-            log("2026-12-13", 1),
+            log("2026-12-08", 5 * HOUR),
+            log("2026-12-09", 16 * HOUR),
+            log("2026-12-10", 0, true),
+            log("2026-12-11", 1),
          ]),
-         participant("B", [log("2026-12-11", 2 * HOUR)]),
-         participant("C", [log("2026-12-12", HOUR)]),
+         participant("B", [log("2026-12-09", 2 * HOUR)]),
+         participant("C", [log("2026-12-10", HOUR)]),
       ]),
    ];
 }
@@ -83,7 +84,7 @@ export function comeback(lastHours = 5) {
          participant(
             "A",
             [1, 2, 4, lastHours].map((h, i) =>
-               log("2026-12-" + (10 + i), h * HOUR)
+               log("2026-12-" + String(8 + i).padStart(2, "0"), h * HOUR)
             ),
             { targetSeconds: 12 * HOUR }
          ),
@@ -94,8 +95,8 @@ export function comeback(lastHours = 5) {
 export const empty = () => event("empty", [participant("A")]);
 export const oneDay = () =>
    event("short", [
-      participant("A", [log("2026-12-13", 1020)], {
-         enrolledAt: "2026-12-13T00:00:00.000Z",
+      participant("A", [log("2026-12-11", 1020)], {
+         enrolledAt: "2026-12-11T00:00:00.000Z",
       }),
    ]);
 
@@ -103,13 +104,13 @@ export function tiedTeams(key = "teams") {
    return event(
       key,
       [
-         participant("A", [log("2026-12-10", 7 * HOUR)], {
+         participant("A", [log("2026-12-08", 7 * HOUR)], {
             teamId: "red",
             targetSeconds: 6 * HOUR,
             punishment: { pardoned: true },
          }),
-         participant("B", [log("2026-12-10", 4 * HOUR)], { teamId: "red" }),
-         participant("C", [log("2026-12-10", 10 * HOUR)], { teamId: "blue" }),
+         participant("B", [log("2026-12-08", 4 * HOUR)], { teamId: "red" }),
+         participant("C", [log("2026-12-08", 10 * HOUR)], { teamId: "blue" }),
          participant("D", [], { teamId: null }),
       ],
       { ...settled, format: "TEAM_VS_TEAM", teamIds: ["red", "blue"] }

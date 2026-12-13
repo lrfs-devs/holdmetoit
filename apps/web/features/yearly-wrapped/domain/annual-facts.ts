@@ -91,7 +91,11 @@ function lockScores(
    for (const p of event.participants) {
       if (
          instant(p.enrolledAt) > instant(lockedAt) ||
-         p.logs.some((l) => instant(l.updatedAt) > instant(lockedAt))
+         p.logs.some(
+            (l) =>
+               (l.isLeave && l.seconds > 0) ||
+               instant(l.updatedAt) > instant(lockedAt)
+         )
       )
          return null;
       const credited = p.logs

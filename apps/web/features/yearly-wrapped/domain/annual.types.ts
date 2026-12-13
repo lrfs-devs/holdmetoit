@@ -78,6 +78,7 @@ export interface EventInput {
    startAt: string;
    endAt: string;
    isDeleted: boolean;
+   rosterVerifiedAtLock: boolean;
    teamIds: string[];
    lockedAt: string | null;
    lockedDailyCap: number | null;

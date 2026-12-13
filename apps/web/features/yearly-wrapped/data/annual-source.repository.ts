@@ -1,4 +1,4 @@
-import { createPrismaClient } from "@holdmetoit/database";
+import { createPrismaClient } from "@holdmetoit/database/client";
 import type { Prisma } from "@prisma/client";
 import { resolveYptSettings } from "@/features/ypt-settings/domain/ypt-settings.domain";
 import { annualCollector } from "../domain/annual-facts";
@@ -11,7 +11,7 @@ import {
 } from "../domain/edition";
 import type { EventInput, ChallengeFact } from "../domain/annual.types";
 
-export const BACKUP_OBJECT = "holdmetoit-2026-12-14.dump";
+export const BACKUP_OBJECT = "holdmetoit-wrapped-2026-12-11.sql";
 export interface SnapshotEvidence {
    sourceId: typeof BACKUP_OBJECT;
    asOfExclusive: typeof CUTOFF_EXCLUSIVE;
@@ -40,6 +40,7 @@ const select = {
       select: { userId: true, status: true, isDeleted: true, updatedAt: true },
    },
    participants: {
+      where: { enrolledAt: { lt: cutoff } },
       select: {
          userId: true,
          teamId: true,
@@ -112,6 +113,14 @@ function normalize(row: Row, evidence: SnapshotEvidence): EventInput {
       lockedAt: row.resultsLockedAt?.toISOString() ?? null,
       lockedDailyCap: row.lockedMaxCountedDailyStudySeconds,
       capAtTarget: row.lockedCapChallengeHoursAtTarget,
+      // Any later participant write may be a team reassignment. Team has no creation timestamp.
+      rosterVerifiedAtLock:
+         row.resultsLockedAt !== null &&
+         row.updatedAt <= row.resultsLockedAt &&
+         row.participants.every((p) => p.updatedAt <= row.resultsLockedAt!) &&
+         row.teams.every(
+            (t) => !t.deletionTime || t.deletionTime <= row.resultsLockedAt!
+         ),
       teamIds: row.teams.filter((t) => !t.isDeleted).map((t) => t.id),
       participants: row.participants.map((p) => {
          assertBeforeCutoff(p.updatedAt, p.enrolledAt, p.withdrawalAt);
@@ -160,8 +169,7 @@ export async function readAnnualSource(
       !snapshotUrl?.trim() ||
       evidence.sourceId !== BACKUP_OBJECT ||
       evidence.asOfExclusive !== CUTOFF_EXCLUSIVE ||
-      instant(evidence.backupStartedAt) < cutoff.getTime() ||
-      instant(evidence.backupStartedAt) >= Date.parse("2026-12-15T00:00:00Z")
+      instant(evidence.backupStartedAt) < cutoff.getTime()
    )
       throw new Error("Exact cutoff snapshot required");
    const url = new URL(snapshotUrl);
@@ -173,7 +181,7 @@ export async function readAnnualSource(
       throw new Error("Explicit snapshot database required");
    requireInteger(batchSize, 1, 250);
    const config = edition2026(evidence.coverageStart, evidence.dailyCapSeconds);
-   const db = createPrismaClient(snapshotUrl);
+   const db = createPrismaClient(snapshotUrl, { silent: true });
    try {
       return await db.$transaction(
          async (tx) => {

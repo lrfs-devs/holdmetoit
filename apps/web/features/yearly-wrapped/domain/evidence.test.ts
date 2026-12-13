@@ -43,14 +43,14 @@ describe("exclusive UTC boundary and traceable time", () => {
          buildAnnualReport(config, events).members.get("A")!.totalSeconds
       ).toBe(await getUserAuthoritativeStudySeconds("A", tx));
    });
-   it("includes the last UTC millisecond, excludes Dec 14, future signups and late inserts", () => {
-      const last = "2026-12-13T23:59:59.999Z";
+   it("includes the last UTC millisecond, excludes Dec 12, future signups and late inserts", () => {
+      const last = "2026-12-11T23:59:59.999Z";
       const e = event("open", [
          participant("A", [
-            { ...log("2026-12-13", 1), createdAt: last, updatedAt: last },
-            log("2026-12-14", 14400),
+            { ...log("2026-12-11", 1), createdAt: last, updatedAt: last },
+            log("2026-12-12", 14400),
             {
-               ...log("2026-12-12", 123),
+               ...log("2026-12-10", 123),
                createdAt: CUTOFF_EXCLUSIVE,
                updatedAt: CUTOFF_EXCLUSIVE,
             },
@@ -66,7 +66,7 @@ describe("exclusive UTC boundary and traceable time", () => {
       const e = oneDay();
       const row = e.participants[0].logs[0];
       row.seconds = 73;
-      row.updatedAt = "2026-12-13T23:59:59Z";
+      row.updatedAt = "2026-12-11T23:59:59Z";
       const frozen = buildAnnualReport(config, [e]);
       row.updatedAt = CUTOFF_EXCLUSIVE;
       row.seconds = 14400;
@@ -89,7 +89,7 @@ describe("exclusive UTC boundary and traceable time", () => {
       });
       expect(member.bestRecovery).toBeNull();
       expect(
-         buildAnnualReport(edition2026("2026-12-11", 3600), [e]).members.get(
+         buildAnnualReport(edition2026("2026-12-09", 3600), [e]).members.get(
             "A"
          )!.totalSeconds
       ).toBe(10800);
@@ -97,10 +97,10 @@ describe("exclusive UTC boundary and traceable time", () => {
    it("ignores deleted challenges and nonpositive durations, credit supersedes leave", () => {
       const e = empty();
       e.participants[0].logs.push(
-         log("2026-12-10", -7),
-         log("2026-12-11", 0),
-         log("2026-12-12", 9800, true),
-         log("2026-12-13", 0, true)
+         log("2026-12-08", -7),
+         log("2026-12-09", 0),
+         log("2026-12-10", 9800, true),
+         log("2026-12-11", 0, true)
       );
       const result = buildAnnualReport(config, [
          e,
@@ -118,17 +118,17 @@ describe("exclusive UTC boundary and traceable time", () => {
    });
    it("takes the earliest best day and earliest rolling seven-calendar-day peak", () => {
       const e = event("run", [
-         participant("A", [log("2026-12-07", 500), log("2026-12-09", 500)], {
-            enrolledAt: "2026-12-05T12:00:00Z",
+         participant("A", [log("2026-12-05", 500), log("2026-12-07", 500)], {
+            enrolledAt: "2026-12-03T12:00:00Z",
          }),
       ]);
       const a = buildAnnualReport(config, [e]).members.get("A")!;
       expect(a.bestWeek).toEqual({
-         start: "2026-12-05",
-         end: "2026-12-11",
+         start: "2026-12-03",
+         end: "2026-12-09",
          seconds: 1000,
       });
-      expect(a.bestDay?.date).toBe("2026-12-07");
+      expect(a.bestDay?.date).toBe("2026-12-05");
       expect(a.longestRun).toBe(1);
    });
    it("reconciles continuous day totals once per owner regardless of order", () => {
@@ -163,7 +163,7 @@ describe("exclusive UTC boundary and traceable time", () => {
    it("rejects ambiguous rows, timestamps, unsafe integers and cutoff drift", () => {
       expect(() => edition2026("2026-01-01", NaN)).toThrow();
       expect(() =>
-         buildAnnualReport({ ...config, through: "2026-12-14" }, [])
+         buildAnnualReport({ ...config, through: "2026-12-12" }, [])
       ).toThrow();
       const e = oneDay();
       const l = e.participants[0].logs[0];
@@ -177,7 +177,7 @@ describe("exclusive UTC boundary and traceable time", () => {
       );
       expect(() =>
          buildAnnualReport(config, [
-            { ...empty(), lockedAt: "2026-12-13T18:30:00" },
+            { ...empty(), lockedAt: "2026-12-11T18:30:00" },
          ])
       ).toThrow();
    });

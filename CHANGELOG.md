@@ -9,7 +9,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ### Yearly Wrapped statistics and cutoff verification [internal]
 
-Added an offline calculation and verification tool for the 2026 edition through December 13 UTC. It reconciles member and community time across overlapping challenges and checks settled outcomes separately. Member playback remains unpublished.
+Added an offline calculation and verification tool for the 2026 edition through December 11 UTC. It reconciles member and community time across overlapping challenges and checks settled outcomes separately. The verifier uses an isolated database client and withholds outcomes when leave or roster evidence is uncertain. Member playback remains unpublished.
 
 ## 2026-12-11
 
