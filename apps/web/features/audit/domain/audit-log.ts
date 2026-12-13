@@ -17,6 +17,7 @@ export type AuditEventType =
    | "HOUSE_IDENTITY_UPDATED"
    | "CHALLENGE_DELETED"
    | "ROSTER_EDIT"
+   | "ROSTER_RESET"
    | "ROSTER_AUTO_ASSIGNED"
    | "PARTICIPANT_WITHDRAWN"
    | "PARTICIPANT_REMOVED"
@@ -169,6 +170,8 @@ export function formatAuditActionHuman(action: AuditEventType): string {
          return "Challenge Deleted";
       case "ROSTER_EDIT":
          return "Team Roster Reassigned";
+      case "ROSTER_RESET":
+         return "All Team Assignments Reset";
       case "ROSTER_AUTO_ASSIGNED":
          return "Team Roster Auto-Assigned";
       case "PARTICIPANT_WITHDRAWN":

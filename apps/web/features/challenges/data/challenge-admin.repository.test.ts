@@ -11,6 +11,7 @@ import {
    listAllChallengesForAdmin,
    lockChallengeResults,
    reassignParticipantTeam,
+   resetChallengeTeams,
    removeChallengeParticipant,
    unlockChallengeResults,
    updateAdminChallenge,
@@ -38,6 +39,7 @@ vi.mock("@/core/db", () => {
       },
       challengeParticipant: {
          findUnique: vi.fn(),
+         findMany: vi.fn(),
          create: vi.fn(),
          update: vi.fn(),
          updateMany: vi.fn(),
@@ -1572,6 +1574,121 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             data: { teamId: null },
             include: { team: true, user: true },
          });
+      });
+   });
+
+   describe("resetChallengeTeams", () => {
+      it("unassigns all assigned participants and writes one grouped audit event", async () => {
+         vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+            { id: "c_1", title: "Midterm Marathon" },
+         ] as never);
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue([
+            {
+               id: "part_1",
+               teamId: "team_1",
+               team: { id: "team_1", name: "Bees" },
+               user: { displayName: "Alice", username: "alice" },
+            },
+            {
+               id: "part_2",
+               teamId: "team_2",
+               team: { id: "team_2", name: "Owls" },
+               user: { displayName: "Bob", username: "bob" },
+            },
+         ] as never);
+
+         const result = await resetChallengeTeams({
+            challengeId: "c_1",
+            admin: { id: "admin_1", username: "HostAdmin" },
+         });
+
+         expect(result).toEqual({ unassignedCount: 2 });
+         expect(prisma.challengeParticipant.findMany).toHaveBeenCalledWith({
+            where: { challengeId: "c_1", teamId: { not: null } },
+            include: { team: true, user: true },
+         });
+         expect(prisma.challengeParticipant.updateMany).toHaveBeenCalledWith({
+            where: { challengeId: "c_1", teamId: { not: null } },
+            data: { teamId: null },
+         });
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledTimes(1);
+         expect(auditRepo.recordAuditEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+               actorId: "admin_1",
+               actorUsername: "HostAdmin",
+               actionType: "ROSTER_RESET",
+               targetEntityId: "c_1",
+               targetEntityType: "CHALLENGE",
+               targetEntityName: "Midterm Marathon",
+               challengeId: "c_1",
+               previousValue: {
+                  assignedParticipantCount: 2,
+                  teamCount: 2,
+                  teams: [
+                     {
+                        teamId: "team_1",
+                        teamName: "Bees",
+                        members: [
+                           {
+                              participantId: "part_1",
+                              participantName: "Alice",
+                           },
+                        ],
+                     },
+                     {
+                        teamId: "team_2",
+                        teamName: "Owls",
+                        members: [
+                           {
+                              participantId: "part_2",
+                              participantName: "Bob",
+                           },
+                        ],
+                     },
+                  ],
+               },
+               newValue: {
+                  assignedParticipantCount: 0,
+                  unassignedParticipantCount: 2,
+                  teamId: null,
+                  teamName: "Not Assigned",
+               },
+               auditReason:
+                  "Reset team assignments for 2 participant(s) across 2 team(s); all are now unassigned.",
+            }),
+            { transactionClient: expect.anything() }
+         );
+      });
+
+      it("rejects resets after results have been locked", async () => {
+         vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([] as never);
+
+         await expect(
+            resetChallengeTeams({
+               challengeId: "c_1",
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).rejects.toThrow(
+            "Challenge was not found or its results are locked."
+         );
+
+         expect(prisma.challengeParticipant.findMany).not.toHaveBeenCalled();
+      });
+
+      it("does not issue an update or audit when everyone is already unassigned", async () => {
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue(
+            [] as never
+         );
+
+         await expect(
+            resetChallengeTeams({
+               challengeId: "c_1",
+               admin: { id: "admin_1", username: "HostAdmin" },
+            })
+         ).resolves.toEqual({ unassignedCount: 0 });
+
+         expect(prisma.challengeParticipant.updateMany).not.toHaveBeenCalled();
+         expect(auditRepo.recordAuditEvent).not.toHaveBeenCalled();
       });
    });
 

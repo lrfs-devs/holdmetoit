@@ -1006,6 +1006,95 @@ export async function reassignParticipantTeam(params: {
    return updatedParticipant;
 }
 
+export async function resetChallengeTeams(params: {
+   challengeId: string;
+   admin: { id: string; username: string };
+}): Promise<{ unassignedCount: number }> {
+   return prisma.$transaction(async (tx) => {
+      const challengeRows = await tx.$queryRaw<
+         Array<{ id: string; title: string }>
+      >`
+         SELECT "id", "title" FROM "Challenge"
+         WHERE "id" = ${params.challengeId}
+            AND "isDeleted" = false
+            AND "resultsLockedAt" IS NULL
+         FOR UPDATE
+      `;
+      const challenge = challengeRows[0];
+      if (!challenge) {
+         throw new Error("Challenge was not found or its results are locked.");
+      }
+
+      const assignedParticipants = await tx.challengeParticipant.findMany({
+         where: { challengeId: params.challengeId, teamId: { not: null } },
+         include: { team: true, user: true },
+      });
+      if (assignedParticipants.length === 0) {
+         return { unassignedCount: 0 };
+      }
+
+      await tx.challengeParticipant.updateMany({
+         where: { challengeId: params.challengeId, teamId: { not: null } },
+         data: { teamId: null },
+      });
+
+      const assignmentsByTeam = new Map<
+         string | null,
+         {
+            teamId: string | null;
+            teamName: string;
+            members: { participantId: string; participantName: string }[];
+         }
+      >();
+
+      for (const participant of assignedParticipants) {
+         const teamId = participant.teamId;
+         const teamAssignments = assignmentsByTeam.get(teamId) ?? {
+            teamId,
+            teamName: participant.team?.name ?? "Not Assigned",
+            members: [],
+         };
+         teamAssignments.members.push({
+            participantId: participant.id,
+            participantName:
+               participant.user?.displayName ||
+               participant.user?.username ||
+               "Participant",
+         });
+         assignmentsByTeam.set(teamId, teamAssignments);
+      }
+
+      const previousTeams = Array.from(assignmentsByTeam.values());
+      const unassignedCount = assignedParticipants.length;
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "ROSTER_RESET",
+            targetEntityId: challenge.id,
+            targetEntityType: "CHALLENGE",
+            targetEntityName: challenge.title,
+            challengeId: params.challengeId,
+            previousValue: {
+               assignedParticipantCount: unassignedCount,
+               teamCount: previousTeams.length,
+               teams: previousTeams,
+            },
+            newValue: {
+               assignedParticipantCount: 0,
+               unassignedParticipantCount: unassignedCount,
+               teamId: null,
+               teamName: "Not Assigned",
+            },
+            auditReason: `Reset team assignments for ${unassignedCount} participant(s) across ${previousTeams.length} team(s); all are now unassigned.`,
+         },
+         { transactionClient: tx }
+      );
+
+      return { unassignedCount };
+   });
+}
+
 export interface AdminUpdateParticipantTargetParams {
    challengeId: string;
    participantId: string;

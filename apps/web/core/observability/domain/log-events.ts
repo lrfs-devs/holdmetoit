@@ -26,6 +26,7 @@ export const logEvents = {
    challengeParticipantRemoved: "challenge.participant_removed",
    challengeParticipantWithdrew: "challenge.participant_withdrew",
    challengeParticipantReassigned: "challenge.participant_reassigned",
+   challengeTeamsReset: "challenge.teams_reset",
    challengeTargetOverridden: "challenge.target_overridden",
    challengeImageUploaded: "challenge.image_uploaded",
    challengeImageDiscarded: "challenge.image_discarded",
