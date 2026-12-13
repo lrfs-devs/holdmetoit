@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+   act,
    cleanup,
    fireEvent,
    render,
@@ -13,7 +14,11 @@ import {
    applyAutoTeamPresetAction,
    getAutoTeamPresetsAction,
 } from "@/features/challenges/api/auto-team.actions";
-import type { AutoTeamPreset } from "@/features/challenges/domain/auto-team-creation";
+import {
+   getAutoTeamPresetFingerprint,
+   type AutoTeamEligibleFormat,
+   type AutoTeamPreset,
+} from "@/features/challenges/domain/auto-team-creation";
 
 const refreshMock = vi.fn();
 
@@ -108,6 +113,7 @@ describe("AutoTeamModal", () => {
          ok: true,
          data: {
             challengeId: "chal-1",
+            format: "TEAM_VS_TEAM" as AutoTeamEligibleFormat,
             presets: [PRESET],
             teamColors: [
                { teamId: "team-1", color: "#123456" },
@@ -169,6 +175,10 @@ describe("AutoTeamModal", () => {
       expect(
          screen.getByTestId("auto-team-matrix-summary").textContent
       ).toContain("Preset auto-1 · Team Team B averages 60 min more per week");
+      expect(
+         screen.getByTestId("auto-team-matrix-member-p3").style
+            .gridTemplateColumns
+      ).toContain("140px");
    });
 
    it("renders three selectable Duo presets as compact pair cards", async () => {
@@ -176,6 +186,7 @@ describe("AutoTeamModal", () => {
          ok: true,
          data: {
             challengeId: "chal-1",
+            format: "DUOS" as AutoTeamEligibleFormat,
             presets: DUO_PRESETS,
             teamColors: Array.from({ length: 15 }, (_, index) => ({
                teamId: `duo-team-${index + 1}`,
@@ -233,8 +244,115 @@ describe("AutoTeamModal", () => {
          expect(applyAutoTeamPresetAction).toHaveBeenCalledWith({
             challengeId: "chal-1",
             presetIndex: 1,
+            format: "DUOS",
+            presetFingerprint: getAutoTeamPresetFingerprint(DUO_PRESETS[1]!),
          })
       );
+   });
+
+   it("shows the Duo enrollment state and leaves an empty response unselected", async () => {
+      vi.mocked(getAutoTeamPresetsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            challengeId: "chal-1",
+            format: "DUOS",
+            presets: [],
+            teamColors: [],
+            candidates: [DUO_CANDIDATES[0]!],
+         },
+      } as never);
+
+      renderModal();
+
+      expect(
+         await screen.findByText("Another participant must enroll")
+      ).toBeTruthy();
+      expect(
+         screen.getByText(/at least two eligible participants/)
+      ).toBeTruthy();
+      const applyButton = screen.getByRole("button", {
+         name: "Apply Preset 1",
+      });
+      expect(applyButton.getAttribute("disabled")).not.toBeNull();
+   });
+
+   it("retains the empty-roster message when there are no candidates", async () => {
+      vi.mocked(getAutoTeamPresetsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            challengeId: "chal-1",
+            format: "DUOS",
+            presets: [],
+            teamColors: [],
+            candidates: [],
+         },
+      } as never);
+
+      renderModal();
+
+      expect(
+         await screen.findByText("No unassigned participants to organize")
+      ).toBeTruthy();
+      expect(screen.queryByText("Another participant must enroll")).toBeNull();
+   });
+
+   it("clears a selected Duo preset when a reload starts and fails", async () => {
+      let resolveReload!: (
+         result: Awaited<ReturnType<typeof getAutoTeamPresetsAction>>
+      ) => void;
+      vi.mocked(getAutoTeamPresetsAction)
+         .mockResolvedValueOnce({
+            ok: true,
+            data: {
+               challengeId: "chal-1",
+               format: "DUOS",
+               presets: DUO_PRESETS,
+               teamColors: [],
+               candidates: DUO_CANDIDATES,
+            },
+         } as never)
+         .mockReturnValueOnce(
+            new Promise<Awaited<ReturnType<typeof getAutoTeamPresetsAction>>>(
+               (resolve) => {
+                  resolveReload = resolve;
+               }
+            )
+         );
+
+      const { rerender } = renderModal();
+      await screen.findByTestId("auto-team-duo-pair-0");
+      fireEvent.click(screen.getByTestId("auto-team-duo-preset-2"));
+      expect(
+         screen.getByRole("button", { name: "Apply Preset 3" })
+      ).toBeTruthy();
+
+      rerender(
+         <AutoTeamModal challengeId="chal-2" isOpen onOpenChange={vi.fn()} />
+      );
+      await screen.findByRole("status");
+      await waitFor(() =>
+         expect(
+            screen
+               .getByRole("button", { name: "Apply Preset 1" })
+               .getAttribute("disabled")
+         ).not.toBeNull()
+      );
+
+      await act(async () => {
+         resolveReload({
+            ok: false,
+            code: "LOAD_FAILED",
+            message: "Could not refresh presets.",
+         });
+      });
+      expect(
+         await screen.findByText("Could not refresh presets.")
+      ).toBeTruthy();
+      expect(
+         screen
+            .getByRole("button", { name: "Apply Preset 1" })
+            .getAttribute("disabled")
+      ).not.toBeNull();
    });
 
    it("marks the default selected preset", async () => {
@@ -270,6 +388,8 @@ describe("AutoTeamModal", () => {
          expect(applyAutoTeamPresetAction).toHaveBeenCalledWith({
             challengeId: "chal-1",
             presetIndex: 0,
+            format: "TEAM_VS_TEAM",
+            presetFingerprint: getAutoTeamPresetFingerprint(PRESET),
          })
       );
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));

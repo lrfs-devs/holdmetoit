@@ -6,6 +6,7 @@ import {
    buildAutoTeamPlan,
    calculateCaliberScoreSecondsPerDay,
    canAutoCreateTeams,
+   getAutoTeamPresetFingerprint,
    isAutoTeamFormatSupported,
    selectAutoTeamCandidates,
    summarizeAutoTeamHistory,
@@ -15,6 +16,90 @@ import {
 } from "./auto-team-creation";
 
 describe("auto team creation domain", () => {
+   describe("getAutoTeamPresetFingerprint", () => {
+      it("ignores assignment and participant ordering", () => {
+         const first: AutoTeamPreset = {
+            id: "auto-1",
+            assignments: [
+               {
+                  kind: "team",
+                  teamId: "team-1",
+                  teamName: "Team A",
+                  participantIds: ["p1", "p2"],
+               },
+               {
+                  kind: "team",
+                  teamId: "team-2",
+                  teamName: "Team B",
+                  participantIds: ["p3"],
+               },
+            ],
+         };
+         const reordered: AutoTeamPreset = {
+            id: "auto-2",
+            assignments: [
+               {
+                  kind: "team",
+                  teamId: "team-2",
+                  teamName: "Other display name",
+                  participantIds: ["p3"],
+               },
+               {
+                  kind: "team",
+                  teamId: "team-1",
+                  teamName: "Different display name",
+                  participantIds: ["p2", "p1"],
+               },
+            ],
+         };
+
+         expect(getAutoTeamPresetFingerprint(reordered)).toBe(
+            getAutoTeamPresetFingerprint(first)
+         );
+      });
+
+      it("changes when a participant is assigned to a different team", () => {
+         const original: AutoTeamPreset = {
+            id: "auto-1",
+            assignments: [
+               {
+                  kind: "team",
+                  teamId: "team-1",
+                  teamName: "Team A",
+                  participantIds: ["p1"],
+               },
+               {
+                  kind: "team",
+                  teamId: "team-2",
+                  teamName: "Team B",
+                  participantIds: ["p2"],
+               },
+            ],
+         };
+         const changed: AutoTeamPreset = {
+            ...original,
+            assignments: [
+               {
+                  kind: "team",
+                  teamId: "team-1",
+                  teamName: "Team A",
+                  participantIds: [],
+               },
+               {
+                  kind: "team",
+                  teamId: "team-2",
+                  teamName: "Team B",
+                  participantIds: ["p1", "p2"],
+               },
+            ],
+         };
+
+         expect(getAutoTeamPresetFingerprint(changed)).not.toBe(
+            getAutoTeamPresetFingerprint(original)
+         );
+      });
+   });
+
    describe("isAutoTeamFormatSupported", () => {
       it("accepts TEAM_VS_TEAM and DUOS", () => {
          expect(isAutoTeamFormatSupported("TEAM_VS_TEAM")).toBe(true);
@@ -270,6 +355,82 @@ describe("auto team creation domain", () => {
             ["p3", "team-2"],
             ["p4", "team-2"],
          ]);
+      });
+
+      it("uses the full average range and summarizes every team for 3+ teams", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: [
+               {
+                  id: "auto-1",
+                  assignments: [
+                     {
+                        kind: "team",
+                        teamId: "team-1",
+                        teamName: "A",
+                        participantIds: ["p1"],
+                     },
+                     {
+                        kind: "team",
+                        teamId: "team-2",
+                        teamName: "B",
+                        participantIds: ["p2"],
+                     },
+                     {
+                        kind: "team",
+                        teamId: "team-3",
+                        teamName: "C",
+                        participantIds: ["p3"],
+                     },
+                  ],
+               },
+            ],
+            candidates: [
+               { participantId: "p1", targetSeconds: 3_600, name: "A" },
+               { participantId: "p2", targetSeconds: 5_400, name: "B" },
+               { participantId: "p3", targetSeconds: 10_800, name: "C" },
+            ],
+         });
+
+         const preset = matrix.presets[0]!;
+         expect(preset.gapMinutes).toBe(120);
+         expect(preset.gapLabel).toBe("120 min gap");
+         expect(preset.summary).toBe(
+            "Preset auto-1 · Team A averages 01:00:00 per week; Team B averages 01:30:00 per week; Team C averages 03:00:00 per week"
+         );
+      });
+
+      it("shows an exact sub-minute gap instead of calling it even", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: [
+               {
+                  id: "auto-1",
+                  assignments: [
+                     {
+                        kind: "team",
+                        teamId: "team-1",
+                        teamName: "A",
+                        participantIds: ["p1"],
+                     },
+                     {
+                        kind: "team",
+                        teamId: "team-2",
+                        teamName: "B",
+                        participantIds: ["p2"],
+                     },
+                  ],
+               },
+            ],
+            candidates: [
+               { participantId: "p1", targetSeconds: 3_600, name: "A" },
+               { participantId: "p2", targetSeconds: 3_630, name: "B" },
+            ],
+         });
+
+         const preset = matrix.presets[0]!;
+         expect(preset.gapLabel).toBe("30 sec gap");
+         expect(preset.summary).toBe(
+            "Preset auto-1 · Team B averages 30 sec more per week"
+         );
       });
 
       it("uses Even split when team averages match", () => {

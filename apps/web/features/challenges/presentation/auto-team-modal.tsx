@@ -19,7 +19,9 @@ import {
 } from "@/features/challenges/api/auto-team.actions";
 import {
    buildAutoTeamMatrix,
+   getAutoTeamPresetFingerprint,
    type AutoTeamCandidateInput,
+   type AutoTeamEligibleFormat,
    type AutoTeamMatrix,
    type AutoTeamPreset,
 } from "@/features/challenges/domain/auto-team-creation";
@@ -33,7 +35,7 @@ interface AutoTeamModalProps {
 }
 
 function matrixColumnTemplateCount(presets: AutoTeamMatrix["presets"]) {
-   return `minmax(0,1fr) 104px 96px 104px repeat(${presets.length}, 156px)`;
+   return `minmax(140px,1fr) 104px 96px 104px repeat(${presets.length}, 156px)`;
 }
 
 /** Admin dialog that shows the member x preset matrix and applies a selection. */
@@ -45,6 +47,7 @@ export function AutoTeamModal({
    const router = useRouter();
    const [presets, setPresets] = useState<AutoTeamPreset[]>([]);
    const [candidates, setCandidates] = useState<AutoTeamCandidateInput[]>([]);
+   const [format, setFormat] = useState<AutoTeamEligibleFormat | null>(null);
    const [teamColors, setTeamColors] = useState<
       Array<{ teamId: string; color: string | null }>
    >([]);
@@ -62,6 +65,11 @@ export function AutoTeamModal({
       let cancelled = false;
       setIsLoading(true);
       setErrorMsg(null);
+      setSelectedPresetIndex(null);
+      setFormat(null);
+      setPresets([]);
+      setCandidates([]);
+      setTeamColors([]);
 
       getAutoTeamPresetsAction({ challengeId })
          .then((result) => {
@@ -71,19 +79,28 @@ export function AutoTeamModal({
                   result.ok ? "No presets available." : result.message
                );
                setPresets([]);
+               setCandidates([]);
+               setTeamColors([]);
+               setFormat(null);
+               setSelectedPresetIndex(null);
                setIsLoading(false);
                return;
             }
             setPresets(result.data.presets);
             setCandidates(result.data.candidates);
             setTeamColors(result.data.teamColors);
-            setSelectedPresetIndex(0);
+            setFormat(result.data.format);
+            setSelectedPresetIndex(result.data.presets.length > 0 ? 0 : null);
             setIsLoading(false);
          })
          .catch(() => {
             if (cancelled) return;
             setErrorMsg("Could not load auto team presets.");
             setPresets([]);
+            setCandidates([]);
+            setTeamColors([]);
+            setFormat(null);
+            setSelectedPresetIndex(null);
             setIsLoading(false);
          });
 
@@ -107,8 +124,13 @@ export function AutoTeamModal({
          ),
       [teamColors]
    );
-   const isDuoMode = matrix?.presets[0]?.kind === "duo";
-   const selectedPreset = matrix?.presets[selectedPresetIndex ?? 0];
+   const isDuoMode = format === "DUOS" || matrix?.presets[0]?.kind === "duo";
+   const selectedPreset =
+      selectedPresetIndex == null
+         ? undefined
+         : matrix?.presets[selectedPresetIndex];
+   const selectedAssignmentPreset =
+      selectedPresetIndex == null ? undefined : presets[selectedPresetIndex];
 
    const handleOpenChange = (open: boolean) => {
       if (isPending) return;
@@ -116,11 +138,24 @@ export function AutoTeamModal({
    };
 
    const handleApply = () => {
-      if (selectedPresetIndex == null || isPending) return;
+      if (
+         isLoading ||
+         errorMsg ||
+         selectedPresetIndex == null ||
+         !selectedAssignmentPreset ||
+         !format ||
+         isPending
+      ) {
+         return;
+      }
       startTransition(async () => {
          const result = await applyAutoTeamPresetAction({
             challengeId,
             presetIndex: selectedPresetIndex,
+            format,
+            presetFingerprint: getAutoTeamPresetFingerprint(
+               selectedAssignmentPreset
+            ),
          });
 
          if (!result.ok) {
@@ -206,13 +241,38 @@ export function AutoTeamModal({
 
                {!isLoading && !errorMsg && presets.length === 0 && (
                   <div className="rounded-xl border border-border-default bg-surface-nested p-4 text-sm text-text-secondary">
-                     <p className="font-semibold text-text-primary">
-                        No unassigned participants to organize
-                     </p>
-                     <p className="mt-1 text-text-tertiary">
-                        Assign eligible participants to this challenge first,
-                        then reopen auto team creation.
-                     </p>
+                     {candidates.length === 0 ? (
+                        <>
+                           <p className="font-semibold text-text-primary">
+                              No unassigned participants to organize
+                           </p>
+                           <p className="mt-1 text-text-tertiary">
+                              Assign eligible participants to this challenge
+                              first, then reopen auto team creation.
+                           </p>
+                        </>
+                     ) : format === "DUOS" && candidates.length === 1 ? (
+                        <>
+                           <p className="font-semibold text-text-primary">
+                              Another participant must enroll
+                           </p>
+                           <p className="mt-1 text-text-tertiary">
+                              Duo auto-creation needs at least two eligible
+                              participants. Reopen it after another participant
+                              enrolls.
+                           </p>
+                        </>
+                     ) : (
+                        <>
+                           <p className="font-semibold text-text-primary">
+                              No auto-team presets available
+                           </p>
+                           <p className="mt-1 text-text-tertiary">
+                              Eligible participants could not be grouped with
+                              the current team configuration.
+                           </p>
+                        </>
+                     )}
                   </div>
                )}
 
@@ -468,17 +528,12 @@ export function AutoTeamModal({
                            </div>
                         ))}
                      </div>
-                     {matrix.presets.length > 0 && (
+                     {selectedPreset && (
                         <p
                            data-testid="auto-team-matrix-summary"
                            className="text-xs text-text-tertiary"
                         >
-                           {
-                              matrix.presets[
-                                 (selectedPresetIndex ?? 0) %
-                                    matrix.presets.length
-                              ]?.summary
-                           }
+                           {selectedPreset.summary}
                         </p>
                      )}
                   </div>
@@ -498,7 +553,14 @@ export function AutoTeamModal({
                <Button
                   type="button"
                   onClick={handleApply}
-                  disabled={isPending || selectedPresetIndex == null}
+                  disabled={
+                     isPending ||
+                     isLoading ||
+                     Boolean(errorMsg) ||
+                     selectedPresetIndex == null ||
+                     !selectedAssignmentPreset ||
+                     !format
+                  }
                   className="min-h-11 w-full sm:w-auto"
                >
                   {isPending

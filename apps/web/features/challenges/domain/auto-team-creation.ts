@@ -72,6 +72,22 @@ export interface AutoTeamPreset {
    assignments: AutoTeamAssignment[];
 }
 
+export function getAutoTeamPresetFingerprint(preset: AutoTeamPreset): string {
+   const canonicalAssignments = preset.assignments
+      .map((assignment) => ({
+         kind: assignment.kind,
+         teamId: assignment.teamId,
+         participantIds: [...assignment.participantIds].sort(),
+      }))
+      .sort((left, right) => {
+         const leftKey = JSON.stringify(left);
+         const rightKey = JSON.stringify(right);
+         return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+      });
+
+   return JSON.stringify(canonicalAssignments);
+}
+
 export type AutoTeamCreationErrorCode =
    "SOLOS_NOT_SUPPORTED" | "TEAM_COUNT_INVALID";
 
@@ -743,30 +759,19 @@ function groupPresetTeams(
    );
 }
 
-function calculateTeamAverageGapMinutes(teams: AutoTeamMatrixTeam[]): number {
+function calculateTeamAverageGapSeconds(teams: AutoTeamMatrixTeam[]): number {
    if (teams.length < 2) {
       return 0;
    }
 
-   let minDiff = Number.POSITIVE_INFINITY;
-   for (let i = 0; i < teams.length; i += 1) {
-      for (let j = i + 1; j < teams.length; j += 1) {
-         const diff = Math.abs(
-            teams[i]!.averageTargetSeconds - teams[j]!.averageTargetSeconds
-         );
-         if (diff < minDiff) {
-            minDiff = diff;
-         }
-      }
-   }
-
-   return Math.round(minDiff / 60);
+   const averages = teams.map((team) => team.averageTargetSeconds);
+   return Math.max(...averages) - Math.min(...averages);
 }
 
 function presetSummaryText(
    preset: AutoTeamPreset,
    teams: AutoTeamMatrixTeam[],
-   gapMinutes: number | null,
+   gapSeconds: number | null,
    duos: AutoTeamMatrixDuo[]
 ): string {
    if (duos.length > 0) {
@@ -780,7 +785,15 @@ function presetSummaryText(
       return `Preset ${preset.id} · ${duos.length} pairs · Duo team average range ${rangeLabel} per week`;
    }
 
-   if (gapMinutes === 0) {
+   if (teams.length > 2) {
+      const teamSummaries = teams.map(
+         (team) =>
+            `Team ${team.teamName} averages ${team.averageLabel} per week`
+      );
+      return `Preset ${preset.id} · ${teamSummaries.join("; ")}`;
+   }
+
+   if (gapSeconds === 0) {
       return `Preset ${preset.id} · both teams average ${teams[0]?.averageLabel ?? "0:00:00"} per week`;
    }
 
@@ -791,7 +804,11 @@ function presetSummaryText(
       }
    }
 
-   return `Preset ${preset.id} · Team ${higher.teamName} averages ${gapMinutes} min more per week`;
+   const gapLabel =
+      gapSeconds !== null && gapSeconds < 60
+         ? `${gapSeconds} sec`
+         : `${Math.round((gapSeconds ?? 0) / 60)} min`;
+   return `Preset ${preset.id} · Team ${higher.teamName} averages ${gapLabel} more per week`;
 }
 
 /**
@@ -855,9 +872,11 @@ export function buildAutoTeamMatrix(input: {
          ];
       });
       const isDuoPreset = duoAssignments.length > 0;
-      const gapMinutes = isDuoPreset
+      const gapSeconds = isDuoPreset
          ? null
-         : calculateTeamAverageGapMinutes(teams);
+         : calculateTeamAverageGapSeconds(teams);
+      const gapMinutes =
+         gapSeconds === null ? null : Math.round(gapSeconds / 60);
 
       return {
          id: preset.id,
@@ -868,10 +887,12 @@ export function buildAutoTeamMatrix(input: {
          gapMinutes,
          gapLabel: isDuoPreset
             ? `${duos.length} pairs`
-            : gapMinutes === 0
+            : gapSeconds === 0
               ? "Even split"
-              : `${gapMinutes} min gap`,
-         summary: presetSummaryText(preset, teams, gapMinutes, duos),
+              : gapSeconds !== null && gapSeconds < 60
+                ? `${gapSeconds} sec gap`
+                : `${gapMinutes} min gap`,
+         summary: presetSummaryText(preset, teams, gapSeconds, duos),
       };
    });
 

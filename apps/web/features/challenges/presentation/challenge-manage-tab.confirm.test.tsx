@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+   act,
+   cleanup,
+   fireEvent,
+   render,
+   screen,
+   waitFor,
+} from "@testing-library/react";
 import { ChallengeManageTab } from "./challenge-manage-tab";
-import { deleteChallengeAction } from "@/features/challenges/api/challenge-admin.actions";
+import {
+   deleteChallengeAction,
+   resetChallengeTeamsAction,
+} from "@/features/challenges/api/challenge-admin.actions";
 import type {
    ChallengeScoreboardViewModel,
    ScoreboardStandingEntry,
@@ -45,6 +55,7 @@ vi.mock("@/features/challenges/api/challenge-admin.actions", () => ({
    kickoffChallengeAction: vi.fn(),
    lockChallengeResultsAction: vi.fn(),
    reassignParticipantTeamAction: vi.fn(),
+   resetChallengeTeamsAction: vi.fn(),
    removeChallengeParticipantAction: vi.fn(),
    unlockChallengeResultsAction: vi.fn(),
    updateChallengeAction: vi.fn(),
@@ -128,6 +139,10 @@ describe("ChallengeManageTab confirm dialogs", () => {
       vi.mocked(deleteChallengeAction).mockResolvedValue({
          ok: true,
       } as any);
+      vi.mocked(resetChallengeTeamsAction).mockResolvedValue({
+         ok: true,
+         data: { unassignedCount: 1 },
+      } as any);
    });
 
    it("opens the delete confirmation and calls the action on confirm", async () => {
@@ -142,6 +157,69 @@ describe("ChallengeManageTab confirm dialogs", () => {
       );
 
       expect(deleteChallengeAction).toHaveBeenCalledWith("chal-manage-1");
+   });
+
+   it("keeps the reset dialog and progress visible until reset succeeds", async () => {
+      let resolveReset!: (
+         result: Awaited<ReturnType<typeof resetChallengeTeamsAction>>
+      ) => void;
+      vi.mocked(resetChallengeTeamsAction).mockReturnValue(
+         new Promise<Awaited<ReturnType<typeof resetChallengeTeamsAction>>>(
+            (resolve) => {
+               resolveReset = resolve;
+            }
+         )
+      );
+
+      render(createElement(ChallengeManageTab, { challenge: mockChallenge }));
+
+      fireEvent.click(screen.getByTestId("manage-reset-teams-button"));
+      await screen.findByText("Reset all team assignments?");
+      fireEvent.click(screen.getByTestId("manage-reset-teams-confirm"));
+
+      expect(resetChallengeTeamsAction).toHaveBeenCalledWith({
+         challengeId: "chal-manage-1",
+      });
+      expect(screen.getByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByText("Resetting teams…")).toBeTruthy();
+      expect(
+         screen
+            .getByTestId("manage-reset-teams-confirm")
+            .getAttribute("disabled")
+      ).not.toBeNull();
+      expect(
+         screen
+            .getByTestId("manage-reset-teams-confirm")
+            .querySelector("svg")
+            ?.classList.contains("animate-spin")
+      ).toBe(true);
+
+      await act(async () => {
+         resolveReset({ ok: true, data: { unassignedCount: 1 } });
+      });
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+   });
+
+   it("shows reset failures inside the open confirmation dialog", async () => {
+      vi.mocked(resetChallengeTeamsAction).mockResolvedValue({
+         ok: false,
+         code: "RESET_FAILED",
+         message: "Team assignments could not be reset.",
+      } as any);
+
+      render(createElement(ChallengeManageTab, { challenge: mockChallenge }));
+
+      fireEvent.click(screen.getByTestId("manage-reset-teams-button"));
+      await screen.findByText("Reset all team assignments?");
+      fireEvent.click(screen.getByTestId("manage-reset-teams-confirm"));
+
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toContain(
+         "Team assignments could not be reset."
+      );
+      expect(screen.getByRole("alertdialog")).toBeTruthy();
+      expect(resetChallengeTeamsAction).toHaveBeenCalledTimes(1);
    });
 
    it("does not delete when the confirmation is cancelled", async () => {
