@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-13
+
+### Yearly Wrapped statistics and cutoff verification [internal]
+
+Added an offline calculation and verification tool for the 2026 edition through December 13 UTC. It reconciles member and community time across overlapping challenges and checks settled outcomes separately. Member playback remains unpublished.
+
 ## 2026-12-11
 
 ### Profile Overview default tab & daily study activity heatmap [user]

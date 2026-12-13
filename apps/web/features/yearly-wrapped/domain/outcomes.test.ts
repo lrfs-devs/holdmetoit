@@ -1,0 +1,167 @@
+import { describe, it, expect } from "vitest";
+import { buildAnnualReport } from "./annual-facts";
+import { CUTOFF_EXCLUSIVE } from "./edition";
+import {
+   comeback,
+   config,
+   longHistory,
+   repeatedPartners,
+   tiedTeams,
+   participant,
+   HOUR,
+   log,
+} from "../test/fixtures";
+
+describe("independent event outcomes", () => {
+   it("caps only event credit at the declared target, shares first and respects pardons", () => {
+      const e = tiedTeams();
+      const r = buildAnnualReport(config, [e]);
+      for (const id of ["A", "B", "C"])
+         expect(r.members.get(id)?.events[0].team).toBe("shared-first");
+      expect(r.members.get("D")?.events[0].team).toBe("none");
+      expect(r.members.get("A")).toMatchObject({
+         unpardonedCount: 0,
+         totalSeconds: 25200,
+         targetsMet: 1,
+         verifiedTasksDone: null,
+      });
+      e.capAtTarget = false;
+      expect(
+         buildAnnualReport(config, [e]).members.get("C")?.events[0].team
+      ).toBe("other");
+   });
+   it("uses locked daily settings and separates reached targets from a team loss", () => {
+      const e = tiedTeams();
+      e.lockedDailyCap = 5 * HOUR;
+      e.participants[2].targetSeconds = 5 * HOUR;
+      e.participants[2].tasksAtLock = { done: 2, total: 3 };
+      e.participants[2].punishment = { pardoned: false };
+      const c = buildAnnualReport(config, [e]).members.get("C")!;
+      expect(c.events[0]).toMatchObject({
+         targetMet: true,
+         team: "other",
+         tasks: { done: 2, total: 3 },
+      });
+      expect(c).toMatchObject({
+         totalSeconds: 36000,
+         unpardonedCount: 1,
+         verifiedTasksDone: 2,
+      });
+      e.participants[2].excused = true;
+      expect(
+         buildAnnualReport(config, [e]).members.get("C")!.unpardonedCount
+      ).toBe(0);
+   });
+   it("keeps pre-withdrawal credit for annual and team totals only", () => {
+      const e = tiedTeams();
+      const p = e.participants[1];
+      p.isWithdrawn = true;
+      p.withdrawalAt = "2026-12-10T10:00:00Z";
+      p.logs.push(log("2026-12-11", 3600));
+      const r = buildAnnualReport(config, [e]);
+      expect(r.members.get("B")).toMatchObject({
+         totalSeconds: 14400,
+         partners: [],
+         unpardonedCount: null,
+         events: [{ result: "withdrawn", team: null, targetMet: null }],
+      });
+      expect(r.members.get("A")).toMatchObject({
+         partners: [],
+         events: [{ team: "shared-first" }],
+      });
+   });
+   it("groups repeated teammates, preserves tied partners and ignores deleted teams", () => {
+      const events = repeatedPartners();
+      for (const e of events)
+         e.participants.push(
+            participant("AA", [], { teamId: "red" }),
+            participant("gone", [], { teamId: "deleted" })
+         );
+      const r = buildAnnualReport(config, events);
+      expect(r.members.get("A")!.partners).toEqual(
+         ["AA", "B"].map((memberRef) => ({
+            memberRef,
+            sharedEventKeys: ["one", "two"],
+         }))
+      );
+      expect(r.members.get("gone")!.events[0].team).toBeNull();
+      expect(r.members.get("gone")!.partners).toEqual([]);
+      expect(
+         buildAnnualReport(config, [comeback()]).members.get("A")!.events[0]
+            .team
+      ).toBe("none");
+   });
+   it("does not infer missing lock settings, late locks, or altered lock evidence", () => {
+      for (const e of [
+         { ...comeback(), lockedDailyCap: null },
+         { ...comeback(), capAtTarget: null },
+         { ...comeback(), lockedAt: CUTOFF_EXCLUSIVE },
+         comeback(),
+      ]) {
+         if (
+            e.lockedDailyCap &&
+            e.capAtTarget &&
+            e.lockedAt !== CUTOFF_EXCLUSIVE
+         )
+            e.participants[0].logs[0].updatedAt = "2026-12-13T17:00:00Z";
+         expect(buildAnnualReport(config, [e]).members.get("A")).toMatchObject({
+            totalSeconds: 43200,
+            bestRecovery: null,
+            targetsMet: 0,
+            events: [{ targetMet: null, team: null }],
+         });
+      }
+   });
+   it("removes leave from pace and breaks tied gaps by earliest date then finish and key", () => {
+      const e = comeback();
+      const p = e.participants[0];
+      p.logs = [
+         log("2026-12-10", HOUR),
+         log("2026-12-11", 0, true),
+         log("2026-12-12", 4 * HOUR),
+         log("2026-12-13", 7 * HOUR),
+      ];
+      const r = buildAnnualReport(config, [
+         e,
+         { ...e, key: "a", endAt: "2026-12-13T15:30:00Z" },
+         { ...e, key: "b" },
+      ]).members.get("A")!;
+      expect(r.recoveryCount).toBe(3);
+      expect(r.bestRecovery).toMatchObject({
+         challengeKey: "b",
+         gapDate: "2026-12-10",
+         gapSeconds: 10800,
+      });
+      expect(r.bestRecovery?.points.map((d) => d.paceSeconds)).toEqual([
+         14400, 28800, 43200,
+      ]);
+      expect(r.longestRun).toBe(2);
+   });
+   it("uses six non-overlapping comparable events and floors each daily cohort once", () => {
+      const events = longHistory();
+      const result = () =>
+         buildAnnualReport(config, events).members.get("A")!.growth;
+      expect(result()).toEqual({
+         firstDailySeconds: 10800,
+         latestDailySeconds: 14400,
+      });
+      events[0].participants[0].logs[0].seconds += 5;
+      expect(result()?.firstDailySeconds).toBe(10800);
+      events[0].format = "DUOS";
+      expect(result()).toBeNull();
+      events[0] = { ...events[1], key: "overlap" };
+      expect(result()).toBeNull();
+      events.shift();
+      expect(result()).toBeNull();
+   });
+   it("suppresses a zero baseline or a decline", () => {
+      for (const hours of [0, 9]) {
+         const events = longHistory();
+         for (const e of events.slice(0, 3))
+            e.participants[0].logs[0].seconds = hours * HOUR;
+         expect(
+            buildAnnualReport(config, events).members.get("A")!.growth
+         ).toBeNull();
+      }
+   });
+});
