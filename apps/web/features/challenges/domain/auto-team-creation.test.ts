@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
    AutoTeamCreationError,
+   buildAutoTeamMatrix,
    buildAutoTeamPlan,
    calculateCaliberScoreSecondsPerDay,
    canAutoCreateTeams,
@@ -9,6 +10,7 @@ import {
    selectAutoTeamCandidates,
    summarizeAutoTeamHistory,
    type AutoTeamEligibleFormat,
+   type AutoTeamPreset,
    type AutoTeamHistoricalBattleInput,
 } from "./auto-team-creation";
 
@@ -165,6 +167,221 @@ describe("auto team creation domain", () => {
       });
    });
 
+   describe("buildAutoTeamMatrix", () => {
+      const PRESETS: AutoTeamPreset[] = [
+         {
+            id: "auto-1",
+            assignments: [
+               {
+                  kind: "team",
+                  teamId: "team-1",
+                  teamName: "Team A",
+                  participantIds: ["p1", "p2"],
+               },
+               {
+                  kind: "team",
+                  teamId: "team-2",
+                  teamName: "Team B",
+                  participantIds: ["p3", "p4"],
+               },
+            ],
+         },
+      ];
+
+      const CANDIDATES = [
+         {
+            participantId: "p1",
+            targetSeconds: 7_200,
+            name: "A",
+            recentBattles: [
+               {
+                  challengeId: "b1",
+                  title: "Battle one",
+                  startAt: "2026-01-01T00:00:00.000Z",
+                  endAt: "2026-01-02T00:00:00.000Z",
+                  targetSeconds: 3_600,
+                  countedStudySeconds: 3_600,
+                  challengeDays: 1,
+                  averageDailyStudySeconds: 3_600,
+               },
+            ],
+         },
+         { participantId: "p2", targetSeconds: 3_600, name: "B" },
+         { participantId: "p3", targetSeconds: 1_800, name: "C" },
+         { participantId: "p4", targetSeconds: 900, name: "D" },
+      ];
+
+      it("sorts members by weekly target desc and computes daily targets", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: PRESETS,
+            candidates: CANDIDATES,
+         });
+         expect(matrix.members.map((m) => m.participantId)).toEqual([
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+         ]);
+         expect(matrix.members[0]).toMatchObject({
+            name: "A",
+            weeklyTargetSeconds: 7_200,
+            dailyTargetSeconds: 1_029,
+            recentBattles: 1,
+         });
+         expect(matrix.members[3]).toMatchObject({
+            dailyTargetSeconds: 129,
+         });
+      });
+
+      it("groups preset teams, computes averages and the gap chip", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: PRESETS,
+            candidates: CANDIDATES,
+         });
+         expect(matrix.presets).toHaveLength(1);
+         const preset = matrix.presets[0]!;
+         expect(preset.id).toBe("auto-1");
+         expect(preset.teams).toEqual([
+            {
+               teamId: "team-1",
+               teamName: "Team A",
+               averageTargetSeconds: 5_400,
+               averageLabel: "01:30:00",
+            },
+            {
+               teamId: "team-2",
+               teamName: "Team B",
+               averageTargetSeconds: 1350,
+               averageLabel: "00:22:30",
+            },
+         ]);
+         expect(preset.gapMinutes).toBe(68);
+         expect(preset.gapLabel).toBe("68 min gap");
+         expect(preset.summary).toBe(
+            "Preset auto-1 · Team Team A averages 68 min more per week"
+         );
+         expect(
+            [...preset.memberTeamIdByParticipant.entries()].filter(
+               ([, teamId]) => teamId !== null
+            )
+         ).toEqual([
+            ["p1", "team-1"],
+            ["p2", "team-1"],
+            ["p3", "team-2"],
+            ["p4", "team-2"],
+         ]);
+      });
+
+      it("uses Even split when team averages match", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: [
+               {
+                  id: "auto-1",
+                  assignments: [
+                     {
+                        kind: "team",
+                        teamId: "team-1",
+                        teamName: "A",
+                        participantIds: ["p1"],
+                     },
+                     {
+                        kind: "team",
+                        teamId: "team-2",
+                        teamName: "B",
+                        participantIds: ["p2"],
+                     },
+                  ],
+               },
+            ],
+            candidates: [
+               { participantId: "p1", targetSeconds: 3_600, name: "A" },
+               { participantId: "p2", targetSeconds: 3_600, name: "B" },
+            ],
+         });
+         const preset = matrix.presets[0]!;
+         expect(preset.gapLabel).toBe("Even split");
+         expect(preset.summary).toBe(
+            "Preset auto-1 · both teams average 01:00:00 per week"
+         );
+      });
+
+      it("builds Duo pair details and a target-range summary", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: [
+               {
+                  id: "auto-1",
+                  assignments: [
+                     {
+                        kind: "duo",
+                        teamId: "team-1",
+                        teamName: "Duo A",
+                        participantIds: ["p1", "p2"],
+                     },
+                     {
+                        kind: "duo",
+                        teamId: "team-2",
+                        teamName: "Duo B",
+                        participantIds: ["p3", "p4"],
+                     },
+                  ],
+               },
+            ],
+            candidates: CANDIDATES,
+         });
+
+         const preset = matrix.presets[0]!;
+         expect(preset.kind).toBe("duo");
+         expect(preset.gapMinutes).toBeNull();
+         expect(preset.gapLabel).toBe("2 pairs");
+         expect(preset.duos).toEqual([
+            expect.objectContaining({
+               teamId: "team-1",
+               teamName: "Duo A",
+               averageTargetSeconds: 5_400,
+               averageLabel: "01:30:00",
+               members: [
+                  expect.objectContaining({ participantId: "p1", name: "A" }),
+                  expect.objectContaining({ participantId: "p2", name: "B" }),
+               ],
+            }),
+            expect.objectContaining({
+               teamId: "team-2",
+               teamName: "Duo B",
+               averageTargetSeconds: 1_350,
+               averageLabel: "00:22:30",
+            }),
+         ]);
+         expect(preset.summary).toBe(
+            "Preset auto-1 · 2 pairs · Duo team average range 00:22:30–01:30:00 per week"
+         );
+      });
+
+      it("maps members missing from a preset to null", () => {
+         const matrix = buildAutoTeamMatrix({
+            presets: [
+               {
+                  id: "auto-1",
+                  assignments: [
+                     {
+                        kind: "team",
+                        teamId: "team-1",
+                        teamName: "A",
+                        participantIds: ["p1"],
+                     },
+                  ],
+               },
+            ],
+            candidates: [
+               { participantId: "p1", targetSeconds: 3_600, name: "A" },
+               { participantId: "p2", targetSeconds: 3_600, name: "B" },
+            ],
+         });
+         expect(
+            matrix.presets[0]!.memberTeamIdByParticipant.get("p2") ?? null
+         ).toBeNull();
+      });
+   });
+
    describe("buildAutoTeamPlan", () => {
       const teams = [
          { teamId: "team-1", name: "Team A", maxMembers: null },
@@ -225,7 +442,7 @@ describe("auto team creation domain", () => {
          }
       });
 
-      it("pairs duos by caliber score rather than declared target", () => {
+      it("offers unique Duo pairing alternatives ranked by caliber balance", () => {
          const candidates = [
             {
                participantId: "p1",
@@ -258,7 +475,7 @@ describe("auto team creation domain", () => {
             teams,
          });
 
-         expect(presets).toHaveLength(1);
+         expect(presets).toHaveLength(2);
          expect(presets[0]!.assignments).toHaveLength(2);
          expect(presets[0]!.assignments).toEqual([
             expect.objectContaining({
@@ -270,6 +487,48 @@ describe("auto team creation domain", () => {
                participantIds: ["p2", "p3"],
             }),
          ]);
+      });
+
+      it("generates three unique complete presets for a 30-member Duo roster", () => {
+         const candidates = Array.from({ length: 30 }, (_, index) => ({
+            participantId: `p${String(index + 1).padStart(2, "0")}`,
+            targetSeconds: (index + 1) * 3_600,
+            name: `Member ${index + 1}`,
+            caliberScoreSecondsPerDay: (index + 1) * 600,
+         }));
+         const duoTeams = Array.from({ length: 15 }, (_, index) => ({
+            teamId: `duo-${index + 1}`,
+            name: `Duo ${index + 1}`,
+            maxMembers: 2,
+         }));
+
+         const presets = buildAutoTeamPlan({
+            format: "DUOS",
+            candidates,
+            teams: duoTeams,
+         });
+
+         expect(presets).toHaveLength(3);
+         const pairingSignatures = new Set<string>();
+         for (const preset of presets) {
+            expect(preset.assignments).toHaveLength(15);
+            const assigned = preset.assignments.flatMap((assignment) =>
+               assignment.kind === "duo" ? assignment.participantIds : []
+            );
+            expect(assigned).toHaveLength(30);
+            expect(new Set(assigned).size).toBe(30);
+            pairingSignatures.add(
+               preset.assignments
+                  .map((assignment) =>
+                     assignment.kind === "duo"
+                        ? [...assignment.participantIds].sort().join(":")
+                        : ""
+                  )
+                  .sort()
+                  .join("|")
+            );
+         }
+         expect(pairingSignatures.size).toBe(3);
       });
 
       it("leaves the median unassigned for an odd number of duos", () => {

@@ -5,6 +5,7 @@ import {
 import {
    capChallengeTargetSeconds,
    capDailyStudySeconds,
+   formatSecondsToClock,
 } from "@/features/study-logs/domain/duration";
 
 export type AutoTeamEligibleFormat = "TEAM_VS_TEAM" | "DUOS";
@@ -117,6 +118,7 @@ export function canAutoCreateTeams(input: {
 const MAX_RECENT_BATTLES = 3;
 const DAYS_PER_WEEK = 7;
 const MAX_TEAM_VS_TEAM_PRESETS = 3;
+const MAX_DUO_PRESETS = 3;
 
 function toUtcDateKey(value: Date | string): string {
    return value instanceof Date
@@ -450,28 +452,11 @@ function buildTeamVsTeamPresets(
    return presets;
 }
 
-/**
- * Duo pairing: sort by caliber desc, then pair the largest with the smallest
- * (two pointers) so partner averages stay as close as possible.
- */
-function buildDuoPreset(
-   candidates: AutoTeamCandidateInput[],
+/** Builds the available Duo assignments for one candidate pairing. */
+function buildDuoAssignments(
+   pairs: Array<[AutoTeamCandidateInput, AutoTeamCandidateInput]>,
    teams: AutoTeamTeamInput[]
-): AutoTeamPreset[] {
-   if (teams.length === 0) {
-      return [];
-   }
-
-   const ordered = [...candidates].sort(compareCandidatesDesc);
-   const pairs: Array<[AutoTeamCandidateInput, AutoTeamCandidateInput]> = [];
-   let low = 0;
-   let high = ordered.length - 1;
-   while (low < high) {
-      pairs.push([ordered[low]!, ordered[high]!]);
-      low += 1;
-      high -= 1;
-   }
-
+): AutoTeamAssignment[] {
    const used = new Map<string, number>(teams.map((team) => [team.teamId, 0]));
    const assignments: AutoTeamAssignment[] = [];
 
@@ -495,11 +480,122 @@ function buildDuoPreset(
       });
    }
 
-   if (assignments.length === 0) {
+   return assignments;
+}
+
+function duoPairingKey(assignments: AutoTeamAssignment[]): string {
+   return assignments
+      .filter(
+         (
+            assignment
+         ): assignment is Extract<AutoTeamAssignment, { kind: "duo" }> =>
+            assignment.kind === "duo"
+      )
+      .map(({ participantIds }) => [...participantIds].sort().join(":"))
+      .sort()
+      .join("|");
+}
+
+function scoreDuoPairing(
+   assignments: AutoTeamAssignment[],
+   candidateById: Map<string, AutoTeamCandidateInput>
+): { range: number; variance: number } {
+   const pairAverages = assignments.flatMap((assignment) => {
+      if (assignment.kind !== "duo") {
+         return [];
+      }
+      const first = candidateById.get(assignment.participantIds[0]);
+      const second = candidateById.get(assignment.participantIds[1]);
+      if (!first || !second) {
+         return [];
+      }
+      return [(caliberScore(first) + caliberScore(second)) / 2];
+   });
+
+   if (pairAverages.length < 2) {
+      return { range: 0, variance: 0 };
+   }
+
+   const minimum = Math.min(...pairAverages);
+   const maximum = Math.max(...pairAverages);
+   const mean =
+      pairAverages.reduce((sum, value) => sum + value, 0) / pairAverages.length;
+   const variance =
+      pairAverages.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+      pairAverages.length;
+
+   return { range: maximum - minimum, variance };
+}
+
+/**
+ * Builds up to three distinct balanced Duo pairings. Candidates from the upper
+ * half are paired with rotated candidates from the lower half; each rotation
+ * is ranked by the spread and variance of resulting pair caliber averages.
+ * For odd rosters, the median candidate remains unassigned.
+ */
+function buildDuoPresets(
+   candidates: AutoTeamCandidateInput[],
+   teams: AutoTeamTeamInput[]
+): AutoTeamPreset[] {
+   if (teams.length === 0) {
       return [];
    }
 
-   return [{ id: "auto-1", assignments }];
+   const ordered = [...candidates].sort(compareCandidatesDesc);
+   const pairCount = Math.floor(ordered.length / 2);
+   if (pairCount === 0) {
+      return [];
+   }
+
+   const upperHalf = ordered.slice(0, pairCount);
+   const lowerHalf = ordered.slice(pairCount + (ordered.length % 2));
+   const candidateById = new Map(
+      ordered.map((candidate) => [candidate.participantId, candidate])
+   );
+   const seen = new Set<string>();
+   const scoredPresets: Array<{
+      assignments: AutoTeamAssignment[];
+      range: number;
+      variance: number;
+      offset: number;
+   }> = [];
+
+   for (let offset = 0; offset < pairCount; offset += 1) {
+      const pairs = upperHalf.map((first, index) => {
+         const lowerIndex = (pairCount - 1 - index + offset) % pairCount;
+         return [first, lowerHalf[lowerIndex]!] as [
+            AutoTeamCandidateInput,
+            AutoTeamCandidateInput,
+         ];
+      });
+      const assignments = buildDuoAssignments(pairs, teams);
+      if (assignments.length === 0) {
+         continue;
+      }
+
+      const key = duoPairingKey(assignments);
+      if (seen.has(key)) {
+         continue;
+      }
+      seen.add(key);
+
+      scoredPresets.push({
+         assignments,
+         ...scoreDuoPairing(assignments, candidateById),
+         offset,
+      });
+   }
+
+   return scoredPresets
+      .sort(
+         (a, b) =>
+            a.range - b.range || a.variance - b.variance || a.offset - b.offset
+      )
+      .slice(0, MAX_DUO_PRESETS)
+      .map(({ assignments }, index) => ({
+         id: `auto-${index + 1}`,
+         assignments,
+      }));
 }
 
 /**
@@ -507,7 +603,8 @@ function buildDuoPreset(
  *
  * - TEAM_VS_TEAM: up to 3 unique balanced rosters over the existing teams,
  *   balancing each participant's caliber score.
- * - DUOS: one preset of pairs (highest caliber with lowest), capacity permitting.
+ * - DUOS: up to three unique pairings, ranked by the spread and variance of
+ *   pair caliber averages; odd rosters leave the median unassigned.
  */
 export function buildAutoTeamPlan(input: {
    format: AutoTeamEligibleFormat;
@@ -526,8 +623,257 @@ export function buildAutoTeamPlan(input: {
    }
 
    if (input.format === "DUOS") {
-      return buildDuoPreset(input.candidates, input.teams);
+      return buildDuoPresets(input.candidates, input.teams);
    }
 
    return buildTeamVsTeamPresets(input.candidates, input.teams);
+}
+
+export interface AutoTeamMatrixMember {
+   participantId: string;
+   name: string;
+   weeklyTargetSeconds: number;
+   dailyTargetSeconds: number;
+   recentBattles: number;
+}
+
+export interface AutoTeamMatrixTeam {
+   teamId: string;
+   teamName: string;
+   averageTargetSeconds: number;
+   averageLabel: string;
+}
+
+export interface AutoTeamMatrixDuo {
+   teamId: string;
+   teamName: string;
+   members: [AutoTeamMatrixMember, AutoTeamMatrixMember];
+   averageTargetSeconds: number;
+   averageLabel: string;
+}
+
+export interface AutoTeamMatrixPreset {
+   id: string;
+   kind: "team" | "duo";
+   teams: AutoTeamMatrixTeam[];
+   duos: AutoTeamMatrixDuo[];
+   memberTeamIdByParticipant: Map<string, string | null>;
+   gapMinutes: number | null;
+   gapLabel: string;
+   summary: string;
+}
+
+export interface AutoTeamMatrix {
+   members: AutoTeamMatrixMember[];
+   presets: AutoTeamMatrixPreset[];
+}
+
+interface PresetTeamAccumulator {
+   teamId: string;
+   teamName: string;
+   participantIds: string[];
+}
+
+function collectMemberTeamIds(
+   preset: AutoTeamPreset
+): Map<string, string | null> {
+   const memberTeamIdByParticipant = new Map<string, string | null>();
+
+   for (const assignment of preset.assignments) {
+      if (assignment.kind !== "team" && assignment.kind !== "duo") {
+         continue;
+      }
+      for (const participantId of assignment.participantIds) {
+         memberTeamIdByParticipant.set(participantId, assignment.teamId);
+      }
+   }
+
+   return memberTeamIdByParticipant;
+}
+
+function averageTeamTargets(
+   team: PresetTeamAccumulator,
+   candidateById: Map<string, AutoTeamCandidateInput>
+): AutoTeamMatrixTeam {
+   const targets = team.participantIds
+      .map((participantId) => candidateById.get(participantId)?.targetSeconds)
+      .filter(
+         (targetSeconds): targetSeconds is number => targetSeconds != null
+      );
+
+   const sum = targets.reduce(
+      (total, targetSeconds) => total + targetSeconds,
+      0
+   );
+   const averageTargetSeconds =
+      targets.length > 0 ? Math.round(sum / targets.length) : 0;
+
+   return {
+      teamId: team.teamId,
+      teamName: team.teamName,
+      averageTargetSeconds,
+      averageLabel: formatSecondsToClock(averageTargetSeconds),
+   };
+}
+
+function groupPresetTeams(
+   preset: AutoTeamPreset,
+   candidateById: Map<string, AutoTeamCandidateInput>
+): AutoTeamMatrixTeam[] {
+   const teamsById = new Map<string, PresetTeamAccumulator>();
+
+   for (const assignment of preset.assignments) {
+      if (assignment.kind !== "team" && assignment.kind !== "duo") {
+         continue;
+      }
+      let team = teamsById.get(assignment.teamId);
+      if (!team) {
+         team = {
+            teamId: assignment.teamId,
+            teamName: assignment.teamName,
+            participantIds: [],
+         };
+         teamsById.set(team.teamId, team);
+      }
+      team.participantIds.push(...assignment.participantIds);
+   }
+
+   return [...teamsById.values()].map((team) =>
+      averageTeamTargets(team, candidateById)
+   );
+}
+
+function calculateTeamAverageGapMinutes(teams: AutoTeamMatrixTeam[]): number {
+   if (teams.length < 2) {
+      return 0;
+   }
+
+   let minDiff = Number.POSITIVE_INFINITY;
+   for (let i = 0; i < teams.length; i += 1) {
+      for (let j = i + 1; j < teams.length; j += 1) {
+         const diff = Math.abs(
+            teams[i]!.averageTargetSeconds - teams[j]!.averageTargetSeconds
+         );
+         if (diff < minDiff) {
+            minDiff = diff;
+         }
+      }
+   }
+
+   return Math.round(minDiff / 60);
+}
+
+function presetSummaryText(
+   preset: AutoTeamPreset,
+   teams: AutoTeamMatrixTeam[],
+   gapMinutes: number | null,
+   duos: AutoTeamMatrixDuo[]
+): string {
+   if (duos.length > 0) {
+      const averages = duos.map((duo) => duo.averageTargetSeconds);
+      const minimum = Math.min(...averages);
+      const maximum = Math.max(...averages);
+      const rangeLabel =
+         minimum === maximum
+            ? formatSecondsToClock(minimum)
+            : `${formatSecondsToClock(minimum)}–${formatSecondsToClock(maximum)}`;
+      return `Preset ${preset.id} · ${duos.length} pairs · Duo team average range ${rangeLabel} per week`;
+   }
+
+   if (gapMinutes === 0) {
+      return `Preset ${preset.id} · both teams average ${teams[0]?.averageLabel ?? "0:00:00"} per week`;
+   }
+
+   let higher = teams[0]!;
+   for (const team of teams) {
+      if (team.averageTargetSeconds > higher.averageTargetSeconds) {
+         higher = team;
+      }
+   }
+
+   return `Preset ${preset.id} · Team ${higher.teamName} averages ${gapMinutes} min more per week`;
+}
+
+/**
+ * Builds the member x preset matrix model for the auto team creation
+ * modal: one row per unassigned candidate (sorted by weekly target
+ * descending, then participantId) and one column per preset.
+ */
+export function buildAutoTeamMatrix(input: {
+   presets: AutoTeamPreset[];
+   candidates: AutoTeamCandidateInput[];
+}): AutoTeamMatrix {
+   const candidateById = new Map<string, AutoTeamCandidateInput>();
+   for (const candidate of input.candidates) {
+      candidateById.set(candidate.participantId, candidate);
+   }
+
+   const members: AutoTeamMatrixMember[] = [...input.candidates]
+      .sort(
+         (a, b) =>
+            b.targetSeconds - a.targetSeconds ||
+            a.participantId.localeCompare(b.participantId)
+      )
+      .map((candidate) => ({
+         participantId: candidate.participantId,
+         name: candidate.name,
+         weeklyTargetSeconds: candidate.targetSeconds,
+         dailyTargetSeconds: Math.round(
+            candidate.targetSeconds / DAYS_PER_WEEK
+         ),
+         recentBattles: candidate.recentBattles?.length ?? 0,
+      }));
+
+   const memberById = new Map(
+      members.map((member) => [member.participantId, member])
+   );
+   const presets: AutoTeamMatrixPreset[] = input.presets.map((preset) => {
+      const teams = groupPresetTeams(preset, candidateById);
+      const duoAssignments = preset.assignments.filter(
+         (
+            assignment
+         ): assignment is Extract<AutoTeamAssignment, { kind: "duo" }> =>
+            assignment.kind === "duo"
+      );
+      const duos: AutoTeamMatrixDuo[] = duoAssignments.flatMap((assignment) => {
+         const first = memberById.get(assignment.participantIds[0]);
+         const second = memberById.get(assignment.participantIds[1]);
+         if (!first || !second) {
+            return [];
+         }
+         const averageTargetSeconds = Math.round(
+            (first.weeklyTargetSeconds + second.weeklyTargetSeconds) / 2
+         );
+         return [
+            {
+               teamId: assignment.teamId,
+               teamName: assignment.teamName,
+               members: [first, second],
+               averageTargetSeconds,
+               averageLabel: formatSecondsToClock(averageTargetSeconds),
+            },
+         ];
+      });
+      const isDuoPreset = duoAssignments.length > 0;
+      const gapMinutes = isDuoPreset
+         ? null
+         : calculateTeamAverageGapMinutes(teams);
+
+      return {
+         id: preset.id,
+         kind: isDuoPreset ? "duo" : "team",
+         teams,
+         duos,
+         memberTeamIdByParticipant: collectMemberTeamIds(preset),
+         gapMinutes,
+         gapLabel: isDuoPreset
+            ? `${duos.length} pairs`
+            : gapMinutes === 0
+              ? "Even split"
+              : `${gapMinutes} min gap`,
+         summary: presetSummaryText(preset, teams, gapMinutes, duos),
+      };
+   });
+
+   return { members, presets };
 }

@@ -18,6 +18,7 @@ export interface AutoTeamPlanContext {
    status: "UPCOMING" | "ACTIVE" | "COMPLETED";
    resultsLockedAt: Date | string | null;
    teams: AutoTeamTeamInput[];
+   teamColors: Array<{ teamId: string; color: string | null }>;
    candidates: AutoTeamCandidateInput[];
 }
 
@@ -48,16 +49,19 @@ export async function getAutoTeamPlanContext({
    }
 
    const status = calculateChallengeStatus(challenge);
-   const teams = (
-      await prisma.team.findMany({
-         where: { challengeId, isDeleted: false },
-         orderBy: { sortOrder: "asc" },
-         select: { id: true, name: true, maxMembers: true },
-      })
-   ).map((team) => ({
+   const teamRows = await prisma.team.findMany({
+      where: { challengeId, isDeleted: false },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, name: true, color: true, maxMembers: true },
+   });
+   const teams: AutoTeamTeamInput[] = teamRows.map((team) => ({
       teamId: team.id,
       name: team.name,
       maxMembers: team.maxMembers,
+   }));
+   const teamColors = teamRows.map((team) => ({
+      teamId: team.id,
+      color: team.color ?? null,
    }));
 
    const participants = await prisma.challengeParticipant.findMany({
@@ -159,6 +163,7 @@ export async function getAutoTeamPlanContext({
       status,
       resultsLockedAt: challenge.resultsLockedAt,
       teams,
+      teamColors,
       candidates,
    };
 }

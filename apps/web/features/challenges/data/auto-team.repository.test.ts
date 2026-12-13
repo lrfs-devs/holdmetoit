@@ -83,8 +83,18 @@ describe("auto team repository", () => {
             activeChallenge() as never
          );
          vi.mocked(prisma.team.findMany).mockResolvedValue([
-            { id: "team-1", name: "Team A", maxMembers: null },
-            { id: "team-2", name: "Team B", maxMembers: null },
+            {
+               id: "team-1",
+               name: "Team A",
+               color: "#123456",
+               maxMembers: null,
+            },
+            {
+               id: "team-2",
+               name: "Team B",
+               color: "#abcdef",
+               maxMembers: null,
+            },
          ] as never);
          vi.mocked(prisma.challengeParticipant.findMany)
             .mockResolvedValueOnce([
@@ -106,6 +116,10 @@ describe("auto team repository", () => {
          expect(context.status).toBe("ACTIVE");
          expect(context.resultsLockedAt).toBeNull();
          expect(context.teams).toHaveLength(2);
+         expect(context.teamColors).toEqual([
+            { teamId: "team-1", color: "#123456" },
+            { teamId: "team-2", color: "#abcdef" },
+         ]);
          expect(context.candidates).toEqual([
             {
                participantId: "p1",

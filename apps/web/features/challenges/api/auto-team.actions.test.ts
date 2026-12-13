@@ -45,6 +45,10 @@ const CONTEXT = {
       { teamId: "team-1", name: "Team A", maxMembers: null },
       { teamId: "team-2", name: "Team B", maxMembers: null },
    ],
+   teamColors: [
+      { teamId: "team-1", color: "#123456" },
+      { teamId: "team-2", color: "#abcdef" },
+   ],
    candidates: [
       { participantId: "p1", targetSeconds: 3600, name: "Alice" },
       { participantId: "p2", targetSeconds: 1800, name: "Bob" },
@@ -78,6 +82,7 @@ describe("auto team actions", () => {
          expect(result.data.challengeId).toBe("chal-1");
          expect(result.data.presets.length).toBeGreaterThan(0);
          expect(result.data.candidates).toHaveLength(2);
+         expect(result.data.teamColors).toEqual(CONTEXT.teamColors);
       });
 
       it("rejects SOLOS challenges", async () => {

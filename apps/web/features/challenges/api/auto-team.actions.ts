@@ -39,6 +39,7 @@ export type AutoTeamActionResult<T = undefined> =
 export type AutoTeamPresetsResultData = {
    challengeId: string;
    presets: AutoTeamPreset[];
+   teamColors: Array<{ teamId: string; color: string | null }>;
    candidates: AutoTeamCandidateInput[];
 };
 
@@ -106,6 +107,7 @@ export async function getAutoTeamPresetsAction(
          data: {
             challengeId: context.challengeId,
             presets,
+            teamColors: context.teamColors,
             candidates: context.candidates,
          },
       };
