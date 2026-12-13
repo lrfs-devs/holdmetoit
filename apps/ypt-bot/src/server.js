@@ -100,7 +100,12 @@ async function ingestTick(settings) {
 
    try {
       await withCronLog(
-         { jobName: CRON_JOBS.YPT_INGEST, trigger },
+         {
+            jobName: CRON_JOBS.YPT_INGEST,
+            trigger,
+            onlyOnMutationOrError: true,
+            shouldLogResult: (result) => Boolean(result?.hasMutations),
+         },
          ({ runId }) => runIngest({ runId, settings })
       );
    } catch (error) {
