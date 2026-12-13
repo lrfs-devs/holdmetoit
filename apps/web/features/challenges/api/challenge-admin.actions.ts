@@ -17,6 +17,7 @@ import {
    kickoffChallenge,
    lockChallengeResults,
    reassignParticipantTeam,
+   resetChallengeTeams,
    removeChallengeParticipant,
    unlockChallengeResults,
    updateAdminChallenge,
@@ -696,6 +697,73 @@ export async function reassignParticipantTeamAction(
          },
          defaultCode: "REASSIGN_FAILED",
          defaultMessage: "Failed to reassign participant to team.",
+      });
+
+      return {
+         ok: false,
+         code: clientError.code,
+         message: clientError.message,
+      };
+   }
+}
+
+const resetChallengeTeamsSchema = z.object({
+   challengeId: z.string().min(1),
+});
+
+export async function resetChallengeTeamsAction(
+   input: z.infer<typeof resetChallengeTeamsSchema>
+): Promise<AdminActionResult<{ unassignedCount: number }>> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = resetChallengeTeamsSchema.safeParse(input);
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message: "Invalid challenge team reset parameters.",
+         };
+      }
+
+      const result = await resetChallengeTeams({
+         challengeId: parsed.data.challengeId,
+         admin: { id: admin.id, username: admin.username },
+      });
+
+      invalidateTags([cacheTags.challengeScoreboard(parsed.data.challengeId)]);
+      revalidatePath(`/challenge/${parsed.data.challengeId}`);
+      revalidatePath("/challenges");
+      revalidatePath("/admin");
+      revalidatePath("/");
+
+      logger.info(logEvents.challengeTeamsReset, {
+         context: {
+            challengeId: parsed.data.challengeId,
+            unassignedCount: result.unassignedCount,
+            adminId: admin.id,
+         },
+      });
+
+      return { ok: true, data: result };
+   } catch (error) {
+      if (error instanceof AdminAccessError) {
+         logger.debug(logEvents.challengeTeamsReset, {
+            context: { challengeId: input?.challengeId, code: error.code },
+            error,
+         });
+         return {
+            ok: false,
+            code: error.code,
+            message: error.message,
+         };
+      }
+
+      const clientError = toClientError(error, {
+         scope: "challenge.reset_teams",
+         event: logEvents.challengeTeamsReset,
+         context: { challengeId: input?.challengeId },
+         defaultCode: "TEAM_RESET_FAILED",
+         defaultMessage: "Failed to reset challenge team assignments.",
       });
 
       return {
