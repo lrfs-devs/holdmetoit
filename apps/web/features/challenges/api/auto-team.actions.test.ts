@@ -7,6 +7,10 @@ import {
 import * as requireAdminModule from "@/features/auth/api/require-admin";
 import * as autoTeamRepo from "@/features/challenges/data/auto-team.repository";
 import { invalidateTags } from "@/core/cache";
+import {
+   buildAutoTeamPlan,
+   getAutoTeamPresetFingerprint,
+} from "@/features/challenges/domain/auto-team-creation";
 
 const ADMIN = { id: "admin_1", username: "HostAdmin" };
 
@@ -55,6 +59,14 @@ const CONTEXT = {
    ],
 };
 
+const PRESET_FINGERPRINT = getAutoTeamPresetFingerprint(
+   buildAutoTeamPlan({
+      format: "TEAM_VS_TEAM",
+      candidates: CONTEXT.candidates,
+      teams: CONTEXT.teams,
+   })[0]!
+);
+
 describe("auto team actions", () => {
    beforeEach(() => {
       vi.resetAllMocks();
@@ -80,6 +92,7 @@ describe("auto team actions", () => {
             throw new Error("expected ok result");
          }
          expect(result.data.challengeId).toBe("chal-1");
+         expect(result.data.format).toBe("TEAM_VS_TEAM");
          expect(result.data.presets.length).toBeGreaterThan(0);
          expect(result.data.candidates).toHaveLength(2);
          expect(result.data.teamColors).toEqual(CONTEXT.teamColors);
@@ -134,6 +147,8 @@ describe("auto team actions", () => {
          const result = await applyAutoTeamPresetAction({
             challengeId: "chal-1",
             presetIndex: 99,
+            format: "TEAM_VS_TEAM",
+            presetFingerprint: PRESET_FINGERPRINT,
          });
 
          expect(result).toMatchObject({
@@ -146,11 +161,37 @@ describe("auto team actions", () => {
          const result = await applyAutoTeamPresetAction({
             challengeId: "chal-1",
             presetIndex: 0,
+            format: "TEAM_VS_TEAM",
+            presetFingerprint: PRESET_FINGERPRINT,
          });
 
          expect(result.ok).toBe(true);
          expect(autoTeamRepo.applyAutoTeamPreset).toHaveBeenCalledTimes(1);
          expect(invalidateTags).toHaveBeenCalled();
+      });
+
+      it("rejects a stale preset fingerprint without applying assignments", async () => {
+         const result = await applyAutoTeamPresetAction({
+            challengeId: "chal-1",
+            presetIndex: 0,
+            format: "TEAM_VS_TEAM",
+            presetFingerprint: "stale-fingerprint",
+         });
+
+         expect(result).toMatchObject({ ok: false, code: "STALE_PRESET" });
+         expect(autoTeamRepo.applyAutoTeamPreset).not.toHaveBeenCalled();
+      });
+
+      it("rejects a preset created for a different challenge format", async () => {
+         const result = await applyAutoTeamPresetAction({
+            challengeId: "chal-1",
+            presetIndex: 0,
+            format: "DUOS",
+            presetFingerprint: PRESET_FINGERPRINT,
+         });
+
+         expect(result).toMatchObject({ ok: false, code: "STALE_PRESET" });
+         expect(autoTeamRepo.applyAutoTeamPreset).not.toHaveBeenCalled();
       });
    });
 });

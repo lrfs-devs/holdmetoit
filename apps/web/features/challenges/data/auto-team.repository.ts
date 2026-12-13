@@ -52,12 +52,25 @@ export async function getAutoTeamPlanContext({
    const teamRows = await prisma.team.findMany({
       where: { challengeId, isDeleted: false },
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true, color: true, maxMembers: true },
+      select: {
+         id: true,
+         name: true,
+         color: true,
+         maxMembers: true,
+         _count: {
+            select: {
+               participants: { where: { isWithdrawn: false } },
+            },
+         },
+      },
    });
    const teams: AutoTeamTeamInput[] = teamRows.map((team) => ({
       teamId: team.id,
       name: team.name,
-      maxMembers: team.maxMembers,
+      maxMembers:
+         team.maxMembers == null
+            ? null
+            : Math.max(0, team.maxMembers - team._count.participants),
    }));
    const teamColors = teamRows.map((team) => ({
       teamId: team.id,
@@ -264,7 +277,7 @@ export async function applyAutoTeamPreset(
          }
 
          const existingCount = await tx.challengeParticipant.count({
-            where: { teamId },
+            where: { teamId, isWithdrawn: false },
          });
 
          if (

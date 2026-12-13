@@ -1264,6 +1264,28 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result).toEqual(mockParticipant);
+         expect(prisma.team.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({
+               include: {
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               },
+            })
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.team.findUnique).mock.invocationCallOrder[0]
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.create).mock
+               .invocationCallOrder[0]
+         );
          expect(prisma.challengeParticipant.create).toHaveBeenCalledWith({
             data: {
                userId: "u_2",
@@ -1507,6 +1529,28 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
 
          expect(result).toEqual(mockUpdated);
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.team.findUnique).mock.invocationCallOrder[0]
+         );
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.update).mock
+               .invocationCallOrder[0]
+         );
+         expect(prisma.team.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({
+               include: {
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               },
+            })
+         );
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "part_1" },
             data: { teamId: "t_2" },

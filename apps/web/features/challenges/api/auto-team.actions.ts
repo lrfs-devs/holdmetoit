@@ -16,6 +16,7 @@ import {
 import {
    buildAutoTeamPlan,
    canAutoCreateTeams,
+   getAutoTeamPresetFingerprint,
    isAutoTeamFormatSupported,
    type AutoTeamCandidateInput,
    type AutoTeamEligibleFormat,
@@ -31,6 +32,8 @@ const getAutoTeamPresetsSchema = z.object({
 const applyAutoTeamPresetSchema = z.object({
    challengeId: z.string().min(1),
    presetIndex: z.number().int().min(0),
+   format: z.enum(["TEAM_VS_TEAM", "DUOS"]),
+   presetFingerprint: z.string().min(1),
 });
 
 export type AutoTeamActionResult<T = undefined> =
@@ -38,6 +41,7 @@ export type AutoTeamActionResult<T = undefined> =
 
 export type AutoTeamPresetsResultData = {
    challengeId: string;
+   format: AutoTeamEligibleFormat;
    presets: AutoTeamPreset[];
    teamColors: Array<{ teamId: string; color: string | null }>;
    candidates: AutoTeamCandidateInput[];
@@ -106,6 +110,7 @@ export async function getAutoTeamPresetsAction(
          ok: true,
          data: {
             challengeId: context.challengeId,
+            format: context.format,
             presets,
             teamColors: context.teamColors,
             candidates: context.candidates,
@@ -165,6 +170,15 @@ export async function applyAutoTeamPresetAction(
          };
       }
 
+      if (context.format !== parsed.data.format) {
+         return {
+            ok: false,
+            code: "STALE_PRESET",
+            message:
+               "The challenge format changed. Reload auto team presets and try again.",
+         };
+      }
+
       if (
          !canAutoCreateTeams({
             status: context.status,
@@ -180,7 +194,7 @@ export async function applyAutoTeamPresetAction(
       }
 
       const presets = buildAutoTeamPlan({
-         format: context.format as AutoTeamEligibleFormat,
+         format: context.format,
          candidates: context.candidates,
          teams: context.teams,
       });
@@ -197,6 +211,17 @@ export async function applyAutoTeamPresetAction(
       }
 
       const preset = presets[parsed.data.presetIndex]!;
+      if (
+         getAutoTeamPresetFingerprint(preset) !== parsed.data.presetFingerprint
+      ) {
+         return {
+            ok: false,
+            code: "STALE_PRESET",
+            message:
+               "Auto team proposals have changed. Reload the presets and try again.",
+         };
+      }
+
       const assigned = await applyAutoTeamPreset({
          challengeId: parsed.data.challengeId,
          preset,

@@ -149,6 +149,43 @@ describe("auto team repository", () => {
          expect(getEffectiveYptSettings).toHaveBeenCalledOnce();
       });
 
+      it("passes remaining active capacity to the planner", async () => {
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            activeChallenge() as never
+         );
+         vi.mocked(prisma.team.findMany).mockResolvedValue([
+            {
+               id: "team-1",
+               name: "Team A",
+               color: null,
+               maxMembers: 4,
+               _count: { participants: 3 },
+            },
+         ] as never);
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValueOnce(
+            [] as never
+         );
+
+         const context = await getAutoTeamPlanContext({
+            challengeId: "chal-1",
+         });
+
+         expect(context.teams).toEqual([
+            { teamId: "team-1", name: "Team A", maxMembers: 1 },
+         ]);
+         expect(prisma.team.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+               select: expect.objectContaining({
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               }),
+            })
+         );
+      });
+
       it("maps finalized histories in one batch and resolves legacy cap snapshots", async () => {
          vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
             activeChallenge() as never
@@ -301,6 +338,21 @@ describe("auto team repository", () => {
          });
 
          expect(result).toEqual([{ participantId: "p1", userId: "user-1" }]);
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.count).mock
+               .invocationCallOrder[0]
+         );
+         expect(prisma.challengeParticipant.count).toHaveBeenCalledWith({
+            where: { teamId: "team-1", isWithdrawn: false },
+         });
+         expect(
+            vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challengeParticipant.update).mock
+               .invocationCallOrder[0]
+         );
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "p1" },
             data: { teamId: "team-1" },
