@@ -614,8 +614,9 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      // Bot sees cap exceeded on T0 while user has already moved to a fresh session T1
-      const capRes = evaluateV2MemberTransition({
+      // Resolve session identity before 2a deadline: T0 closes strictly at min(now, T1, T0+4h) = 12:00Z (14400s),
+      // and T1 opens cleanly in the same RESTART transition (instead of false-locking T1).
+      const restartRes = evaluateV2MemberTransition({
          cached: startRes.nextCache,
          participantId: "p1",
          userId: "u1",
@@ -631,12 +632,17 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      assert.equal(capRes.action, "CAP_STOP");
-      assert.equal(capRes.nextCache.capStoppedSessionStartMs, t0.getTime());
+      assert.equal(restartRes.action, "RESTART");
+      assert.equal(restartRes.writes[0].durationSeconds, 14400);
+      assert.equal(
+         restartRes.writes[0].activeSessionStartedAt.toISOString(),
+         t1.toISOString()
+      );
+      assert.equal(restartRes.nextCache.capStoppedSessionStartMs, null);
 
-      // Next poll: T1 is recognized as a genuinely new session and allowed to START
-      const newStartRes = evaluateV2MemberTransition({
-         cached: capRes.nextCache,
+      // Next poll: T1 stays active without any duplicate write (NOOP)
+      const steadyRes = evaluateV2MemberTransition({
+         cached: restartRes.nextCache,
          participantId: "p1",
          userId: "u1",
          member: {
@@ -651,9 +657,49 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      assert.equal(newStartRes.action, "START");
+      assert.equal(steadyRes.action, "NOOP");
+      assert.equal(steadyRes.writes.length, 0);
+
+      // Also verify when T0 first hits CAP_STOP directly (anchor = t0), T1 can still START afterwards
+      const directCapRes = evaluateV2MemberTransition({
+         cached: startRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: t0.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T12:01:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(directCapRes.action, "CAP_STOP");
       assert.equal(
-         newStartRes.writes[0].activeSessionStartedAt.toISOString(),
+         directCapRes.nextCache.capStoppedSessionStartMs,
+         t0.getTime()
+      );
+
+      const afterCapStart = evaluateV2MemberTransition({
+         cached: directCapRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: t1.getTime(),
+            todayStudyMs: 14400 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T12:06:30.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(afterCapStart.action, "START");
+      assert.equal(
+         afterCapStart.writes[0].activeSessionStartedAt.toISOString(),
          t1.toISOString()
       );
    });
@@ -799,10 +845,11 @@ describe("evaluateV2MemberTransition", () => {
          t1.toISOString()
       );
 
-      // If a later session t2 is observed after 4h, t1 CAP_STOPs cleanly (15120s) without locking out t2,
-      // and t2 then immediately CAP_STOPs on the next evaluation (15120 + 14400 = 29520s).
+      // If a later session t2 (10:20) is observed at 14:30 (YPT sm still 0),
+      // t1 closes cleanly at t2 = 10:20 (only +480s -> 1200s total, NOT 4h),
+      // and t2 immediately enforces its own 4h cap (1200 + 14400 = 15600s).
       const t2 = new Date("2026-10-05T10:20:00.000Z");
-      const capT1 = evaluateV2MemberTransition({
+      const capT2 = evaluateV2MemberTransition({
          cached: restartRes.nextCache,
          participantId: "p1",
          userId: "u1",
@@ -818,13 +865,15 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      assert.equal(capT1.action, "CAP_STOP");
-      assert.equal(capT1.writes[0].status, "CAP_STOPPED");
-      assert.equal(capT1.writes[0].durationSeconds, 15120);
-      assert.equal(capT1.nextCache.capStoppedSessionStartMs, t1.getTime());
+      assert.equal(capT2.action, "CAP_STOP");
+      assert.equal(capT2.writes[0].status, "CAP_STOPPED");
+      assert.equal(capT2.writes[0].activeSessionStartedAt, null);
+      assert.equal(capT2.writes[0].durationSeconds, 1200 + 14400);
+      assert.equal(capT2.nextCache.capStoppedSessionStartMs, t2.getTime());
 
-      const capT2 = evaluateV2MemberTransition({
-         cached: capT1.nextCache,
+      // Continuing to hold stale capped t2 returns NOOP
+      const steadyLock = evaluateV2MemberTransition({
+         cached: capT2.nextCache,
          participantId: "p1",
          userId: "u1",
          member: {
@@ -839,15 +888,15 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      assert.equal(capT2.action, "CAP_STOP");
-      assert.equal(capT2.writes[0].status, "CAP_STOPPED");
-      assert.equal(capT2.writes[0].activeSessionStartedAt, null);
-      assert.equal(capT2.writes[0].durationSeconds, 29520);
+      assert.equal(steadyLock.action, "NOOP");
+      assert.equal(steadyLock.writes.length, 0);
    });
 
-   it("Fix 5B: >24h old sessionStartMs triggers CAP_STOP immediately instead of resetting to nowMs", () => {
-      const veryOldStart = new Date("2026-10-04T06:00:00.000Z"); // 28h before 2026-10-05T10:00Z
-      const res = evaluateV2MemberTransition({
+   it("Fix 5B: >24h old sessionStartMs triggers CAP_STOP lock and credits only intersection with current challenge day", () => {
+      // Pre-challenge session (Oct 4 06:00..10:00Z) ended before challenge.startAt (Oct 5 00:00Z):
+      // credits 0s on Day 1 while locking capStoppedSessionStartAt to block reopening.
+      const veryOldStart = new Date("2026-10-04T06:00:00.000Z");
+      const preRes = evaluateV2MemberTransition({
          cached: null,
          participantId: "p1",
          userId: "u1",
@@ -863,10 +912,38 @@ describe("evaluateV2MemberTransition", () => {
          limits: defaultLimits,
       });
 
-      assert.equal(res.action, "CAP_STOP");
-      assert.equal(res.writes[0].durationSeconds, 14400);
-      assert.equal(res.writes[0].activeSessionStartedAt, null);
-      assert.equal(res.writes[0].status, "CAP_STOPPED");
+      assert.equal(preRes.action, "CAP_STOP");
+      assert.equal(preRes.writes[0].durationSeconds, 0);
+      assert.equal(preRes.writes[0].activeSessionStartedAt, null);
+      assert.equal(preRes.writes[0].status, "CAP_STOPPED");
+      assert.equal(
+         preRes.writes[0].capStoppedSessionStartAt.toISOString(),
+         veryOldStart.toISOString()
+      );
+
+      // Session starting Day 1 23:00Z (4h cap = 23:00Z..03:00Z) first observed on Day 2 at 05:00Z:
+      // intersects Day 2 [00:00Z..24:00Z) by 3h (10800s), NOT 4h (14400s).
+      const crossStart = new Date("2026-10-05T23:00:00.000Z");
+      const crossRes = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: crossStart.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T05:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      assert.equal(crossRes.action, "CAP_STOP");
+      assert.equal(crossRes.writes[0].dayNumber, 2);
+      assert.equal(crossRes.writes[0].durationSeconds, 10800);
+      assert.equal(crossRes.writes[0].status, "CAP_STOPPED");
    });
 
    it("Bug A: zero-delta stopped second session polled >4h later adds +0s instead of 4h CAP_STOP", () => {
@@ -1282,5 +1359,380 @@ describe("buildChallengeLockFlushWrite", () => {
       );
       assert.equal(payload.overflowWrites[0].addedSeconds, 7200);
       assert.equal(payload.overflowWrites[0].status, "CAP_STOPPED");
+      assert.equal(
+         payload.overflowWrites[0].capStoppedSessionStartAt.toISOString(),
+         "2026-10-10T22:00:00.000Z"
+      );
+   });
+
+   it("Review #1: reconciles delayed YPT dl.sm flush against provisional END credit without double-counting", () => {
+      const startRes = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T10:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      // User stops at 11:00Z, YPT dl.sm has NOT flushed yet (0s) -> END uses wall-clock (+3600s provisional)
+      const endRes = evaluateV2MemberTransition({
+         cached: startRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T11:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(endRes.action, "END");
+      assert.equal(endRes.writes[0].durationSeconds, 3600);
+      assert.equal(endRes.nextCache.provisionalCreditSeconds, 3600);
+
+      // Next poll at 11:00:30Z: YPT finally flushes 3600s -> absorbed as NOOP (total stays 3600s)
+      const flushOnlyRes = evaluateV2MemberTransition({
+         cached: endRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 3600 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T11:00:30.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(flushOnlyRes.action, "NOOP");
+      assert.equal(flushOnlyRes.writes.length, 0);
+      assert.equal(flushOnlyRes.nextCache.durationSeconds, 3600);
+      assert.equal(flushOnlyRes.nextCache.provisionalCreditSeconds, 0);
+
+      // Also verify when YPT flushes 3600s + an extra 1800s separate session at once (5400s):
+      // only +1800s is credited -> total 5400s (NOT 3600 + 5400 = 9000s)
+      const extraSessionRes = evaluateV2MemberTransition({
+         cached: endRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 5400 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T11:30:30.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(extraSessionRes.action, "SYNC_EXTERNAL");
+      assert.equal(extraSessionRes.writes[0].durationSeconds, 5400);
+      assert.equal(extraSessionRes.nextCache.provisionalCreditSeconds, 0);
+   });
+
+   it("Review #3: does not poison new YPT date baseline with old-date CAP_STOP seconds (tautology fix)", () => {
+      // Day 1 session starts 2026-10-05T19:00Z on YPT studyDate "2026-10-05" (hits 4h cap at 23:00Z before midnight)
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T19:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T19:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      // Poll wakes up on Day 2 (2026-10-06T01:00Z), YPT date has rolled to "2026-10-06" with 1800s already studied today
+      const capCross = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 1800 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T01:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      assert.equal(capCross.action, "CAP_STOP");
+      assert.equal(capCross.nextCache.yptDayBaselineDate, "2026-10-06");
+      // Oct 5's 14400s must NOT be added into Oct 6's baseline!
+      assert.equal(capCross.nextCache.yptDayBaselineSeconds, 0);
+      assert.equal(capCross.nextCache.durationSeconds, 1800);
+   });
+
+   it("Review #4: holds CAP_STOPPED lock when active member omits sessionStartMs", () => {
+      const t0 = new Date("2026-10-05T10:00:00.000Z");
+      const startRes = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: t0.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      const capRes = evaluateV2MemberTransition({
+         cached: startRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: t0.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T14:01:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(capRes.action, "CAP_STOP");
+
+      // Next poll still active, but YPT drops sessionStartMs -> must hold CAP_STOPPED as NOOP
+      const missingStartPoll = evaluateV2MemberTransition({
+         cached: capRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T14:01:30.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(missingStartPoll.action, "NOOP");
+      assert.equal(missingStartPoll.writes.length, 0);
+      assert.equal(missingStartPoll.nextCache.status, "CAP_STOPPED");
+   });
+
+   it("Review #5: caps 2a-pre crossedDayBoundary credit at dayBoundaryMs and moves remainder to Day 2", () => {
+      // Day 1 active session starts at 23:30Z on YPT studyDate "2026-10-05"
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T23:30:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T23:30:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      // User studied 23:30Z -> 00:30Z (3600s across midnight boundary), stopped at 00:30Z (UTC-5 still "2026-10-05"),
+      // and bot wakes up at 04:00Z after continuousDeadlineMs (03:30Z)
+      const preStopCross = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 3600 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-06T04:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      assert.equal(preStopCross.action, "END");
+      assert.equal(preStopCross.atomicTransaction, true);
+      assert.equal(preStopCross.writes.length, 2);
+      // Day 1 gets max [23:30..00:00) = 1800s; Day 2 gets remainder 1800s
+      assert.equal(preStopCross.writes[0].dayNumber, 1);
+      assert.equal(preStopCross.writes[0].durationSeconds, 1800);
+      assert.equal(preStopCross.writes[1].dayNumber, 2);
+      assert.equal(preStopCross.writes[1].durationSeconds, 1800);
+      assert.equal(preStopCross.nextCache.durationSeconds, 1800);
+      assert.equal(preStopCross.nextCache.yptDayBaselineSeconds, 3600);
+   });
+
+   it("Review #6: persists capStoppedSessionStartAt across multi-day CAP_STOP_ROLLOVER (even when status is OFFLINE)", () => {
+      const startMs = new Date("2026-10-05T22:00:00.000Z").getTime();
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: startMs,
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T22:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      // Bot wakes up on Day 3 (Oct 7 10:00Z) while user STILL reports same capped sessionStartMs
+      const capRoll = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: startMs,
+            todayStudyMs: 0,
+            studyDate: "2026-10-07",
+         },
+         nowUtc: new Date("2026-10-07T10:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+
+      assert.equal(capRoll.action, "CAP_STOP_ROLLOVER");
+      // Day 2 row status is OFFLINE (since poll jumped to Day 3), yet capStoppedSessionStartAt persists!
+      assert.equal(capRoll.writes[1].dayNumber, 2);
+      assert.equal(capRoll.writes[1].status, "OFFLINE");
+      assert.equal(
+         capRoll.writes[1].capStoppedSessionStartAt.toISOString(),
+         new Date(startMs).toISOString()
+      );
+      assert.equal(capRoll.nextCache.capStoppedSessionStartMs, startMs);
+   });
+
+   it("Review #7: supports maxContinuousSessionSeconds === 0 (uncapped) in END evaluation", () => {
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T08:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T08:00:10.000Z"),
+         challenge,
+         limits: {
+            maxDailyStudySeconds: 72000,
+            maxContinuousSessionSeconds: 0,
+         },
+      });
+
+      // User finishes a 6h (21600s) uninterrupted session when continuous limit is disabled (0)
+      const endRes = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 21600 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T14:00:00.000Z"),
+         challenge,
+         limits: {
+            maxDailyStudySeconds: 72000,
+            maxContinuousSessionSeconds: 0,
+         },
+      });
+
+      assert.equal(endRes.action, "END");
+      assert.equal(endRes.writes[0].durationSeconds, 21600);
+   });
+
+   it("Section B #2: multi-day DAY_ROLLOVER with uncapped continuous limit writes every intermediate day", () => {
+      const uncappedLimits = {
+         maxDailyStudySeconds: 72000,
+         maxContinuousSessionSeconds: 0,
+      };
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T20:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T20:00:10.000Z"),
+         challenge,
+         limits: uncappedLimits,
+      });
+
+      // Bot wakes up on Day 3 (Oct 7 02:00Z) -> must write Day 1 (4h=14400), Day 2 (20h=72000), and Day 3 (STUDYING at 00:00Z)
+      const rollRes = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T20:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-07",
+         },
+         nowUtc: new Date("2026-10-07T02:00:00.000Z"),
+         challenge,
+         limits: uncappedLimits,
+      });
+
+      assert.equal(rollRes.action, "DAY_ROLLOVER");
+      assert.equal(rollRes.atomicTransaction, true);
+      assert.equal(rollRes.writes.length, 3);
+      assert.equal(rollRes.writes[0].dayNumber, 1);
+      assert.equal(rollRes.writes[0].durationSeconds, 14400);
+      assert.equal(rollRes.writes[0].status, "OFFLINE");
+      assert.equal(rollRes.writes[1].dayNumber, 2);
+      assert.equal(rollRes.writes[1].durationSeconds, 72000);
+      assert.equal(rollRes.writes[1].status, "OFFLINE");
+      assert.equal(rollRes.writes[2].dayNumber, 3);
+      assert.equal(rollRes.writes[2].durationSeconds, 0);
+      assert.equal(rollRes.writes[2].status, "STUDYING");
+      assert.equal(
+         rollRes.writes[2].activeSessionStartedAt.toISOString(),
+         "2026-10-07T00:00:00.000Z"
+      );
    });
 });
