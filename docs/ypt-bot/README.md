@@ -5,6 +5,7 @@ A Node.js service for ingesting YPT (Yeolpumta) study group analytics into HoldM
 ## Features
 
 - **Single Entry Point**: `npm start` runs the health endpoint, the study-log ingestion loop, and the nightly database backup scheduler.
+- **Experimental Session-Anchor Shadow Sync (`DailyStudyLogV2`, GH #312)**: Gated behind the `study_logs_v2` feature flag (`DISABLED` / `TARGETED` / `GLOBAL` in `/devboard`), writes state transitions (`START`, `PAUSE`, `END`, `CAP_STOP`, `DAY_ROLLOVER`) into `DailyStudyLogV2` alongside legacy `DailyStudyLog` ingestion, with mutation/error-only `CronLog` persistence.
 - **Unified Single-Grid Member Leaderboard**: Automatically consolidates all members across the configured groups/channels into a single unified grid, deduplicating members who belong to multiple groups while preserving their highest study times, live status, and group memberships.
 - **Automatic Database Backups**: Nightly PostgreSQL dump at 00:00 UTC with boot-time catch-up.
 

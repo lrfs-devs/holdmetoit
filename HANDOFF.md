@@ -3327,3 +3327,20 @@ Validated all 6 CodeRabbit findings; **5 fixed, 1 rejected as a false positive**
       - `npm run test:web`: ✅ 276 test files (2,922 tests) passing.
       - `npm run build:web`: ✅ Production build clean.
 - **NEXT STEP:** Apply migration `20261206000000_decommission_stabilized_feature_flags` (`npm run db:migrate`) against target databases and open PR from `chore/scripts-and-feature-flag-cleanup` to `dev`.
+
+### Session 225 — 2026-12-14 (feat(ypt-bot): experimental DailyStudyLogV2 session-anchor tracking & mutation-only CronLog — on `issue312_study_time_tracking`)
+
+- **Context & Objectives:** Implement [GH #312](https://github.com/lrfs-devs/holdmetoit/issues/312) as an experimental dual-write shadow tracker into `DailyStudyLogV2` gated by a dedicated `study_logs_v2` feature flag, reduce `CronLog` spam to mutations/errors only, enforce `maxContinuousSessionSeconds` auto-stop, and harden rollover/timezone/restart resilience.
+- **Changes Completed:**
+   1. **Schema, Migrations & Feature Flag (`packages/database`, `apps/web`):**
+      - Added `DailyStudyLogV2` (`dayNumber`, `activeSessionStartedAt`, `lastSessionStartAt`, `lastCapStoppedAt`, `status`, `isOverride`, plus 6 YPT watermark columns) to `packages/database/prisma/schema.prisma` with migrations `20261207000000_add_daily_study_log_v2` and `20261214000000_add_v2_ypt_watermark`.
+      - Registered `studyLogsV2: "study_logs_v2"` in `FEATURE_FLAG_KEYS` and `SYSTEM_FEATURE_FLAGS` (default `DISABLED`).
+   2. **V2 Session-Anchor Tracker (`apps/ypt-bot`):**
+      - `src/config/feature-flags.js`: DB-backed `study_logs_v2` flag resolver (`DISABLED` / `TARGETED` / `GLOBAL`, 15s TTL cache, `forceRefresh` bypasses stale in-flight reads, truly fails closed on DB error).
+      - `src/ingest/session-tracker-v2.js`: Pure transition engine (Law L7) emitting DB writes only on `START`, `PAUSE`, `END`, `CAP_STOP` (auto-stops log at `maxContinuousSessionSeconds`, prevents zero-delta 2nd-session 4h credit, preserves `CAP_STOPPED` while paused), atomic `DAY_ROLLOVER` (carries `sessionStartYptSeconds` across unchanged `studyDate` boundaries), negative-timezone (`UTC-5`) delta reconciliation, `SYNC_EXTERNAL`, `OVERRIDE_STATUS`, and multi-day `buildChallengeLockFlushWrite` splits.
+      - `src/ingest/session-cache-v2.js` & `src/ingest/daily-study-log-v2.js`: Narrowed DB hydration + persisted YPT watermarks across restarts, mid-day `isOverride` sync, cache cleanup on flag `DISABLED`/untarget, `Promise.allSettled` write isolation + `try/catch` isolation from V1, 128-char `yptSubject` truncation, Law L5 `isOverride: false` + `safeFlushOpenV2Sessions` isolation on challenge auto-lock and retries, and safe `MISSING_CLOSE` (`+0s`) instead of phantom 4h on missing members.
+      - `src/db/cron-log-repository.js` & `src/server.js`: Added `onlyOnMutationOrError` mode to `withCronLog` so `ingestTick` writes 0 `CronLog` rows on unchanged ticks and 1 row on mutations or errors.
+   3. **Docs, Changelog & Tests:**
+      - Updated `CHANGELOG.md` (`[internal]`), `docs/ypt-bot/README.md`, `docs/ypt-bot/doc.md`, `docs/feature-flags/README.md`, and `packages/database/prisma/migrations/README.md`.
+      - Added `apps/ypt-bot/test/ingest/session-tracker-v2.test.js`, `apps/ypt-bot/test/ingest/daily-study-log-v2.test.js`, `apps/ypt-bot/test/db/cron-log-repository.test.js`, and Playwright E2E `apps/web/e2e/study-logs-v2/study-logs-v2.spec.ts`.
+- **NEXT STEP:** Apply migrations `20261207000000_add_daily_study_log_v2` and `20261214000000_add_v2_ypt_watermark` (`npm run db:migrate`) and provision `study_logs_v2` (`npm run db:seed`), review/merge PR into `dev`, then enable `study_logs_v2` as `TARGETED` in `/devboard` to validate `DailyStudyLogV2` parity against `DailyStudyLog`.

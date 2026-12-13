@@ -263,6 +263,16 @@ Platform administrators may manually adjust study hours or grant leaves through 
 
 ---
 
+## 7B. Experimental `DailyStudyLogV2` Session-Anchor Shadow Sync (GH #312)
+
+When the `study_logs_v2` `FeatureFlag` is enabled (`TARGETED` or `GLOBAL` in `/devboard`), `ypt-bot` runs the experimental session-anchor tracker in parallel with legacy `DailyStudyLog` ingestion:
+
+- **In-Memory Session Cache (`session-cache-v2.js`):** Hydrated from `DailyStudyLogV2` on boot and challenge switches; tracks open `activeSessionStartedAt`, `lastSessionStartAt`, `dayNumber`, and `CAP_STOPPED` anchors.
+- **Transition-Only Writes (`session-tracker-v2.js`):** Emits **0 DB writes** for offline/idle users or mid-session ticks. Writes occur only on `START`, `PAUSE`, `END`, `DAY_ROLLOVER` (atomic `$transaction` split at `startAt + dayNumber * 24h`), `CAP_STOP` (auto-stops the log when `elapsed >= maxContinuousSessionSeconds` and blocks re-opening the same `dl.ss`), `SYNC_EXTERNAL`, or challenge lock flush (`flushOpenV2SessionsForChallenge`).
+- **Mutation/Error-Only `CronLog`:** `ingestTick()` skips `CronLog` inserts on zero-mutation ticks and records a single row only when DB mutations or errors occur.
+
+---
+
 ## 8. Testing & Verification
 
 Run the full automated test suite:

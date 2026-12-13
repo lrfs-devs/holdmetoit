@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-14
+
+### Experimental session-anchor study logging (`DailyStudyLogV2`) [internal]
+
+Added the experimental `DailyStudyLogV2` schema and `ypt-bot` transition tracker behind the `study_logs_v2` feature flag (`DISABLED`, `TARGETED`, `GLOBAL`), writing DB updates only on state transitions, challenge day boundaries (`startAt + 24h`), and lock flushes while suppressing NOOP `CronLog` entries and keeping legacy `DailyStudyLog` ingestion intact.
+
 ## 2026-11-02
 
 ### Preferences hub & completion sound effect [user]
