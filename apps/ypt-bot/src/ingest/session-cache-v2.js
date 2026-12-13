@@ -12,11 +12,13 @@ export class V2SessionCache {
    constructor() {
       this.challengeId = null;
       this.entries = new Map();
+      this.checkedEmptyIds = new Set();
    }
 
    clear() {
       this.challengeId = null;
       this.entries.clear();
+      this.checkedEmptyIds.clear();
    }
 
    get(participantId) {
@@ -25,10 +27,12 @@ export class V2SessionCache {
 
    set(participantId, state) {
       this.entries.set(participantId, state);
+      this.checkedEmptyIds.delete(participantId);
    }
 
    delete(participantId) {
       this.entries.delete(participantId);
+      this.checkedEmptyIds.delete(participantId);
    }
 
    values() {
@@ -58,6 +62,12 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
       ? new Date(row.lastCapStoppedAt).getTime()
       : null;
    const status = row.status || "OFFLINE";
+   const rawCapAnchor =
+      row.capStoppedSessionStartAt ??
+      (status === "CAP_STOPPED" ? row.lastSessionStartAt : null);
+   const capStoppedSessionStartMs = rawCapAnchor
+      ? new Date(rawCapAnchor).getTime()
+      : null;
 
    return {
       participantId: row.participantId,
@@ -71,7 +81,7 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
       activeSessionStartedAtMs: activeMs,
       lastSessionStartMs: lastStartMs,
       lastCapStoppedAtMs: lastCapStoppedMs,
-      capStoppedSessionStartMs: status === "CAP_STOPPED" ? lastStartMs : null,
+      capStoppedSessionStartMs,
       status,
       isOverride: Boolean(row.isOverride),
       hasPersistedRow: true,
@@ -82,6 +92,9 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
       yptDayBaselineSeconds: row.yptDayBaselineSeconds ?? 0,
       sessionStartYptDate: row.sessionStartYptDate ?? null,
       sessionStartYptSeconds: row.sessionStartYptSeconds ?? 0,
+      provisionalCreditSeconds: 0,
+      provisionalCreditYptDate: null,
+      provisionalCreditLogDateKey: null,
    };
 }
 
@@ -94,6 +107,7 @@ const V2_CACHE_SELECT = {
    activeSessionStartedAt: true,
    lastSessionStartAt: true,
    lastCapStoppedAt: true,
+   capStoppedSessionStartAt: true,
    status: true,
    isOverride: true,
    yptSubject: true,
@@ -104,6 +118,51 @@ const V2_CACHE_SELECT = {
    sessionStartYptDate: true,
    sessionStartYptSeconds: true,
 };
+
+function selectLatestRowsByParticipant(rows) {
+   const selectedByParticipant = new Map();
+   for (const row of rows || []) {
+      const existing = selectedByParticipant.get(row.participantId);
+      if (!existing) {
+         selectedByParticipant.set(row.participantId, row);
+         continue;
+      }
+      if (!existing.activeSessionStartedAt && row.activeSessionStartedAt) {
+         selectedByParticipant.set(row.participantId, row);
+      }
+   }
+   return selectedByParticipant;
+}
+
+async function fetchPersistedRowsForParticipants({
+   participantIds,
+   currentLogDate,
+   db,
+}) {
+   if (participantIds.length === 0 || !db?.dailyStudyLogV2?.findMany) {
+      return [];
+   }
+
+   const recentCutoffDate = new Date(
+      Date.UTC(
+         currentLogDate.getUTCFullYear(),
+         currentLogDate.getUTCMonth(),
+         currentLogDate.getUTCDate() - 2
+      )
+   );
+
+   return db.dailyStudyLogV2.findMany({
+      where: {
+         participantId: { in: participantIds },
+         OR: [
+            { activeSessionStartedAt: { not: null } },
+            { logDate: { gte: recentCutoffDate } },
+         ],
+      },
+      orderBy: [{ logDate: "desc" }, { updatedAt: "desc" }],
+      select: V2_CACHE_SELECT,
+   });
+}
 
 async function syncOverrideStates({
    cache,
@@ -182,48 +241,49 @@ export async function ensureV2CacheHydrated({
          currentLogDate,
          db,
       });
+
+      const missingIds = participantIds.filter(
+         (pid) => !cache.get(pid) && !cache.checkedEmptyIds?.has(pid)
+      );
+      if (missingIds.length > 0 && db?.dailyStudyLogV2?.findMany) {
+         const missingRows = await fetchPersistedRowsForParticipants({
+            participantIds: missingIds,
+            currentLogDate,
+            db,
+         });
+         const selectedMissing = selectLatestRowsByParticipant(missingRows);
+         for (const [participantId, row] of selectedMissing.entries()) {
+            const userId = userIdByParticipantId.get(participantId) || "";
+            cache.set(
+               participantId,
+               hydrateCacheEntryFromRow(row, userId, challenge)
+            );
+         }
+         for (const pid of missingIds) {
+            if (!selectedMissing.has(pid)) {
+               cache.checkedEmptyIds?.add(pid);
+            }
+         }
+      }
+
       return cache;
    }
 
    cache.clear();
-   cache.challengeId = challenge.id;
 
    if (participantIds.length === 0 || !db?.dailyStudyLogV2?.findMany) {
+      cache.challengeId = challenge.id;
       return cache;
    }
 
-   const recentCutoffDate = new Date(
-      Date.UTC(
-         currentLogDate.getUTCFullYear(),
-         currentLogDate.getUTCMonth(),
-         currentLogDate.getUTCDate() - 2
-      )
-   );
-
-   const rows = await db.dailyStudyLogV2.findMany({
-      where: {
-         participantId: { in: participantIds },
-         OR: [
-            { activeSessionStartedAt: { not: null } },
-            { logDate: { gte: recentCutoffDate } },
-         ],
-      },
-      orderBy: [{ logDate: "desc" }, { updatedAt: "desc" }],
-      select: V2_CACHE_SELECT,
+   const rows = await fetchPersistedRowsForParticipants({
+      participantIds,
+      currentLogDate,
+      db,
    });
 
    // Prefer open rows first, otherwise the newest logDate per participant.
-   const selectedByParticipant = new Map();
-   for (const row of rows) {
-      const existing = selectedByParticipant.get(row.participantId);
-      if (!existing) {
-         selectedByParticipant.set(row.participantId, row);
-         continue;
-      }
-      if (!existing.activeSessionStartedAt && row.activeSessionStartedAt) {
-         selectedByParticipant.set(row.participantId, row);
-      }
-   }
+   const selectedByParticipant = selectLatestRowsByParticipant(rows);
 
    for (const [participantId, row] of selectedByParticipant.entries()) {
       const userId = userIdByParticipantId.get(participantId) || "";
@@ -232,6 +292,13 @@ export async function ensureV2CacheHydrated({
          hydrateCacheEntryFromRow(row, userId, challenge)
       );
    }
+   for (const pid of participantIds) {
+      if (!selectedByParticipant.has(pid)) {
+         cache.checkedEmptyIds?.add(pid);
+      }
+   }
 
+   // Publish challengeId only after DB read & hydration succeed so transient read errors retry cleanly.
+   cache.challengeId = challenge.id;
    return cache;
 }

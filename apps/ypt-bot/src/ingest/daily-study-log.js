@@ -258,6 +258,21 @@ export async function ingestGroupMembersToDailyStudyLogs(
    }
 
    const lockedChallengesCount = lockedChallenges?.length ?? 0;
+   const v2Failed = Boolean(v2Result?.v2Failed);
+   const v2FailedWritesCount = Number(v2Result?.failedWritesCount || 0);
+   const hasPartialGroupFailure = Boolean(options.hasPartialGroupFailure);
+   const hasErrors = Boolean(
+      v2Failed || v2FailedWritesCount > 0 || hasPartialGroupFailure
+   );
+   const errorReasons = [];
+   if (v2Failed) errorReasons.push("v2_ingest_failed");
+   if (v2FailedWritesCount > 0) {
+      errorReasons.push(`v2_write_failures:${v2FailedWritesCount}`);
+   }
+   if (hasPartialGroupFailure) errorReasons.push("partial_group_fetch_failure");
+   const errorSummary =
+      errorReasons.length > 0 ? errorReasons.join(", ") : null;
+
    const hasMutations =
       v1ChangedCount > 0 ||
       v2Result.writesCount > 0 ||
@@ -273,8 +288,12 @@ export async function ingestGroupMembersToDailyStudyLogs(
       v1ChangedCount,
       v2Enabled: v2Result.enabled,
       v2WritesCount: v2Result.writesCount,
+      v2Failed,
+      v2FailedWritesCount,
       v2NoopCount: v2Result.noopCount,
       lockedChallengesCount,
+      hasPartialGroupFailure,
+      hasErrors,
       skippedOverrides,
       protectedRollovers,
       protectedZeroDrops,
@@ -304,6 +323,11 @@ export async function ingestGroupMembersToDailyStudyLogs(
       v2EvaluatedCount: v2Result.evaluatedCount,
       v2NoopCount: v2Result.noopCount,
       v2WritesCount: v2Result.writesCount,
+      v2Failed,
+      v2FailedWritesCount,
+      hasPartialGroupFailure,
+      hasErrors,
+      errorSummary,
       v2Actions: v2Result.actions,
       hasMutations,
       durationMs,

@@ -6,13 +6,19 @@ import {
    normalizeStudyLogsV2FlagRow,
    resetFeatureFlagsCache,
 } from "../../src/config/feature-flags.js";
-import { V2SessionCache } from "../../src/ingest/session-cache-v2.js";
+import {
+   ensureV2CacheHydrated,
+   hydrateCacheEntryFromRow,
+   V2SessionCache,
+} from "../../src/ingest/session-cache-v2.js";
 import {
    flushOpenV2SessionsForChallenge,
+   flushOpenV2SessionsForLockedChallenges,
    ingestMembersToDailyStudyLogV2,
 } from "../../src/ingest/daily-study-log-v2.js";
 import { ingestGroupMembersToDailyStudyLogs } from "../../src/ingest/daily-study-log.js";
 import { lockExpiredChallengesAfterGrace } from "../../src/db/challenge-repository.js";
+import { withCronLog } from "../../src/db/cron-log-repository.js";
 import { prisma } from "../../src/db/client.js";
 
 function createLoggerStub() {
@@ -285,6 +291,9 @@ describe("Dual-write shadow mode in ingestGroupMembersToDailyStudyLogs", () => {
    const originals = {};
 
    beforeEach(() => {
+      originals.$transaction = prisma.$transaction;
+      originals.$queryRaw = prisma.$queryRaw;
+      originals.challengeFindUnique = prisma.challenge.findUnique;
       originals.challengeFindFirst = prisma.challenge.findFirst;
       originals.challengeFindMany = prisma.challenge.findMany;
       originals.participantFindMany = prisma.challengeParticipant.findMany;
@@ -293,10 +302,16 @@ describe("Dual-write shadow mode in ingestGroupMembersToDailyStudyLogs", () => {
       originals.v2FindMany = prisma.dailyStudyLogV2.findMany;
       originals.v2Upsert = prisma.dailyStudyLogV2.upsert;
       originals.auditFindMany = prisma.auditLog.findMany;
+      prisma.$transaction = async (fn) => fn(prisma);
+      prisma.$queryRaw = async () => [];
+      prisma.challenge.findUnique = async () => null;
       prisma.auditLog.findMany = async () => [];
    });
 
    afterEach(() => {
+      prisma.$transaction = originals.$transaction;
+      prisma.$queryRaw = originals.$queryRaw;
+      prisma.challenge.findUnique = originals.challengeFindUnique;
       prisma.challenge.findFirst = originals.challengeFindFirst;
       prisma.challenge.findMany = originals.challengeFindMany;
       prisma.challengeParticipant.findMany = originals.participantFindMany;
@@ -606,7 +621,8 @@ describe("Dual-write shadow mode in ingestGroupMembersToDailyStudyLogs", () => {
 
       assert.equal(res.success, true);
       assert.equal(v1Upserts.length, 1);
-      assert.equal(res.v2Failed, undefined); // surfaced in v2Result logged safely
+      assert.equal(res.v2Failed, true);
+      assert.equal(res.hasErrors, true);
       assert.equal(res.v2WritesCount, 0);
    });
 });
@@ -1087,7 +1103,8 @@ describe("Resilience, cache staleness & flag cache hardening", () => {
       assert.equal(futureLockActive.skippedReason, undefined);
       assert.equal(futureLockActive.actions.START, 1);
 
-      // 3. flushOpenV2SessionsForChallenge skips DB when study_logs_v2 is DISABLED
+      // 3. flushOpenV2SessionsForChallenge STILL flushes pre-existing open non-override rows
+      // even if study_logs_v2 was flipped to DISABLED (clamped strictly to endAt), skipping overrides.
       resetFeatureFlagsCache();
       returnOvRows = true;
       const disabledFlush = await flushOpenV2SessionsForChallenge({
@@ -1097,8 +1114,10 @@ describe("Resilience, cache staleness & flag cache hardening", () => {
          db,
          log: createLoggerStub(),
       });
-      assert.equal(disabledFlush, 0);
-      assert.equal(findManyArgs.length, 1); // only from step 2, not from disabled flush!
+      assert.equal(disabledFlush, 0); // skipped because the only open row has isOverride: true
+      assert.equal(v2Updates, 0);
+      assert.equal(findManyArgs.length, 2);
+      assert.equal(findManyArgs[1].where.isOverride, false);
 
       // 4. When enabled, flushOpenV2SessionsForChallenge passes isOverride: false & skips overridden rows
       const ovFlush = await flushOpenV2SessionsForChallenge({
@@ -1111,7 +1130,7 @@ describe("Resilience, cache staleness & flag cache hardening", () => {
       });
       assert.equal(ovFlush, 0);
       assert.equal(v2Updates, 0);
-      assert.equal(findManyArgs[1].where.isOverride, false);
+      assert.equal(findManyArgs[2].where.isOverride, false);
       resetFeatureFlagsCache();
    });
 
@@ -1195,6 +1214,456 @@ describe("Resilience, cache staleness & flag cache hardening", () => {
          prisma.dailyStudyLogV2.findMany = orig.v2FindMany;
          prisma.$transaction = orig.transaction;
          resetFeatureFlagsCache();
+      }
+   });
+});
+
+describe("Critical Review Fixes (PR #344): Cache, CronLog Error Propagation & Lock Sweep", () => {
+   const challenge = {
+      id: "chal-crit",
+      startAt: new Date("2026-10-05T00:00:00.000Z"),
+      endAt: new Date("2026-10-12T00:00:00.000Z"),
+      resultsLockedAt: null,
+   };
+   const participantMap = new Map([
+      ["ypt-1", { participantId: "p-1", userId: "user-1", yptId: "ypt-1" }],
+      ["ypt-2", { participantId: "p-2", userId: "user-2", yptId: "ypt-2" }],
+   ]);
+   const settings = {
+      maxDailyStudySeconds: 72000,
+      maxContinuousSessionSeconds: 14400,
+   };
+
+   it("Review #8: keeps cache.challengeId unset when cold hydration DB read fails so next poll retries cleanly", async () => {
+      const cache = new V2SessionCache();
+      let calls = 0;
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async () => {
+               calls++;
+               if (calls === 1) {
+                  throw new Error("Transient DB read error");
+               }
+               return [
+                  {
+                     id: "v2-1",
+                     participantId: "p-1",
+                     logDate: new Date("2026-10-05T00:00:00.000Z"),
+                     dayNumber: 1,
+                     durationSeconds: 1800,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: null,
+                     lastCapStoppedAt: null,
+                     capStoppedSessionStartAt: null,
+                     status: "OFFLINE",
+                     isOverride: false,
+                     yptSubject: null,
+                  },
+               ];
+            },
+         },
+      };
+
+      await assert.rejects(
+         () =>
+            ensureV2CacheHydrated({
+               cache,
+               challenge,
+               participantMap,
+               nowUtc: new Date("2026-10-05T10:00:00.000Z"),
+               db,
+            }),
+         /Transient DB read error/
+      );
+      assert.equal(cache.challengeId, null);
+
+      await ensureV2CacheHydrated({
+         cache,
+         challenge,
+         participantMap,
+         nowUtc: new Date("2026-10-05T10:00:30.000Z"),
+         db,
+      });
+      assert.equal(cache.challengeId, challenge.id);
+      assert.equal(cache.get("p-1").durationSeconds, 1800);
+   });
+
+   it("Review #9: batch-loads persisted rows on warm path for newly targeted or un-overridden participants", async () => {
+      const cache = new V2SessionCache();
+      cache.challengeId = challenge.id;
+      // Simulate p-1 having an override on Oct 5 that was just cleared in DB
+      cache.set("p-1", {
+         participantId: "p-1",
+         userId: "user-1",
+         challengeId: challenge.id,
+         logDateKey: "2026-10-05",
+         dayNumber: 1,
+         durationSeconds: 9999,
+         isOverride: true,
+         status: "OFFLINE",
+      });
+      // p-2 was never checked yet on this warm cache (e.g., newly enrolled/targeted)
+      const findManyCalls = [];
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async (args) => {
+               findManyCalls.push(args);
+               if (args?.where?.isOverride === true) {
+                  return []; // p-1 was un-overridden!
+               }
+               return [
+                  {
+                     id: "v2-p1",
+                     participantId: "p-1",
+                     logDate: new Date("2026-10-05T00:00:00.000Z"),
+                     dayNumber: 1,
+                     durationSeconds: 2400,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: null,
+                     lastCapStoppedAt: null,
+                     capStoppedSessionStartAt: null,
+                     status: "OFFLINE",
+                     isOverride: false,
+                     yptSubject: null,
+                  },
+                  {
+                     id: "v2-p2",
+                     participantId: "p-2",
+                     logDate: new Date("2026-10-05T00:00:00.000Z"),
+                     dayNumber: 1,
+                     durationSeconds: 3600,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: null,
+                     lastCapStoppedAt: null,
+                     capStoppedSessionStartAt: null,
+                     status: "OFFLINE",
+                     isOverride: false,
+                     yptSubject: null,
+                  },
+               ];
+            },
+         },
+      };
+
+      await ensureV2CacheHydrated({
+         cache,
+         challenge,
+         participantMap,
+         nowUtc: new Date("2026-10-05T10:00:00.000Z"),
+         db,
+      });
+
+      assert.equal(findManyCalls.length, 2); // 1 override query + 1 warm batch query for [p-1, p-2]
+      assert.equal(cache.get("p-1").isOverride, false);
+      assert.equal(cache.get("p-1").durationSeconds, 2400);
+      assert.equal(cache.get("p-2").durationSeconds, 3600);
+
+      // Next warm poll does NOT re-query batch load (only 1 override query)
+      await ensureV2CacheHydrated({
+         cache,
+         challenge,
+         participantMap,
+         nowUtc: new Date("2026-10-05T10:00:30.000Z"),
+         db,
+      });
+      assert.equal(findManyCalls.length, 3);
+   });
+
+   it("Review #6 hydration: restores capStoppedSessionStartAt even when DB row status is OFFLINE after multi-day rollover", () => {
+      const capAnchor = new Date("2026-10-05T22:00:00.000Z");
+      const hydrated = hydrateCacheEntryFromRow(
+         {
+            id: "v2-day2",
+            participantId: "p-1",
+            logDate: new Date("2026-10-06T00:00:00.000Z"),
+            dayNumber: 2,
+            durationSeconds: 7200,
+            activeSessionStartedAt: null,
+            lastSessionStartAt: capAnchor,
+            lastCapStoppedAt: new Date("2026-10-07T10:00:00.000Z"),
+            capStoppedSessionStartAt: capAnchor,
+            status: "OFFLINE",
+            isOverride: false,
+            yptSubject: null,
+         },
+         "user-1",
+         challenge
+      );
+
+      assert.equal(hydrated.capStoppedSessionStartMs, capAnchor.getTime());
+   });
+
+   it("Review #10: withCronLog writes FAILED CronLog row on hasErrors=true while writing 0 rows on clean NOOP", async () => {
+      const createdRows = [];
+      const db = {
+         cronLog: {
+            create: async (args) => {
+               createdRows.push(args.data);
+               return { id: `cron-${createdRows.length}` };
+            },
+            update: async () => ({}),
+         },
+      };
+      const meta = {
+         jobName: "YPT_INGEST",
+         trigger: "interval",
+         onlyOnMutationOrError: true,
+         shouldLogResult: (result) =>
+            Boolean(result?.hasMutations || result?.hasErrors),
+      };
+
+      // Clean NOOP (hasMutations=false, hasErrors=false) -> 0 CronLog rows
+      await withCronLog(
+         meta,
+         async () => ({
+            challengeId: challenge.id,
+            hasMutations: false,
+            hasErrors: false,
+         }),
+         { db, log: createLoggerStub() }
+      );
+      assert.equal(createdRows.length, 0);
+
+      // Partial/V2 error run (hasMutations=false, hasErrors=true) -> 1 FAILED CronLog row
+      await withCronLog(
+         meta,
+         async () => ({
+            challengeId: challenge.id,
+            hasMutations: false,
+            hasErrors: true,
+            errorSummary: "v2_ingest_failed, partial_group_fetch_failure",
+         }),
+         { db, log: createLoggerStub() }
+      );
+      assert.equal(createdRows.length, 1);
+      assert.equal(createdRows[0].status, "FAILED");
+      assert.match(createdRows[0].errorMessage, /v2_ingest_failed/);
+   });
+
+   it("Review #11 & #12: DISABLED closes cached pre-existing open sessions immediately and sweep flushes already-locked challenges", async () => {
+      const updates = [];
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async () => [
+               {
+                  id: "v2-open-1",
+                  participantId: "p-1",
+                  logDate: new Date("2026-10-05T00:00:00.000Z"),
+                  dayNumber: 1,
+                  durationSeconds: 600,
+                  activeSessionStartedAt: new Date("2026-10-05T10:00:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-05T10:00:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+                  participant: {
+                     challenge: {
+                        id: "chal-locked-sweep",
+                        title: "Locked Challenge",
+                        startAt: new Date("2026-10-05T00:00:00.000Z"),
+                        endAt: new Date("2026-10-12T00:00:00.000Z"),
+                        resultsLockedAt: new Date("2026-10-12T00:00:00.000Z"),
+                     },
+                  },
+               },
+            ],
+            update: async (args) => {
+               updates.push(args);
+               return args;
+            },
+         },
+      };
+
+      // 1. Pre-existing open session in cache when flag flips to DISABLED -> closes immediately up to nowUtc
+      const cache = new V2SessionCache();
+      cache.challengeId = challenge.id;
+      cache.set("p-1", {
+         participantId: "p-1",
+         userId: "user-1",
+         challengeId: challenge.id,
+         logDateKey: "2026-10-05",
+         dayNumber: 1,
+         durationSeconds: 600,
+         activeSessionStartedAtMs: new Date(
+            "2026-10-05T10:00:00.000Z"
+         ).getTime(),
+         isOverride: false,
+      });
+
+      const disabledRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:15:00.000Z"),
+         flagState: {
+            key: "study_logs_v2",
+            enabled: false,
+            rolloutMode: "DISABLED",
+            targetUserIds: new Set(),
+         },
+         cache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+
+      assert.equal(disabledRes.enabled, false);
+      assert.equal(disabledRes.writesCount, 1);
+      assert.equal(disabledRes.actions.DISABLED_CLOSE, 1);
+      assert.equal(cache.get("p-1"), null);
+      assert.equal(updates[0].data.durationSeconds, 600 + 900);
+      assert.equal(updates[0].data.activeSessionStartedAt, null);
+
+      // 2. Independent sweep flushes open rows on already-locked challenges clamped strictly at challenge.endAt
+      updates.length = 0;
+      const swept = await flushOpenV2SessionsForLockedChallenges({
+         nowUtc: new Date("2026-10-12T01:00:00.000Z"),
+         settings,
+         cache: new V2SessionCache(),
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(swept, 1);
+      assert.equal(updates.length, 1);
+      assert.equal(updates[0].data.status, "CAP_STOPPED");
+      assert.equal(updates[0].data.durationSeconds, 600 + 14400);
+   });
+
+   it("Section B #1 & #4: skips UPCOMING before hydration and aborts START write when challenge locks inside tx", async () => {
+      let hydratedQueries = 0;
+      const upserts = [];
+      const db = {
+         $transaction: async (fn) => fn(db),
+         $queryRaw: async () => [{ id: challenge.id }],
+         challenge: {
+            findUnique: async () => ({
+               id: challenge.id,
+               isDeleted: false,
+               endAt: challenge.endAt,
+               resultsLockedAt: new Date("2026-10-05T10:00:05.000Z"), // concurrent lock just committed!
+            }),
+         },
+         dailyStudyLogV2: {
+            findMany: async () => {
+               hydratedQueries++;
+               return [];
+            },
+            upsert: async (args) => {
+               upserts.push(args);
+               return args;
+            },
+         },
+      };
+
+      const flagState = {
+         key: "study_logs_v2",
+         enabled: true,
+         rolloutMode: "GLOBAL",
+         targetUserIds: new Set(),
+      };
+
+      // #4: UPCOMING skips before DB hydration
+      const upcomingRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "UPCOMING" },
+         participantMap,
+         members: [
+            { userId: "ypt-1", isStudying: true, sessionStartMs: Date.now() },
+         ],
+         nowUtc: new Date("2026-10-04T23:55:00.000Z"),
+         flagState,
+         cache: new V2SessionCache(),
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(upcomingRes.skippedReason, "CHALLENGE_UPCOMING");
+      assert.equal(hydratedQueries, 0);
+
+      // #1: Concurrent lock inside tx aborts START upsert and clears cache cleanly
+      const raceCache = new V2SessionCache();
+      const raceRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: new Date("2026-10-05T10:00:00.000Z").getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         flagState,
+         cache: raceCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(raceRes.writesCount, 0);
+      assert.equal(upserts.length, 0);
+      assert.equal(raceCache.challengeId, null);
+   });
+
+   it("Section B #5: isolates challenge.findUnique errors during RECONCILIATION_FAILED retries so V1 still settles", async () => {
+      const orig = {
+         auditFindMany: prisma.auditLog.findMany,
+         auditDelete: prisma.auditLog.delete,
+         chalFindMany: prisma.challenge.findMany,
+         chalFindUnique: prisma.challenge.findUnique,
+      };
+      const deletedAuditIds = [];
+      let v1RetryCalled = false;
+
+      prisma.auditLog.findMany = async () => [
+         { id: "audit-retry-1", challengeId: "chal-retry-1" },
+      ];
+      prisma.auditLog.delete = async ({ where }) => {
+         deletedAuditIds.push(where.id);
+         return {};
+      };
+      prisma.challenge.findMany = async () => [];
+      prisma.challenge.findUnique = async (args) => {
+         // First call is for V2 flush metadata (select without teams/participants) -> simulate outage!
+         if (args?.select && !args?.include) {
+            throw new Error("Transient metadata lookup failure");
+         }
+         v1RetryCalled = true;
+         return {
+            id: "chal-retry-1",
+            startAt: new Date("2026-10-05T00:00:00.000Z"),
+            endAt: new Date("2026-10-12T00:00:00.000Z"),
+            teams: [],
+            participants: [],
+         };
+      };
+
+      const origTx = prisma.$transaction;
+      prisma.$transaction = async (fn) =>
+         fn({
+            challengeParticipant: { updateMany: async () => ({ count: 0 }) },
+            punishmentRecord: {
+               deleteMany: async () => ({ count: 0 }),
+               createMany: async () => ({ count: 0 }),
+            },
+         });
+
+      try {
+         await lockExpiredChallengesAfterGrace(
+            new Date("2026-10-12T00:05:00.000Z"),
+            createLoggerStub(),
+            { settings }
+         );
+         assert.equal(v1RetryCalled, true);
+         assert.deepEqual(deletedAuditIds, ["audit-retry-1"]);
+      } finally {
+         prisma.auditLog.findMany = orig.auditFindMany;
+         prisma.auditLog.delete = orig.auditDelete;
+         prisma.challenge.findMany = orig.chalFindMany;
+         prisma.challenge.findUnique = orig.chalFindUnique;
+         prisma.$transaction = origTx;
       }
    });
 });

@@ -7,7 +7,10 @@ import {
    MAX_COUNTED_DAILY_STUDY_SECONDS,
 } from "../config/limits.js";
 import { getEffectiveSettings } from "../config/settings.js";
-import { flushOpenV2SessionsForChallenge } from "../ingest/daily-study-log-v2.js";
+import {
+   flushOpenV2SessionsForChallenge,
+   flushOpenV2SessionsForLockedChallenges,
+} from "../ingest/daily-study-log-v2.js";
 
 export const CHALLENGE_GRACE_WINDOW_MS = 0; // Grace period removed: challenges lock immediately upon ending
 
@@ -29,6 +32,57 @@ async function safeFlushOpenV2Sessions({ challenge, settings, log }) {
          {
             challengeId: challenge.id,
             error: flushErr?.message || String(flushErr),
+         }
+      );
+      return 0;
+   }
+}
+
+async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
+   if (!challengeId) return 0;
+   try {
+      const challenge = prisma.challenge?.findUnique
+         ? await prisma.challenge.findUnique({
+              where: { id: challengeId },
+              select: {
+                 id: true,
+                 title: true,
+                 startAt: true,
+                 endAt: true,
+                 resultsLockedAt: true,
+              },
+           })
+         : null;
+      if (!challenge) return 0;
+      return await flushOpenV2SessionsForChallenge({
+         challenge,
+         settings,
+         log,
+      });
+   } catch (flushErr) {
+      log.error(
+         "Failed to flush open DailyStudyLogV2 sessions during reconciliation retry (V1 accountability unaffected):",
+         {
+            challengeId,
+            error: flushErr?.message || String(flushErr),
+         }
+      );
+      return 0;
+   }
+}
+
+async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
+   try {
+      return await flushOpenV2SessionsForLockedChallenges({
+         nowUtc: now,
+         settings,
+         log,
+      });
+   } catch (sweepErr) {
+      log.error(
+         "Failed to sweep pending open DailyStudyLogV2 sessions on locked challenges (V1 unaffected):",
+         {
+            error: sweepErr?.message || String(sweepErr),
          }
       );
       return 0;
@@ -110,25 +164,11 @@ export async function lockExpiredChallengesAfterGrace(
          for (const record of failedReconciliations) {
             if (!record.challengeId) continue;
             try {
-               if (prisma.challenge?.findUnique) {
-                  const failedChallenge = await prisma.challenge.findUnique({
-                     where: { id: record.challengeId },
-                     select: {
-                        id: true,
-                        title: true,
-                        startAt: true,
-                        endAt: true,
-                        resultsLockedAt: true,
-                     },
-                  });
-                  if (failedChallenge) {
-                     await safeFlushOpenV2Sessions({
-                        challenge: failedChallenge,
-                        settings: options.settings,
-                        log,
-                     });
-                  }
-               }
+               await safeFlushOpenV2SessionsById({
+                  challengeId: record.challengeId,
+                  settings: options.settings,
+                  log,
+               });
                await reconcileChallengeAccountability(
                   record.challengeId,
                   now,
@@ -157,7 +197,15 @@ export async function lockExpiredChallengesAfterGrace(
       }
    }
 
-   // Find challenges whose Day 7 + 6h grace window has passed and resultsLockedAt is null
+   // Sweep any already-locked challenges (host manual lock or earlier transient V2 lock flush error)
+   // that still have open non-override V2 rows, clamping strictly to challenge.endAt (zero grace).
+   await safeSweepLockedOpenV2Sessions({
+      now,
+      settings: options.settings,
+      log,
+   });
+
+   // Find challenges whose endAt has passed and resultsLockedAt is null (zero grace period)
    const expiredUnlocked = await prisma.challenge.findMany({
       where: {
          resultsLockedAt: null,

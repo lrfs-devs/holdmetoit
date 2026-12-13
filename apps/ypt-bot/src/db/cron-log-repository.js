@@ -78,14 +78,25 @@ export async function withCronLog(meta, fn, deps = {}) {
    try {
       const result = await fn({ runId });
       const finishedAt = new Date();
-      const status = result?.skipped ? "SKIPPED" : "SUCCESS";
+      const status = result?.skipped
+         ? "SKIPPED"
+         : result?.hasErrors
+           ? "FAILED"
+           : "SUCCESS";
+      const errorMessage = result?.hasErrors
+         ? truncate(
+              result.errorSummary ||
+                 "Partial or V2 ingest failure recorded while preserving V1 state.",
+              4000
+           )
+         : null;
       const durationMs = finishedAt.getTime() - startedAt.getTime();
 
       if (onlyOnMutationOrError) {
          const shouldLog =
             typeof meta.shouldLogResult === "function"
                ? Boolean(meta.shouldLogResult(result))
-               : Boolean(result?.hasMutations);
+               : Boolean(result?.hasMutations || result?.hasErrors);
          if (shouldLog) {
             await safeWrite(
                db.cronLog.create({
@@ -98,6 +109,7 @@ export async function withCronLog(meta, fn, deps = {}) {
                      finishedAt,
                      durationMs,
                      challengeId: result?.challengeId || null,
+                     errorMessage,
                      summary: toJson(result),
                   },
                }),
@@ -114,6 +126,7 @@ export async function withCronLog(meta, fn, deps = {}) {
                   finishedAt,
                   durationMs,
                   challengeId: result?.challengeId || null,
+                  errorMessage,
                   summary: toJson(result),
                },
             }),
