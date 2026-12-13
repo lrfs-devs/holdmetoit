@@ -149,6 +149,80 @@ describe("withCronLog", () => {
       assert.ok(log.records.some((r) => r.message === "cron_log_write_failed"));
    });
 
+   it("skips CronLog writes when onlyOnMutationOrError=true and no mutations occurred", async () => {
+      const db = createDb();
+
+      const result = await withCronLog(
+         {
+            jobName: CRON_JOBS.YPT_INGEST,
+            trigger: "interval",
+            onlyOnMutationOrError: true,
+            shouldLogResult: (res) => Boolean(res?.hasMutations),
+         },
+         async () => ({ hasMutations: false, matchedCount: 10 }),
+         { db, log }
+      );
+
+      assert.equal(result.hasMutations, false);
+      assert.equal(db.state.created.length, 0);
+      assert.equal(db.state.updated.length, 0);
+   });
+
+   it("writes a single SUCCESS CronLog row when onlyOnMutationOrError=true and mutations occurred", async () => {
+      const db = createDb();
+
+      await withCronLog(
+         {
+            jobName: CRON_JOBS.YPT_INGEST,
+            trigger: "interval",
+            runId: "run_mut",
+            onlyOnMutationOrError: true,
+            shouldLogResult: (res) => Boolean(res?.hasMutations),
+         },
+         async () => ({
+            challengeId: "chal-1",
+            hasMutations: true,
+            v2WritesCount: 2,
+         }),
+         { db, log }
+      );
+
+      assert.equal(db.state.created.length, 1);
+      assert.equal(db.state.updated.length, 0);
+      assert.equal(db.state.created[0].data.status, "SUCCESS");
+      assert.equal(db.state.created[0].data.challengeId, "chal-1");
+      assert.equal(db.state.created[0].data.summary.v2WritesCount, 2);
+   });
+
+   it("writes a single FAILED CronLog row when onlyOnMutationOrError=true and job throws", async () => {
+      const db = createDb();
+      const failure = Object.assign(new Error("ypt timeout"), {
+         code: "ETIMEDOUT",
+      });
+
+      await assert.rejects(
+         withCronLog(
+            {
+               jobName: CRON_JOBS.YPT_INGEST,
+               trigger: "interval",
+               onlyOnMutationOrError: true,
+               shouldLogResult: (res) => Boolean(res?.hasMutations),
+            },
+            async () => {
+               throw failure;
+            },
+            { db, log }
+         ),
+         (err) => err === failure
+      );
+
+      assert.equal(db.state.created.length, 1);
+      assert.equal(db.state.updated.length, 0);
+      assert.equal(db.state.created[0].data.status, "FAILED");
+      assert.equal(db.state.created[0].data.errorCode, "ETIMEDOUT");
+      assert.equal(db.state.created[0].data.errorMessage, "ypt timeout");
+   });
+
    it("still returns the job result when the final update fails", async () => {
       const db = createDb({ updateError: new Error("db down") });
 
