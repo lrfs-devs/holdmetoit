@@ -473,15 +473,16 @@ test.describe("Issue #312 — study_logs_v2 feature flag & DailyStudyLogV2 E2E",
       expect(capRow?.lastCapStoppedAt).not.toBeNull();
 
       // Tick 4: Simulate bot container restart with fresh empty V2SessionCache!
-      // Hydrates from real Postgres and STILL blocks re-opening the cap-stopped session!
+      // Uses production hasMutations predicate: 0 CronLog rows when both V1 and V2 are unchanged,
+      // and writes a CronLog row when sessionElapsedMs advances V1 while V2 remains a NOOP.
       const restartedCache = new V2SessionCache();
       const rAfterRestart = await withCronLog(
          {
             jobName: CRON_JOBS.YPT_INGEST,
             trigger: "interval",
             onlyOnMutationOrError: true,
-            shouldLogResult: (r: { v2WritesCount?: number }) =>
-               Boolean((r?.v2WritesCount ?? 0) > 0),
+            shouldLogResult: (r: { hasMutations?: boolean }) =>
+               Boolean(r?.hasMutations),
          },
          () =>
             ingestGroupMembersToDailyStudyLogs(
@@ -505,8 +506,41 @@ test.describe("Issue #312 — study_logs_v2 feature flag & DailyStudyLogV2 E2E",
 
       expect(rAfterRestart.v2WritesCount).toBe(0);
       expect(rAfterRestart.v2NoopCount).toBe(1);
-      // Confirm CronLog did NOT write an extra row when shouldLogResult returned false
+      // Both V1 (already capped at 14400s in Tick 3) and V2 (NOOP) are unchanged -> 0 extra CronLog rows
       expect(await prisma.cronLog.count()).toBe(1);
+
+      const rV1AdvancedOnly = await withCronLog(
+         {
+            jobName: CRON_JOBS.YPT_INGEST,
+            trigger: "interval",
+            onlyOnMutationOrError: true,
+            shouldLogResult: (r: { hasMutations?: boolean }) =>
+               Boolean(r?.hasMutations),
+         },
+         () =>
+            ingestGroupMembersToDailyStudyLogs(
+               "e2e-group",
+               [
+                  {
+                     userId: "e2e-ypt-101",
+                     isStudying: true,
+                     isPaused: false,
+                     sessionStartMs: tStart.getTime(),
+                     todayStudyMs: 14500 * 1000, // advances V1 beyond 14400s while capped V2 stays NOOP
+                     studyDate: "2026-10-05",
+                  },
+               ],
+               new Date("2026-10-05T12:30:30.000Z"),
+               silentLog,
+               { settings, v2Cache: restartedCache }
+            ),
+         { db: prisma, log: silentLog }
+      );
+
+      expect(rV1AdvancedOnly.v2WritesCount).toBe(0);
+      expect(rV1AdvancedOnly.v2NoopCount).toBe(1);
+      expect(rV1AdvancedOnly.hasMutations).toBe(true);
+      expect(await prisma.cronLog.count()).toBe(2);
 
       // Tick 5 & 6: Stop old session, start a new session near midnight (23:30Z), then roll over to Day 2 (00:05Z)
       await ingestGroupMembersToDailyStudyLogs(

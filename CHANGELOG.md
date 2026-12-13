@@ -9,7 +9,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ### Experimental session-anchor study logging (`DailyStudyLogV2`) [internal]
 
-Added the experimental `DailyStudyLogV2` schema and `ypt-bot` transition tracker behind the `study_logs_v2` feature flag (`DISABLED`, `TARGETED`, `GLOBAL`), writing DB updates only on state transitions, challenge day boundaries (`startAt + 24h`), and lock flushes while suppressing NOOP `CronLog` entries and keeping legacy `DailyStudyLog` ingestion intact.
+Added the experimental `DailyStudyLogV2` schema and `ypt-bot` transition tracker behind the `study_logs_v2` feature flag (`DISABLED`, `TARGETED`, `GLOBAL`), writing DB updates only on state transitions, challenge day boundaries (`startAt + 24h`), and strict `endAt` lock cutoffs (zero grace) while persisting `capStoppedSessionStartAt`, propagating V2/partial-group failures to `CronLog` (`FAILED`) and keeping unchanged ticks silent, and keeping legacy `DailyStudyLog` ingestion isolated.
 
 ### Auto-Team Planning and Roster Audit Improvements [internal]
 
