@@ -63,7 +63,10 @@ export async function runIngest({
       aggregated.members,
       new Date(),
       run,
-      { settings }
+      {
+         settings,
+         hasPartialGroupFailure: aggregated.successfulGroups < groups.length,
+      }
    );
 
    run.info("Ingestion cycle completed.", { durationMs: Date.now() - start });
