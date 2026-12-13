@@ -872,6 +872,93 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          });
       });
 
+      it("flushes open non-override DailyStudyLogV2 sessions at strict challenge.endAt post-lock without blocking V1 settlement", async () => {
+         const challengeEndAt = new Date("2026-10-12T00:00:00.000Z");
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+            id: "c_v2_flush",
+            title: "V2 Host Lock Test",
+            format: "SOLOS",
+            startAt: new Date("2026-10-05T00:00:00.000Z"),
+            endAt: challengeEndAt,
+            resultsLockedAt: null,
+            teams: [],
+            participants: [
+               {
+                  id: "p_v2",
+                  userId: "u_v2",
+                  teamId: null,
+                  targetSeconds: 3600,
+                  status: "NORMAL",
+                  dailyStudyLogs: [{ durationSeconds: 5400 }],
+                  punishmentRecords: [],
+               },
+            ],
+         } as never);
+         vi.mocked(prisma.task.findMany).mockResolvedValue([]);
+         vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
+            id: "c_v2_flush",
+            title: "V2 Host Lock Test",
+            format: "SOLOS",
+            startAt: new Date("2026-10-05T00:00:00.000Z"),
+            endAt: challengeEndAt,
+            resultsLockedAt: new Date("2026-10-12T00:05:00.000Z"),
+         } as never);
+
+         const v2Update = vi.fn().mockResolvedValue({});
+         (prisma as unknown as Record<string, unknown>).dailyStudyLogV2 = {
+            findMany: vi.fn().mockResolvedValue([
+               {
+                  id: "row_v2_1",
+                  participantId: "p_v2",
+                  logDate: new Date("2026-10-11T00:00:00.000Z"),
+                  dayNumber: 7,
+                  durationSeconds: 3600,
+                  activeSessionStartedAt: new Date("2026-10-11T23:30:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-11T23:30:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+               },
+            ]),
+            update: v2Update,
+         };
+
+         try {
+            const result = await lockChallengeResults("c_v2_flush", {
+               id: "admin_host",
+               username: "HostAdmin",
+            });
+            expect(result.status).toBe("COMPLETED");
+            expect(v2Update).toHaveBeenCalledWith({
+               where: { id: "row_v2_1" },
+               data: expect.objectContaining({
+                  durationSeconds: 3600 + 1800,
+                  activeSessionStartedAt: null,
+                  status: "OFFLINE",
+               }),
+            });
+
+            // Even if V2 flush throws, V1 lock still succeeds cleanly
+            (prisma as unknown as Record<string, unknown>).dailyStudyLogV2 = {
+               findMany: vi
+                  .fn()
+                  .mockRejectedValue(new Error("V2 lock flush failed")),
+               update: v2Update,
+            };
+            const errSpy = vi
+               .spyOn(console, "error")
+               .mockImplementation(() => {});
+            const resilientResult = await lockChallengeResults("c_v2_flush", {
+               id: "admin_host",
+               username: "HostAdmin",
+            });
+            expect(resilientResult.status).toBe("COMPLETED");
+            errSpy.mockRestore();
+         } finally {
+            delete (prisma as unknown as Record<string, unknown>)
+               .dailyStudyLogV2;
+         }
+      });
+
       it("caps participant contribution to teamTotals at targetSeconds on lock when capChallengeHoursAtTarget is enabled", async () => {
          const pastEnd = new Date(Date.now() - 3600000);
          vi.mocked(prisma.yptCronSettings.findUnique).mockResolvedValueOnce({

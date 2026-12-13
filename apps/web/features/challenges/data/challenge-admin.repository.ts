@@ -33,8 +33,193 @@ import {
    reverseChallengeTrophies,
 } from "@/features/trophies/data/trophy.repository";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
+import { computeChallengeLockV2FlushPayload } from "@/features/study-logs/domain/v2-lock-flush";
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
+
+interface DailyStudyLogV2LockDelegate {
+   findMany: (args: unknown) => Promise<
+      Array<{
+         id: string;
+         participantId: string;
+         logDate: Date;
+         dayNumber: number | null;
+         durationSeconds: number;
+         activeSessionStartedAt: Date | null;
+         lastSessionStartAt: Date | null;
+         lastCapStoppedAt: Date | null;
+         isOverride: boolean;
+      }>
+   >;
+   findUnique: (args: unknown) => Promise<{
+      id: string;
+      durationSeconds: number;
+      isOverride: boolean;
+   } | null>;
+   update: (args: unknown) => Promise<unknown>;
+   upsert: (args: unknown) => Promise<unknown>;
+}
+
+async function safeFlushOpenV2SessionsAfterHostLock(
+   challenge: {
+      id: string;
+      startAt: Date;
+      endAt: Date;
+   },
+   limits: {
+      maxDailyStudySeconds: number;
+      maxContinuousSessionSeconds: number;
+   }
+) {
+   const dailyStudyLogV2Repo = (
+      prisma as unknown as { dailyStudyLogV2?: DailyStudyLogV2LockDelegate }
+   )?.dailyStudyLogV2;
+   if (!dailyStudyLogV2Repo?.findMany || !dailyStudyLogV2Repo?.update) {
+      return;
+   }
+
+   try {
+      const openLogs = await dailyStudyLogV2Repo.findMany({
+         where: {
+            activeSessionStartedAt: { not: null },
+            isOverride: false,
+            participant: { challengeId: challenge.id },
+         },
+         select: {
+            id: true,
+            participantId: true,
+            logDate: true,
+            dayNumber: true,
+            durationSeconds: true,
+            activeSessionStartedAt: true,
+            lastSessionStartAt: true,
+            lastCapStoppedAt: true,
+            isOverride: true,
+         },
+      });
+
+      if (!openLogs || openLogs.length === 0) {
+         return;
+      }
+
+      for (const openLog of openLogs) {
+         if (openLog.isOverride || !openLog.activeSessionStartedAt) {
+            continue;
+         }
+         const plan = computeChallengeLockV2FlushPayload({
+            openLog: {
+               ...openLog,
+               activeSessionStartedAt: openLog.activeSessionStartedAt,
+            },
+            challengeStartAt: challenge.startAt,
+            challengeEndAt: challenge.endAt,
+            maxDailyStudySeconds: limits.maxDailyStudySeconds,
+            maxContinuousSessionSeconds: limits.maxContinuousSessionSeconds,
+         });
+
+         if (plan.overflowWrites.length === 0) {
+            await dailyStudyLogV2Repo.update({
+               where: { id: openLog.id },
+               data: {
+                  durationSeconds: plan.durationSeconds,
+                  activeSessionStartedAt: null,
+                  lastCapStoppedAt: plan.lastCapStoppedAt,
+                  capStoppedSessionStartAt: plan.capStoppedSessionStartAt,
+                  status: plan.status,
+               },
+            });
+            continue;
+         }
+
+         await prisma.$transaction(async (tx) => {
+            const txV2 = (
+               tx as unknown as {
+                  dailyStudyLogV2?: DailyStudyLogV2LockDelegate;
+               }
+            )?.dailyStudyLogV2;
+            if (!txV2) return;
+
+            await txV2.update({
+               where: { id: openLog.id },
+               data: {
+                  durationSeconds: plan.durationSeconds,
+                  activeSessionStartedAt: null,
+                  lastCapStoppedAt: plan.lastCapStoppedAt,
+                  capStoppedSessionStartAt: null,
+                  status: plan.status,
+               },
+            });
+
+            for (const ov of plan.overflowWrites) {
+               const existing = await txV2.findUnique({
+                  where: {
+                     participantId_logDate: {
+                        participantId: ov.participantId,
+                        logDate: ov.logDate,
+                     },
+                  },
+                  select: {
+                     id: true,
+                     durationSeconds: true,
+                     isOverride: true,
+                  },
+               });
+
+               if (existing?.isOverride) {
+                  await txV2.update({
+                     where: { id: existing.id },
+                     data: { activeSessionStartedAt: null },
+                  });
+                  continue;
+               }
+
+               const maxDaily = Math.min(86_400, limits.maxDailyStudySeconds);
+               const nextTotal = Math.min(
+                  maxDaily,
+                  (existing?.durationSeconds || 0) + ov.addedSeconds
+               );
+
+               await txV2.upsert({
+                  where: {
+                     participantId_logDate: {
+                        participantId: ov.participantId,
+                        logDate: ov.logDate,
+                     },
+                  },
+                  create: {
+                     participantId: ov.participantId,
+                     logDate: ov.logDate,
+                     dayNumber: ov.dayNumber,
+                     durationSeconds: nextTotal,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: ov.lastSessionStartAt,
+                     lastCapStoppedAt: ov.lastCapStoppedAt,
+                     capStoppedSessionStartAt: ov.capStoppedSessionStartAt,
+                     status: ov.status,
+                     source: "YPT_BOT_V2",
+                     isOverride: false,
+                  },
+                  update: {
+                     dayNumber: ov.dayNumber,
+                     durationSeconds: nextTotal,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: ov.lastSessionStartAt,
+                     lastCapStoppedAt: ov.lastCapStoppedAt,
+                     capStoppedSessionStartAt: ov.capStoppedSessionStartAt,
+                     status: ov.status,
+                  },
+               });
+            }
+         });
+      }
+   } catch (err) {
+      // Non-blocking: V1 settlement is already committed, and ypt-bot's lock sweep retries safely.
+      console.error(
+         "[lockChallengeResults] Post-lock DailyStudyLogV2 cutoff flush failed:",
+         err
+      );
+   }
+}
 
 export async function listAllChallengesForAdmin() {
    return listAllChallenges();
@@ -201,7 +386,12 @@ export async function lockChallengeResults(
    actor: { id: string; username: string },
    options?: { settleTrophies?: boolean; settleRewards?: boolean }
 ) {
-   return prisma.$transaction(async (tx) => {
+   let lockFlushLimits: {
+      maxDailyStudySeconds: number;
+      maxContinuousSessionSeconds: number;
+   } | null = null;
+
+   const lockedResult = await prisma.$transaction(async (tx) => {
       // 1. Serialise lock / unlock / withdrawal / input writers on this challenge.
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
 
@@ -240,6 +430,10 @@ export async function lockChallengeResults(
       const settings = await getEffectiveYptSettingsStrict(tx);
       const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
       const capAtTarget = settings.capChallengeHoursAtTarget;
+      lockFlushLimits = {
+         maxDailyStudySeconds: settings.maxDailyStudySeconds,
+         maxContinuousSessionSeconds: settings.maxContinuousSessionSeconds,
+      };
 
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
@@ -488,6 +682,19 @@ export async function lockChallengeResults(
          status: calculateChallengeStatus(completedChallenge),
       };
    });
+
+   if (lockFlushLimits) {
+      await safeFlushOpenV2SessionsAfterHostLock(
+         {
+            id: lockedResult.id,
+            startAt: lockedResult.startAt,
+            endAt: lockedResult.endAt,
+         },
+         lockFlushLimits
+      );
+   }
+
+   return lockedResult;
 }
 
 /**
