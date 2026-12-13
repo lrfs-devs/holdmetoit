@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-13 (Session 234 — Responsive Auto-Team Modal)
+> **Last Updated:** 2026-12-14 (Session 235 — Member x Preset Matrix in Auto Team Modal)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,8 +156,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **Current branch:** `cc/auto-team-creation-https-github`.
 >
-> **NEXT:** The AutoTeamModal member x preset matrix design follow-up is implemented in Session 235.
-> Keep the broader V1 15-hour cap and host workbench marked as planned unless
+> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up.
+> **NEXT:** Keep the broader V1 15-hour cap and host workbench marked as planned unless
 > explicitly brought into scope.
 
 ---
@@ -188,19 +188,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Local seed:** Added 40 synthetic unassigned members with generated names and 7–28h weekly targets to challenge `cmxg2kc1q0000edsb6nf4yh2l` in local `holdmetoit6`; no Discord IDs or history logs.
 - **Verification:** Targeted tests 24 passed; typecheck passed; full web tests 286 files / 3,049 tests passed; build passed; lint 0 errors / 11 existing warnings; `git diff --check` passed.
 - **Working state:** `apps/web/next-env.d.ts` has an unrelated local diff importing `.next/dev` route types and is excluded from this feature commit. `bun.lock` is absent and its original contents are unavailable; no replacement was generated.
-- **NEXT STEP:** Session 234 completes the modal design follow-up.
 
 ### Session 235 — 2026-12-14 (Member x Preset Matrix in Auto Team Modal)
 
 - **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
 - **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
-- **Working state:** User's uncommitted matrix redesign and the unrelated `apps/web/next-env.d.ts` diff remain uncommitted. The latter was restored after the build.
-
-### Session 234 — 2026-12-13 (Responsive Auto-Team Modal)
-
-- **Changes:** Replaced nested horizontal scrolling with vertically stacked proposals and responsive team roster grids. Improved selected-state clarity, target/history hierarchy, loading skeleton, empty state, and mobile touch targets. Updated modal tests, feature documentation, and changelog.
-- **Validation:** Modal tests 4/4 passed; full web suite 286 files / 3,049 tests passed with `--maxWorkers=2` (the default all-worker run hit two 5-second timeouts in unrelated cockpit-task tests; those test files passed on retry); `npm run typecheck:web` passed; `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier check and `git diff --check` passed.
-- **Working state:** `apps/web/next-env.d.ts` retains only its pre-existing `.next/dev` route-type imports; it was restored after the build. The modal redesign is uncommitted.
-- **NEXT STEP:** No additional implementation is in progress; the separate V1 15-hour cap/workbench remains planned.
+- **Working state:** The Session 235 matrix redesign is integrated; review fixes for stale preset application, capacity synchronization, modal states, and reset feedback are complete and validated. Changes remain uncommitted.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.

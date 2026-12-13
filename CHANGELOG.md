@@ -9,7 +9,7 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ### Auto-Team Planning and Roster Audit Improvements [internal]
 
-Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
+Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
 
 ## 2026-12-08
 
