@@ -14,8 +14,10 @@ Behavior by format:
   (2-3 teams). Up to 3 unique arrangements are offered using the current
   caliber score; the admin picks one, then can adjust manually via the roster
   editor.
-- `DUOS`: unassigned participants are sorted by caliber and paired
-  highest-with-lowest, keeping pair averages close.
+- `DUOS`: up to three distinct pairings are generated from deterministic
+  rotations between the higher- and lower-caliber halves, then ranked by the
+  spread and variance of pair caliber averages. An odd median participant stays
+  unassigned. Admins can compare the options and choose one.
 - `SOLOS`: no button, no presets.
 
 A participant's caliber score is the nearest integer second of
@@ -39,8 +41,9 @@ Key functions:
 - `summarizeAutoTeamHistory({ targetSeconds, battles })` — sorts by result-lock time, keeps the latest 3, applies the per-battle daily and target caps, counts missing log days as zero, and returns recent battle summaries, historical daily average, and caliber score.
 - `selectAutoTeamCandidates(rows)` — filters to unassigned, non-withdrawn participants and attaches the pure history summary.
 - `buildAutoTeamPlan({ format, candidates, teams })` — returns `AutoTeamPreset[]`, ordering and balancing by caliber score.
+- `buildAutoTeamMatrix({ presets, candidates })` — builds the comparison model for the modal. Team battles use a member x preset matrix with team averages and balance summaries; Duo presets include pair members, weekly/daily targets, pair averages, pair counts, and a pair-average range summary.
    - `TEAM_VS_TEAM`: presets from up to 3 deduplicated strategies (`greedyLeastLoaded`, `snakeDraft`, `reverseFill`); a strategy is skipped when it would exceed a team's `maxMembers`.
-   - `DUOS`: one preset; pairs are `[ordered[lo], ordered[hi]]` (two-pointer), each pair placed on the first team with capacity for 2 more; an odd leftover (the median) stays unassigned.
+   - `DUOS`: up to 3 unique deterministic rotations pair the upper and lower caliber halves. Candidates are ranked by pair-average range, then variance, and each pair is placed on a team with capacity for two more. An odd leftover (the median) stays unassigned.
 
 The repository fetches eligible history for all candidate users in one query. It excludes the current challenge, withdrawn participants, deleted challenges, and challenges without `resultsLockedAt`. It uses each challenge's locked daily/target cap snapshots; only legacy null snapshots fall back to `getEffectiveYptSettings()`. User IDs are used only for this server-side grouping and are not included in the client candidate model.
 
@@ -51,7 +54,8 @@ Errors: `AutoTeamCreationError` with codes `SOLOS_NOT_SUPPORTED`, `TEAM_COUNT_IN
 No schema or migration change. History reads the existing `ChallengeParticipant`, `DailyStudyLog`, and `Challenge` records plus `lockedMaxCountedDailyStudySeconds` and `lockedCapChallengeHoursAtTarget` snapshots.
 
 - `ChallengeParticipant.teamId` is updated to the preset's team for each assigned participant.
-- One `recordAuditEvent` per assigned participant: actionType `ROSTER_AUTO_ASSIGNED`, targetEntityType `PARTICIPANT`, previousValue `{ teamId: null }`, newValue `{ teamId }`.
+- Applying a preset records one `ROSTER_AUTO_ASSIGNED` event per assigned participant, with target type `PARTICIPANT`, previousValue `{ teamId: null }`, and the selected `teamId` in `newValue`.
+- Bulk reset records one challenge-scoped `ROSTER_RESET` event with counts and prior participants grouped by team in `previousValue`; `newValue` describes the unassigned roster. Individual roster reassignment continues to use one `ROSTER_EDIT` event per participant.
 
 ## 4. Developer & Operator Usage Guide
 
@@ -63,6 +67,7 @@ const result = await getAutoTeamPresetsAction({ challengeId });
 if (result.ok && result.data) {
    // result.data.presets: AutoTeamPreset[]
    // result.data.candidates: AutoTeamCandidateInput[] (for display names)
+   // result.data.teamColors: { teamId: string; color: string | null }[]
 }
 
 // Apply a selected preset
@@ -91,16 +96,24 @@ const plan = buildAutoTeamPlan({
 
 UI: the challenge hero banner (`challenge-hero-banner.tsx`) renders the admin-only
 "Auto Create Teams" button (data-testid `hero-auto-team-button`) and opens
-`AutoTeamModal` (`auto-team-modal.tsx`). Preset proposals are stacked vertically,
-without horizontal scrolling. Each proposal compares team rosters in a responsive
-grid: teams stack on narrow screens, split into two columns from `sm`, and use up
-to three columns on very wide screens. Each participant card shows weekly and
-daily targets, the historical daily average when available, and recent battle
-count. A separate expandable disclosure shows up to three recent battle titles,
-dates, counted study total, and average daily study. The disclosure stays outside
-the `aria-pressed` preset-selection button to keep interactive markup valid. Each
-team's average weekly target remains visible for comparison; applying a preset
-uses `applyAutoTeamPresetAction`.
+`AutoTeamModal` (`auto-team-modal.tsx`). `TEAM_VS_TEAM` renders the member x
+preset matrix: one row per unassigned candidate sorted by weekly target
+(descending, then participantId), with columns `Member | Weekly target | Daily
+target | Recent battles` plus one column per preset. Each preset header shows
+its balance chip and team average weekly targets; member cells show that
+candidate's team for each option. Team dots use the configured `Team.color` via
+the shared palette helper, falling back to a deterministic palette entry when
+unset.
+
+`DUOS` instead renders up to three selectable preset buttons and compact pair
+cards, avoiding the wide member matrix. Each pair card shows the team's configured
+color and name, both members' weekly and daily targets, and their average weekly
+target. The summary reports the pair count and the range of pair-average weekly
+targets. Selecting either a matrix header or Duo preset button updates the
+selection; "Apply Preset N" applies it via `applyAutoTeamPresetAction`. The
+Manage tab also offers an admin-confirmed bulk reset that moves assigned
+participants to the unassigned roster without deleting teams or changing logs,
+targets, goals, or challenge enrollment.
 
 Tests: `apps/web/features/challenges/domain/auto-team-creation.test.ts`,
 `apps/web/features/challenges/data/auto-team.repository.test.ts`,
@@ -115,6 +128,7 @@ updates to `challenge-hero-banner.test.tsx`.
 - The history query is server-side and batched by candidate user IDs. It excludes the current challenge, withdrawn participants, deleted challenges, and unlocked results. Internal user IDs are not returned in `AutoTeamCandidateInput`.
 - The apply path locks the `Challenge` row `FOR UPDATE` and re-validates state; a stale preset (participant already assigned, challenge completed/locked) throws and rolls back.
 - Capacity limits (`maxMembers`) are enforced before any write.
+- Bulk reset is admin-only and locks/revalidates the challenge before clearing assignments. It skips participants already unassigned and records one challenge-scoped `ROSTER_RESET` audit event in the same transaction, including grouped prior assignments and the count. Results-locked challenges reject the reset.
 
 ## 6. Feature Lifecycle & Decommissioning
 

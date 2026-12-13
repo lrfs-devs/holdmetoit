@@ -156,7 +156,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **Current branch:** `cc/auto-team-creation-https-github`.
 >
-> **NEXT:** The AutoTeamModal design follow-up is implemented in Session 234.
+> **NEXT:** The AutoTeamModal member x preset matrix design follow-up is implemented in Session 235.
 > Keep the broader V1 15-hour cap and host workbench marked as planned unless
 > explicitly brought into scope.
 
@@ -189,6 +189,12 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Verification:** Targeted tests 24 passed; typecheck passed; full web tests 286 files / 3,049 tests passed; build passed; lint 0 errors / 11 existing warnings; `git diff --check` passed.
 - **Working state:** `apps/web/next-env.d.ts` has an unrelated local diff importing `.next/dev` route types and is excluded from this feature commit. `bun.lock` is absent and its original contents are unavailable; no replacement was generated.
 - **NEXT STEP:** Session 234 completes the modal design follow-up.
+
+### Session 235 — 2026-12-14 (Member x Preset Matrix in Auto Team Modal)
+
+- **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
+- **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
+- **Working state:** User's uncommitted matrix redesign and the unrelated `apps/web/next-env.d.ts` diff remain uncommitted. The latter was restored after the build.
 
 ### Session 234 — 2026-12-13 (Responsive Auto-Team Modal)
 

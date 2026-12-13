@@ -5,21 +5,11 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
-## 2026-12-13
+## 2026-12-14
 
-### Caliber-Based Auto-Team Balancing [user]
+### Auto-Team Planning and Roster Audit Improvements [internal]
 
-Team presets and Duo pairings now balance a 60/40 blend of declared daily target and counted study pace from up to three recent finalized battles. Admins can review each participant's targets, historical average, battle count, and expandable battle details; members without history use a neutral baseline.
-
-### Responsive Auto-Team Proposal Comparison [user]
-
-Auto-team proposals now stack vertically, with team rosters arranged side by side when space allows and stacked on narrow screens. The modal no longer relies on nested horizontal scrolling.
-
-## 2026-12-09
-
-### Auto Team Creation for Team Battles [user]
-
-Admins can sort unassigned participants into balanced teams from the challenge header. Preset choices display side by side, with each roster showing every member's target (`HH:MM:SS`) and the team's average target. Team vs Team offers up to 3 presets; Duos pair the highest and lowest declared targets. The button remains hidden for Solo challenges.
+Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
 
 ## 2026-12-08
 
