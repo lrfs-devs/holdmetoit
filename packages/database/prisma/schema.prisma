@@ -269,10 +269,11 @@ model DailyStudyLogV2 {
   logDate                DateTime  @db.Date
   dayNumber              Int
   durationSeconds        Int       @default(0)
-  activeSessionStartedAt DateTime?
-  lastSessionStartAt     DateTime?
-  lastCapStoppedAt       DateTime?
-  status                 String?
+  activeSessionStartedAt   DateTime?
+  lastSessionStartAt       DateTime?
+  lastCapStoppedAt         DateTime?
+  capStoppedSessionStartAt DateTime?
+  status                   String?
   isLeave                Boolean   @default(false)
 
   isOverride     Boolean @default(false)
