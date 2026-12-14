@@ -73,11 +73,12 @@ async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
 
 async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
    try {
-      return await flushOpenV2SessionsForLockedChallenges({
+      const flushedCount = await flushOpenV2SessionsForLockedChallenges({
          nowUtc: now,
          settings,
          log,
       });
+      return { flushedCount: Number(flushedCount || 0), errorCount: 0 };
    } catch (sweepErr) {
       log.error(
          "Failed to sweep pending open DailyStudyLogV2 sessions on locked challenges (V1 unaffected):",
@@ -85,7 +86,7 @@ async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
             error: sweepErr?.message || String(sweepErr),
          }
       );
-      return 0;
+      return { flushedCount: 0, errorCount: 1 };
    }
 }
 
@@ -199,11 +200,17 @@ export async function lockExpiredChallengesAfterGrace(
 
    // Sweep any already-locked challenges (host manual lock or earlier transient V2 lock flush error)
    // that still have open non-override V2 rows, clamping strictly to challenge.endAt (zero grace).
-   await safeSweepLockedOpenV2Sessions({
+   const sweepResult = await safeSweepLockedOpenV2Sessions({
       now,
       settings: options.settings,
       log,
    });
+   if (options.v2SweepStats && typeof options.v2SweepStats === "object") {
+      options.v2SweepStats.flushedCount =
+         (options.v2SweepStats.flushedCount || 0) + sweepResult.flushedCount;
+      options.v2SweepStats.errorCount =
+         (options.v2SweepStats.errorCount || 0) + sweepResult.errorCount;
+   }
 
    // Find challenges whose endAt has passed and resultsLockedAt is null (zero grace period)
    const expiredUnlocked = await prisma.challenge.findMany({

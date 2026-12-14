@@ -959,6 +959,88 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          }
       });
 
+      it("claims split-day V2 sessions atomically via updateMany and skips overflow writes if already closed", async () => {
+         const challengeEndAt = new Date("2026-10-12T00:00:00.000Z");
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+            id: "c_v2_split",
+            title: "V2 Split Claim Test",
+            format: "SOLOS",
+            startAt: new Date("2026-10-05T00:00:00.000Z"),
+            endAt: challengeEndAt,
+            resultsLockedAt: null,
+            teams: [],
+            participants: [],
+         } as never);
+         vi.mocked(prisma.task.findMany).mockResolvedValue([]);
+         vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
+            id: "c_v2_split",
+            title: "V2 Split Claim Test",
+            format: "SOLOS",
+            startAt: new Date("2026-10-05T00:00:00.000Z"),
+            endAt: challengeEndAt,
+            resultsLockedAt: new Date("2026-10-12T00:05:00.000Z"),
+         } as never);
+
+         const v2UpdateMany = vi.fn().mockResolvedValueOnce({ count: 1 });
+         const v2FindUnique = vi.fn().mockResolvedValue(null);
+         const v2Upsert = vi.fn().mockResolvedValue({});
+         (prisma as unknown as Record<string, unknown>).dailyStudyLogV2 = {
+            findMany: vi.fn().mockResolvedValue([
+               {
+                  id: "row_split_1",
+                  participantId: "p_v2",
+                  logDate: new Date("2026-10-10T00:00:00.000Z"),
+                  dayNumber: 6,
+                  durationSeconds: 1000,
+                  // Spans Day 6 -> Day 7 (23:30 on Day 6 to 01:30 on Day 7)
+                  activeSessionStartedAt: new Date("2026-10-10T23:30:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-10T23:30:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+               },
+            ]),
+            findUnique: v2FindUnique,
+            update: vi.fn(),
+            updateMany: v2UpdateMany,
+            upsert: v2Upsert,
+         };
+
+         try {
+            // 1. When updateMany claims 1 row, overflow is written in the same transaction
+            await lockChallengeResults("c_v2_split", {
+               id: "admin_host",
+               username: "HostAdmin",
+            });
+            expect(v2UpdateMany).toHaveBeenCalledWith({
+               where: {
+                  id: "row_split_1",
+                  activeSessionStartedAt: { not: null },
+                  isOverride: false,
+               },
+               data: expect.objectContaining({
+                  durationSeconds: 1000 + 1800,
+                  activeSessionStartedAt: null,
+                  status: "OFFLINE",
+               }),
+            });
+            expect(v2Upsert).toHaveBeenCalledTimes(1);
+
+            // 2. When updateMany matches 0 rows (concurrent bot flush won), overflow writes are skipped
+            v2Upsert.mockClear();
+            v2FindUnique.mockClear();
+            v2UpdateMany.mockResolvedValueOnce({ count: 0 });
+            await lockChallengeResults("c_v2_split", {
+               id: "admin_host",
+               username: "HostAdmin",
+            });
+            expect(v2FindUnique).not.toHaveBeenCalled();
+            expect(v2Upsert).not.toHaveBeenCalled();
+         } finally {
+            delete (prisma as unknown as Record<string, unknown>)
+               .dailyStudyLogV2;
+         }
+      });
+
       it("caps participant contribution to teamTotals at targetSeconds on lock when capChallengeHoursAtTarget is enabled", async () => {
          const pastEnd = new Date(Date.now() - 3600000);
          vi.mocked(prisma.yptCronSettings.findUnique).mockResolvedValueOnce({

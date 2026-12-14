@@ -57,6 +57,7 @@ interface DailyStudyLogV2LockDelegate {
       isOverride: boolean;
    } | null>;
    update: (args: unknown) => Promise<unknown>;
+   updateMany: (args: unknown) => Promise<{ count: number }>;
    upsert: (args: unknown) => Promise<unknown>;
 }
 
@@ -139,8 +140,12 @@ async function safeFlushOpenV2SessionsAfterHostLock(
             )?.dailyStudyLogV2;
             if (!txV2) return;
 
-            await txV2.update({
-               where: { id: openLog.id },
+            const claim = await txV2.updateMany({
+               where: {
+                  id: openLog.id,
+                  activeSessionStartedAt: { not: null },
+                  isOverride: false,
+               },
                data: {
                   durationSeconds: plan.durationSeconds,
                   activeSessionStartedAt: null,
@@ -149,6 +154,9 @@ async function safeFlushOpenV2SessionsAfterHostLock(
                   status: plan.status,
                },
             });
+            if (claim.count !== 1) {
+               return;
+            }
 
             for (const ov of plan.overflowWrites) {
                const existing = await txV2.findUnique({
