@@ -1800,4 +1800,307 @@ describe("buildChallengeLockFlushWrite", () => {
       assert.equal(day2Flush.writes.length, 0);
       assert.equal(day2Flush.nextCache.durationSeconds, 0);
    });
+
+   it("persists OFFLINE idle-rollover cap unlock on the Day 1 row without creating an empty Day 2 row, allowing Day 2 START without sessionStartMs", () => {
+      // Day 1 ended in CAP_STOPPED (4h cap hit at 14:00Z, persisted row)
+      const day1Start = new Date("2026-10-05T10:00:00.000Z");
+      const day1Active = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: day1Start.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      const day1Cap = evaluateV2MemberTransition({
+         cached: day1Active.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: day1Start.getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T14:00:05.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day1Cap.action, "CAP_STOP");
+      assert.equal(day1Cap.writes[0].status, "CAP_STOPPED");
+
+      // Day 2 begins while user is OFFLINE -> must persist unlock on Day 1 row only (no empty Day 2 row)
+      const day2Offline = evaluateV2MemberTransition({
+         cached: day1Cap.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T00:05:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2Offline.action, "END");
+      assert.equal(day2Offline.writes.length, 1);
+      assert.equal(
+         day2Offline.writes[0].logDate.toISOString().slice(0, 10),
+         "2026-10-05"
+      );
+      assert.equal(day2Offline.writes[0].status, "OFFLINE");
+      assert.equal(day2Offline.writes[0].capStoppedSessionStartAt, null);
+      assert.equal(day2Offline.writes[0].durationSeconds, 14400);
+      assert.equal(day2Offline.nextCache.logDateKey, "2026-10-06");
+      assert.equal(day2Offline.nextCache.hasPersistedRow, false);
+
+      // Subsequent Day 2 active poll WITHOUT explicit sessionStartMs can start a new session
+      const day2Start = evaluateV2MemberTransition({
+         cached: day2Offline.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T09:00:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2Start.action, "START");
+      assert.equal(day2Start.writes[0].dayNumber, 2);
+   });
+
+   it("splits 23:15-00:45 cross-day close into 2700s per day under a 3600s daily limit", () => {
+      const tightDailyLimits = {
+         maxDailyStudySeconds: 3600,
+         maxContinuousSessionSeconds: 14400,
+      };
+      const startRes = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T23:15:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T23:15:10.000Z"),
+         challenge,
+         limits: tightDailyLimits,
+      });
+
+      // Stops at 00:45Z (5400s total) on same YPT date with confirmed 5400s
+      const closeRes = evaluateV2MemberTransition({
+         cached: startRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 5400 * 1000,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-06T00:45:00.000Z"),
+         challenge,
+         limits: tightDailyLimits,
+      });
+      assert.equal(closeRes.action, "END");
+      assert.equal(closeRes.writes.length, 2);
+      assert.equal(closeRes.writes[0].dayNumber, 1);
+      assert.equal(closeRes.writes[0].durationSeconds, 2700);
+      assert.equal(closeRes.writes[1].dayNumber, 2);
+      assert.equal(closeRes.writes[1].durationSeconds, 2700);
+   });
+
+   it("reconciles partial and delayed provisional credit across challenge-day rollover in SYNC_EXTERNAL before crediting new day", () => {
+      const nonMidnightChallenge = {
+         id: "chal-18z-partial-prov",
+         startAt: new Date("2026-10-05T18:00:00.000Z"),
+         endAt: new Date("2026-10-12T18:00:00.000Z"),
+      };
+
+      const s1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-06T16:50:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T16:50:10.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      const endRes = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T17:50:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+
+      // Poll 1 after Day 2 rollover (18:05Z): YPT still 0 -> provisionalCreditLogDateKey is Day 1 ("2026-10-05"),
+      // yet provisional credit must remain owed for YPT date "2026-10-06"
+      const day2StillZero = evaluateV2MemberTransition({
+         cached: endRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T18:05:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2StillZero.action, "NOOP");
+      assert.equal(day2StillZero.nextCache.provisionalCreditSeconds, 3600);
+      assert.equal(
+         day2StillZero.nextCache.provisionalCreditYptDate,
+         "2026-10-06"
+      );
+
+      // Poll 2 (18:15Z): YPT flushes 4200s (3600s Day 1 + 600s new Day 2) -> Day 2 gets ONLY 600s!
+      const day2FlushWithExtra = evaluateV2MemberTransition({
+         cached: day2StillZero.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 4200 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T18:15:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2FlushWithExtra.action, "SYNC_EXTERNAL");
+      assert.equal(day2FlushWithExtra.writes[0].dayNumber, 2);
+      assert.equal(day2FlushWithExtra.writes[0].durationSeconds, 600);
+      assert.equal(day2FlushWithExtra.nextCache.provisionalCreditSeconds, 0);
+   });
+
+   it("caps Day 2 pre-stop credit at remaining time to original continuous-session deadline while preserving full 4h on same-day sessions", () => {
+      // Day 1 starts at 22:00Z, rolls over at 00:00Z (2h on Day 1)
+      const startRes = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T22:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T22:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      const rolloverRes = evaluateV2MemberTransition({
+         cached: startRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T22:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T00:05:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(rolloverRes.action, "DAY_ROLLOVER");
+      assert.equal(rolloverRes.writes[0].durationSeconds, 7200);
+
+      // User stops at 02:30Z with YPT reporting 4.5h (16200s) -> Day 2 must be capped at 7200s (00:00->02:00)
+      const day2PreStop = evaluateV2MemberTransition({
+         cached: rolloverRes.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 16200 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T02:30:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(day2PreStop.action, "END");
+      assert.equal(day2PreStop.writes[0].dayNumber, 2);
+      assert.equal(day2PreStop.writes[0].durationSeconds, 7200);
+
+      // Same-day session still receives full 4h (14400s) continuous allowance
+      const sameDayStart = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p2",
+         userId: "u2",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-06T10:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T10:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      const sameDayPreStop = evaluateV2MemberTransition({
+         cached: sameDayStart.nextCache,
+         participantId: "p2",
+         userId: "u2",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 16200 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T14:30:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(sameDayPreStop.action, "END");
+      assert.equal(sameDayPreStop.writes[0].durationSeconds, 14400);
+   });
 });
