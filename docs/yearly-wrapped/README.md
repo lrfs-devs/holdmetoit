@@ -4,7 +4,9 @@
 
 Phase 1 builds a private, reproducible report for each evidenced member and a separate anonymous community total. All data dates and instants use UTC. The edition includes January 1 through December 11, 2026, limited to reliable platform coverage. Both December 12 study days and backdated entries created from December 12 onward are excluded.
 
-The report runs offline. There is no migration, public endpoint, scheduled write, story player or change to Challenge Wrapped. The proposed December 24 launch and January 7 promotion expiry remain separate from the data cutoff.
+Phase 2 stores private, versioned editions and exposes gated server actions. The operator runs generation offline. The December 24 launch and January 7 promotion expiry use Asia/Kolkata time, independently of the UTC cutoff.
+
+Phase 3 adds a private player at `/wrapped/2026`. Phase 4 adds optional audio and local PNG downloads to that player. Home and the owner’s Profile now share the same on-demand player. The Challenge Wrapped lifecycle is unchanged.
 
 ## Decisions and invariants
 
@@ -77,8 +79,184 @@ const example = report.members.get("A"); // 68,401 seconds
 const community = visibleCommunity(report.community); // 79,201 seconds, 3 members
 ```
 
-The CLI prints aggregate diagnostics only. Never put backups, connection strings, task text, private reports or user identifiers in Git, telemetry or handoffs. The restore marker protects against accidental connection mistakes. Database grants and operator authorization control access. No application role, including ADMIN or DEV, receives access through a page, action or route in this phase.
+The CLI prints aggregate diagnostics only. Never put backups, connection strings, task text, private reports or user identifiers in Git, telemetry or handoffs. The restore marker protects against accidental connection mistakes. Database grants and operator authorization control access.
+
+## Private edition storage
+
+Migration `20261213000000_yearly_wrapped` adds four tables. Apply it through the normal approved migration process before enabling reads. Seed system flags with `npm run db:seed:flags` on the intended environment. The empty update preserves an existing rollout.
+
+| Table                  | Contract                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| YearlyWrappedEdition   | Unique year and revision. Holds coverage, cap, UTC source capture time, nonsecret reference, SHA-256 of the normalized report and metadata, launch bounds, versions, expected owner count and anonymous community JSON. A partial unique index limits each year to one published revision. SQL checks enforce valid dates, count, cap and publication state. |
+| YearlyWrappedSnapshot  | Composite edition and user key, reverse owner index and validated v1 facts JSON. Rules and template versions are shared by the edition. Owner or edition deletion cascades.                                                                                                                                                                                  |
+| YearlyWrappedPeer      | Ordered by snapshot and position. Stores shared challenge keys and an indexed, nullable peer reference. Deleting a snapshot cascades. Deleting a peer sets its reference to null and preserves the count.                                                                                                                                                    |
+| YearlyWrappedDismissal | Unique owner and year. Survives corrections and expires with the account.                                                                                                                                                                                                                                                                                    |
+
+## Generate and correct an edition
+
+The CLI runs from `apps/web`. Its default mode reads the dedicated restore only. The synthetic option needs no database and rejects all write modes.
+
+```powershell
+Push-Location apps/web
+npx tsx scripts/yearly-wrapped.ts --synthetic
+Pop-Location
+```
+
+Expected synthetic output is 2026, three active members and 266,400 seconds. For a real dry run omit `--synthetic` and supply the verified restore settings above. Compare the output with independent controls before authorizing any writes.
+
+For an approved write, supply the same restore settings plus the following private process variables. Never infer the target from the web application connection.
+
+- `WRAPPED_TARGET_URL` selects the destination. `WRAPPED_CONFIRM_TARGET` must match its URL host including any port followed by the database path. A test process or a defined `WRAPPED_TEST_URL` blocks CLI writes.
+- `WRAPPED_OPERATOR_ID` must identify the authorized operator's existing DEV user on the destination. The database credential grants write access. The operator ID attributes actions and must be supplied by the trusted operator environment.
+- `WRAPPED_VERIFIED_CUTOFF` must equal `2026-12-12T00:00:00.000Z`. Set `WRAPPED_EXPECTED_COUNT` and `WRAPPED_EXPECTED_SECONDS` from independent evidence. Verify the export checksum separately. The report digest detects changes between runs, it does not authenticate the source.
+
+Run each mode separately after checking its predecessor. These examples are for an authorized destination only.
+
+```powershell
+$edition = @('--year','2026','--revision','1','--source','holdmetoit-wrapped-2026-12-11.sql')
+npx tsx scripts/yearly-wrapped.ts --mode generate @edition
+npx tsx scripts/yearly-wrapped.ts --mode validate @edition
+npx tsx scripts/yearly-wrapped.ts --mode publish @edition
+```
+
+| Transition             | Guard and recovery                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generate → DRAFT       | Order positive-credit owners by ID. Upsert batches of 50 with peer rows in the same transaction. Committed rows record progress. Retry with identical input. A changed digest needs a fresh revision. |
+| DRAFT → VALIDATED      | Recompute totals from days. Compare all keys, facts and ordered peer references with the validated source. Missing accounts or mismatched evidence block publication. Investigate before rebuilding.  |
+| VALIDATED → PUBLISHED  | Repeat full verification under a per-year transaction lock. Retire the preceding revision and commit the publication and success audit together. Rollback preserves the previous edition.             |
+| PUBLISHED → SUPERSEDED | For corrections use a higher revision and repeat generation and validation. Pass a nonsecret `--reason` on publish. A superseded edition cannot be reactivated.                                       |
+
+Inspect `AuditLog` for target type `YEARLY_WRAPPED_EDITION`, operator, action, year, revision, committed count, result and correction reason. Failures during an authorized write are recorded separately after rollback when storage is available. Preflight failures have no target write.
+
+## Read contract
+
+```ts
+// Server Component, without loading any story
+import { myWrappedPromotionYear } from "@/features/yearly-wrapped/api/access";
+const year = await myWrappedPromotionYear();
+
+// Client event handlers or authenticated server callers
+import {
+   listMyWrappedYears,
+   getMyWrapped,
+   refreshMyWrappedForExport,
+   dismissMyWrappedPromotion,
+} from "@/features/yearly-wrapped/api/edition.actions";
+const archive = await listMyWrappedYears();
+const story = await getMyWrapped(2026);
+// On an explicit download request, use only the refreshed payload.
+const refreshed = await refreshMyWrappedForExport(2026);
+// Only on explicit dismissal
+const dismissed = await dismissMyWrappedPromotion(2026);
+```
+
+Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. There is no owner argument, role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-23 18:30 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
+
+Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the verified shared count survives. Event keys are remapped locally, peer URLs are omitted and small communities return null. The server supplies the default mascot because the preference lives in browser storage.
+
+LogRocket filters Next action requests and Flight responses across the application because actions share page URLs. The player dialog also carries `data-private` and LogRocket hides the entire `[data-yearly-wrapped]` subtree. Keep facts out of analytics, client storage and shared caches.
+
+## Private player and artwork
+
+The unlinked preview uses `withOwner` to gate the launcher. Signed-out and excluded users get a missing page. Only an explicit Play requests a snapshot. All edition reads still enforce the flag, owner, publication state, supported version and launch instant. No test query parameters or role exceptions exist. No database fields or route handlers were added for playback.
+
+```tsx
+// Server Component after the session and flag check
+import { YearlyWrappedLauncher } from "@/features/yearly-wrapped/presentation/yearly-wrapped-launcher";
+<YearlyWrappedLauncher owner={viewerId} year={2026} />;
+
+// In a client component with a fresh, owner-authorized ReadResult<StoryPayload>
+import { composeStory } from "@/features/yearly-wrapped/domain/story";
+import { SceneArtwork } from "@/features/yearly-wrapped/presentation/scene-artwork";
+const story = composeStory(result);
+if (story.kind === "ready") {
+   return <SceneArtwork scene={story.data[0]} mobile={false} />;
+}
+```
+
+The viewer ID keys the client instance and checks the current session. It never selects whose story to read. The signed-in owner comes from the server session. The launcher reads the existing local mascot preference without writing it. A session check runs before showing the story, on focus, on a return to the tab and on NextAuth broadcasts. Expiry, a changed session or failure removes the artwork and its accessible summary. Closing unmounts the dialog, cancels callbacks and restores focus.
+
+| State or input              | Behavior                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Closed → Play               | Show a skeleton. Read again on each open. Ignore late responses after unmount.                                                     |
+| Empty, unavailable or retry | Offer a link to Home for an empty archive. Denied, unsupported or failed reads show a retry without previous facts.                |
+| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 15-scene story takes 74 seconds before the finale. |
+| Space or Pause              | Keep the current frame. Space on a button activates that button. Hiding a tab pauses until explicit resume.                        |
+| Arrows, Back, Next or Skip  | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                           |
+| Reduced motion              | Start in manual mode with complete frames. Play opts into timed transitions with motion still suppressed.                          |
+| Finale, Replay or Escape    | Hold the finale after two seconds. Replay starts the same edition at scene one. Escape closes.                                     |
+
+### Story rules and reuse
+
+`domain/story.ts` selects the v1 template and emits a discriminated union with only the inputs each scene needs. Preserve that renderer for old editions. The calendar keeps the member's covered months, distinguishes outside coverage, leave and missing logs, and uses the existing intensity thresholds. The peak chart uses seven calendar days. Record tiles add the exact best clock and dated run when both are available. Recovery requires a matching settled event, a positive gap and a credited finish at or above target. Tied partners share the spotlight, with at most three names or neutral icons. Only a confirmed unpardoned count permits the private joke.
+
+`domain/personality.ts` takes the first match in this order. One or two days gives First Chapter, two recoveries gives Comeback Kid, a seven-day run gives Steady Spark, three targets gives Goal Getter, three events with one teammate gives Study Buddy, and remaining positive histories get Pathfinder. Zero activity bypasses selection. The finale excludes peer names and punishment details.
+
+`SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The shared mascot's optional `svgOnly` mode disables tracking and independent animation. The player uses local vectors and measured text, with no external images.
+
+### Sound and local downloads
+
+The player owns a single Web Audio controller. Opening the dialog initializes it from a gesture when sound is enabled. The first playing frame requests two local WAV files. The only saved sound setting is `hmt:yearly-wrapped:muted` (1 for muted). Blocked storage, an unavailable audio context, a missing track or a failed decode cannot hold up playback.
+
+Both eight-second loops in `apps/web/public/yearly-wrapped/v1/` are original HoldMeToIt music created for use and redistribution with the app. The generator uses pure oscillators and contains the entire score. There are no third-party samples. To reproduce both files, run `npx tsx scripts/generate-wrapped-music.ts` from `apps/web`. The effects in `audio-cues.ts` use Web Audio oscillators. Audition the mix on speakers and headphones before rollout.
+
+| Playback event        | Effect                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry or seek         | Cancel old voices, start a new visit and select the destination mix. The warm and bright loops stay synchronized across cards.                        |
+| Play or resume        | Resume the clock from the recorded position. Crossfade over 600 ms for recovery and team cards. Lower the warm loop for roast and growth.             |
+| Milestone             | Fire each registered mark once per visit, including the four timed heatmap ticks. Effects use gain 0.3 and backing uses 0.08 through a shared master. |
+| Pause or hidden tab   | Silence the master, cancel voices and suspend the context. Resume explicitly.                                                                         |
+| Finale, mute or close | Fade both loops to silence in two seconds on the finale. Mute and close immediately stop sources, abort loading and close the context.                |
+
+Use the existing private launcher to supply the production reads. The browser gallery substitutes synthetic responses.
+
+```tsx
+<YearlyWrappedPlayer
+   year={2026}
+   load={getMyWrapped}
+   refresh={refreshMyWrappedForExport}
+   checkSession={checkSession}
+/>
+```
+
+`checkSession` must return an unexpired timestamp only for the original owner. Save PNG pauses on the complete frame, including for the private roast. The hook captures the current edition, revision, scene, visit, filtered position and layout. It refreshes owner-only data and checks the session before drawing and again after encoding. A redaction updates the displayed card. If a change arrives during encoding, the encoded file is discarded and Retry uses the revised frame. An unavailable edition, changed sequence or lost session removes the story. Navigating, closing, hiding or switching layouts cancels a pending save.
+
+`download-scene.ts` copies only the visible SVG, removes measurement probes and descriptions, resolves theme colors and embeds local Outfit faces. The v1 artwork uses vector stand-ins for avatars. External images and HTML are rejected. A wide card produces 1920×1080 and a narrow card produces 1080×1350. A failed rasterization gets one half-size attempt. The browser downloads a local Blob such as `holdmetoit-2026-08-comeback.png`. Object URLs are revoked. There is no upload, share endpoint, download history, migration or role override. Play resumes from the paused position. Local copies already saved remain with the member after revocation.
+
+### Browser verification with synthetic facts
+
+Run from the repository root. The gallery uses the existing Vite and Playwright tooling. It bundles only in memory and intercepts all browser requests, including the synthetic session and fixtures. It requires no server, database, publication or flag change.
+
+```powershell
+npm run test -w @holdmetoit/web -- features/yearly-wrapped features/wrapped
+Push-Location apps/web
+# Omit this variable when Playwright Chromium is installed.
+$env:WRAPPED_BROWSER_CHANNEL = "msedge"
+npx tsx scripts/test-yearly-player.ts
+npx playwright test -c playwright.wrapped.config.ts
+Pop-Location
+```
+
+Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gallery. The full variant adds a confirmed roast count, tasks and long event titles in the harness. Sparse, anonymous, unavailable and empty cases are exercised by browser or component tests. A preceding production build supplies the local Outfit font. The browser test checks nonblank canvas readback for the calendar, recovery and badge. The standalone Playwright config compares real downloads to the rendered SVG at desktop and 360px widths, exercises save failures and privacy changes, and checks audio lifecycle and silent fallback. It skips the release server and database setup.
+
+## Home and Profile
+
+Home calls `myWrappedPromotionYear()` alongside cockpit data. Only an eligible year reaches the card. Failed eligibility reads return null. Dismissal hides the card immediately and restores it with a retry on a failed write. No challenge popup state or local storage is involved. The server checks published status, version, snapshot ownership, the half-open release interval and per-year dismissal.
+
+The canonical profile page checks ownership before evaluating the flag. `/profile?tab=wrapped` preserves the tab on username and ID redirects. History entries follow the query string. Non-owners land on Overview. The archive requests metadata only when mounted, formats UTC dates and keeps each year’s trigger mounted through replay. Opening a dialog starts the audio gesture and loads the story module. Closing discards the story and restores focus. Session changes invalidate entry points and the player rechecks access before display and export.
+
+### Release rehearsal
+
+Use a fresh disposable database name containing `e2e` in `E2E_DATABASE_URL` and run `npm run test:e2e:web`. Existing disposable targets are reset by the suite. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. The development test server fixes edition time at 2027-12-23 18:30 UTC while session expiry uses the real clock. The browser fixture uses one synthetic owner with one snapshot in each of two v1 years and a second member with none. The PostgreSQL suite separately generates three synthetic member snapshots and checks 2026 launch, expiration, correction, and later-year replay.
+
+Before release, compare the restricted frozen-source counts and totals with independent verification. Deploy dormant, validate publication separately, then target authorized reviewers after launch. Check eligible and ineligible accounts before widening access. On failure, disable `yearly_wrapped_v1`, confirm fresh reads and exports fail and retain the stored snapshots. Recheck Profile after the Home window ends. Record counts and errors only.
+
+**2026-12-14 rehearsal.** Local PostgreSQL 16 and Edge passed the synthetic release journey, including dismissal across two browser sessions, Profile history and cross-account denial. With the flag disabled, the open archive could no longer start a replay, the tab disappeared on refresh and both snapshots remained. The independent PostgreSQL lifecycle suite verified the exact 2026 boundaries and a failed correction transaction. The four-size gallery and PNG tests passed. The existing six challenge journeys are mocked. No production operations were performed.
+
+## Local database checks
+
+Use a disposable, empty loopback PostgreSQL database named `wrapped_phase2_test`. Install the preceding Prisma schema, then apply the actual Phase 2 SQL migration including its partial index and checks. For a schema baseline from the preceding checkout, use `prisma migrate diff --from-empty --to-schema <previous-schema.prisma> --script --output <baseline.sql>`. Apply the two SQL files in order with `psql -X -1 -v ON_ERROR_STOP=1 -f <file>`. Set `WRAPPED_TEST_URL` to the local URL without query parameters. Run `npm run test -w @holdmetoit/web -- features/yearly-wrapped --testTimeout=30000` from the root. The optional PostgreSQL suite requires an empty database, exercises a forced rollback and removes its synthetic rows. Without the URL it is skipped.
 
 ## Lifecycle
 
-Deploy this code dormant. Phase 2 must store the verified reports and aggregate atomically, enforce authenticated ownership and check current roster visibility before exposing any teammate. A later player should use `visibleCommunity`, remove internal keys, format seconds at the display boundary and skip empty stories. Gate preview and release independently. To stop generation, stop invoking the verifier and remove restore access. Retire temporary restores under the backup policy after the approved edition is safely preserved. Never extend this edition to later data.
+Deploy dormant. Publication, targeted preview and global rollout are separate operations. The flag never bypasses release time. Disable it to stop new reads and dismissals while retaining editions. Keep versioned renderers for historical replay. Remove restore access and retire temporary restores under the backup policy after approved preservation. Never extend this edition to later data.

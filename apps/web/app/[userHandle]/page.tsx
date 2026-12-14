@@ -164,13 +164,16 @@ export default async function ScholarProfilePage({
       );
    }
 
-   const [isGlobalLeaderboardEnabled, isPokemonEnabled] = await Promise.all([
-      isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
-      isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
-   ]);
+   const [isGlobalLeaderboardEnabled, isPokemonEnabled, wrappedEnabled] =
+      await Promise.all([
+         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
+         isOwnProfile && isFeatureEnabled(FEATURE_FLAG_KEYS.yearlyWrapped),
+      ]);
 
    return (
       <GlobalProfileView
+         wrappedEnabled={wrappedEnabled}
          profile={profile}
          initialChallengeSnapshot={initialSnapshot}
          selectedChallengeId={selectedChallengeId}

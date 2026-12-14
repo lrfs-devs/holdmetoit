@@ -1,4 +1,7 @@
 export type AuditEventType =
+   | "YEARLY_WRAPPED_GENERATE"
+   | "YEARLY_WRAPPED_VALIDATE"
+   | "YEARLY_WRAPPED_PUBLISH"
    | "HOURS_OVERRIDE"
    | "TARGET_HOURS_OVERRIDE"
    | "STUDY_LOG_ADDED"
@@ -39,6 +42,7 @@ export type AuditEventType =
    | "YPT_GROUP_JOINED";
 
 export type AuditTargetType =
+   | "YEARLY_WRAPPED_EDITION"
    | "DAILY_STUDY_LOG"
    | "WEEKLY_GOAL"
    | "CHALLENGE"

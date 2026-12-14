@@ -1,0 +1,78 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import {
+   getMyWrapped,
+   refreshMyWrappedForExport,
+   getMyWrappedSession,
+   listMyWrappedYears,
+} from "../api/edition.actions";
+import * as Dialog from "@radix-ui/react-dialog";
+import { StoryDialog } from "./story-dialog";
+import type { Props, Sound, PrivateStory } from "./yearly-wrapped-player";
+import styles from "./player.module.css";
+
+// Keep the audio gesture and focus management synchronous. Fetch artwork only on open.
+function DeferredStory(props: Props & Sound) {
+   const [Story, setStory] = useState<typeof PrivateStory>();
+   const [failed, setFailed] = useState(false);
+   useEffect(() => {
+      let active = true;
+      import("./yearly-wrapped-player").then(
+         (module) => {
+            if (active) setStory(() => module.PrivateStory);
+         },
+         () => {
+            if (active) setFailed(true);
+         }
+      );
+      return () => {
+         active = false;
+      };
+   }, []);
+   if (Story) return <Story {...props} />;
+   return (
+      <div className={styles.message}>
+         <p role="status" className={failed ? "" : "animate-pulse"}>
+            {failed
+               ? "Couldn’t load your story. Close and try again."
+               : "Loading your story…"}
+         </p>
+         <Dialog.Close aria-label="Close Wrapped">Close</Dialog.Close>
+      </div>
+   );
+}
+
+async function load(year: number) {
+   const result = await getMyWrapped(year);
+   if (
+      result.kind === "unavailable" &&
+      (await listMyWrappedYears()).kind === "empty"
+   )
+      return { kind: "empty" } as const;
+   return result;
+}
+
+export function YearlyWrappedLauncher({
+   owner,
+   year,
+}: {
+   owner: string;
+   year: number;
+}) {
+   const checkSession = useCallback(async () => {
+      const session = await getMyWrappedSession();
+      return session.kind === "ready" && session.data.id === owner
+         ? session.data.expiresAt
+         : null;
+   }, [owner]);
+   return (
+      <StoryDialog
+         Story={DeferredStory}
+         key={owner + ":" + year}
+         year={year}
+         load={load}
+         refresh={refreshMyWrappedForExport}
+         checkSession={checkSession}
+      />
+   );
+}

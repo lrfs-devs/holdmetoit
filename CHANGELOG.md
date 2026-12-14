@@ -5,7 +5,25 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-14
+
+### Your Yearly Wrapped archive [user]
+
+When your edition is available, play it from Home or **Profile → Wrapped**. Save any card as a PNG. Dismissing the Home invitation keeps your story in your private archive.
+
+### Yearly Wrapped sound and PNG downloads [internal]
+
+The private preview now plays optional music and scene cues, remembers mute and saves the current card locally. Downloads recheck access and teammate visibility. The feature remains disabled by default.
+
+### Yearly Wrapped player preview [internal]
+
+Added a private story player with up to 15 scenes, keyboard and touch controls, reduced-motion playback and a replayable final card. The existing feature flag and release date still gate access. No edition has been released.
+
 ## 2026-12-13
+
+### Private Yearly Wrapped editions [internal]
+
+Added versioned snapshots, audited generation and publication, and owner-only replay, export refresh and promotion dismissal. Teammate names require current shared roster access. The new flag defaults to disabled. No edition has been released.
 
 ### Yearly Wrapped statistics and cutoff verification [internal]
 

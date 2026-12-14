@@ -1,3 +1,4 @@
+import { myWrappedPromotionYear } from "@/features/yearly-wrapped/api/access";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
 import { CSP_NONCE_HEADER } from "@/core/security/csp";
@@ -81,6 +82,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       isPlatformFormEnabled,
       platformSettings,
       headerStore,
+      promotionYear,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -97,6 +99,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          : Promise.resolve(false),
       getEffectiveYptSettings(),
       headers(),
+      userId ? myWrappedPromotionYear() : null,
    ]);
 
    const cspNonce = headerStore.get(CSP_NONCE_HEADER) ?? undefined;
@@ -174,6 +177,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <div className="min-h-[calc(100vh-4rem)] bg-surface-page text-text-primary">
          <main className="w-full">
             <HomeCockpitView
+               promotionYear={promotionYear}
                displayName={displayName}
                challengeId={cockpit?.challengeId ?? upcomingChallenge?.id ?? ""}
                todayLoggedSeconds={cockpit?.todayLoggedSeconds ?? 0}

@@ -281,6 +281,7 @@ describe("GlobalProfileView", () => {
    });
 
    it("opens history tab when selectedChallengeId is provided and does not render back-to-challenge link", () => {
+      mockSearchParams = new URLSearchParams("challengeId=chal_recent");
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -307,6 +308,26 @@ describe("GlobalProfileView", () => {
       mockSearchParams = new URLSearchParams();
    });
 
+   it.each([
+      [true, true, true],
+      [false, true, false],
+      [true, false, false],
+   ])(
+      "gates direct archive for ownership %s and flag %s",
+      (own, enabled, visible) => {
+         mockSearchParams = new URLSearchParams("tab=wrapped");
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isOwnProfile={own}
+               wrappedEnabled={enabled}
+            />
+         );
+         expect(html.includes("Wrapped archive")).toBe(visible);
+         expect(html.includes("tab-wrapped")).toBe(visible);
+         mockSearchParams = new URLSearchParams();
+      }
+   );
    it("restores challengeId when switching back to Challenge History after Overview cleans URL params", () => {
       window.history.replaceState(
          null,

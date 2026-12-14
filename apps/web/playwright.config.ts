@@ -12,6 +12,7 @@ process.env.DATABASE_URL = e2eDatabaseUrl;
 process.env.DIRECT_URL = e2eDatabaseUrl;
 
 export default defineConfig({
+   build: { external: ["**/packages/database/dist/**"] },
    testDir: "./e2e",
    fullyParallel: false,
    workers: 1,
@@ -41,6 +42,8 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
          NODE_ENV: "development",
+         E2E_DATABASE_URL: e2eDatabaseUrl,
+         E2E_WRAPPED_NOW: "2027-12-23T18:30:00.000Z",
          DATABASE_URL: e2eDatabaseUrl,
          DIRECT_URL: e2eDatabaseUrl,
          AUTH_URL: baseURL,
@@ -62,7 +65,10 @@ export default defineConfig({
    projects: [
       {
          name: "chromium",
-         use: { ...devices["Desktop Chrome"] },
+         use: {
+            ...devices["Desktop Chrome"],
+            channel: process.env.PLAYWRIGHT_CHANNEL,
+         },
       },
    ],
 });
