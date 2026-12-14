@@ -13,12 +13,20 @@ export class V2SessionCache {
       this.challengeId = null;
       this.entries = new Map();
       this.checkedEmptyIds = new Set();
+      this.disabledCleanConfirmed = false;
+      this.disabledCutoffByChallengeId = new Map();
    }
 
-   clear() {
+   clearSessions() {
       this.challengeId = null;
       this.entries.clear();
       this.checkedEmptyIds.clear();
+   }
+
+   clear() {
+      this.clearSessions();
+      this.disabledCleanConfirmed = false;
+      this.disabledCutoffByChallengeId.clear();
    }
 
    get(participantId) {
@@ -164,6 +172,7 @@ async function fetchPersistedRowsForParticipants({
          participantId: { in: participantIds },
          OR: [
             { activeSessionStartedAt: { not: null } },
+            { capStoppedSessionStartAt: { not: null } },
             { logDate: { gte: recentCutoffDate } },
          ],
       },

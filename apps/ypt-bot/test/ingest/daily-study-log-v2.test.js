@@ -91,7 +91,7 @@ describe("ingestMembersToDailyStudyLogV2", () => {
       ],
    ]);
 
-   it("skips all V2 work when feature flag is DISABLED", async () => {
+   it("checks DB once on cold DISABLED startup then skips steady DISABLED polls when confirmed clean", async () => {
       let dbCalls = 0;
       const db = {
          dailyStudyLogV2: {
@@ -106,26 +106,45 @@ describe("ingestMembersToDailyStudyLogV2", () => {
          },
       };
 
-      const res = await ingestMembersToDailyStudyLogV2({
+      const cache = new V2SessionCache();
+      const disabledFlag = {
+         key: "study_logs_v2",
+         enabled: false,
+         rolloutMode: "DISABLED",
+         targetUserIds: new Set(),
+      };
+
+      const res1 = await ingestMembersToDailyStudyLogV2({
          challenge,
          participantMap,
          members: [
             { userId: "ypt-1", isStudying: true, sessionStartMs: Date.now() },
          ],
-         flagState: {
-            key: "study_logs_v2",
-            enabled: false,
-            rolloutMode: "DISABLED",
-            targetUserIds: new Set(),
-         },
-         cache: new V2SessionCache(),
+         flagState: disabledFlag,
+         cache,
          db,
          log: createLoggerStub(),
       });
 
-      assert.equal(res.enabled, false);
-      assert.equal(res.writesCount, 0);
-      assert.equal(dbCalls, 0);
+      assert.equal(res1.enabled, false);
+      assert.equal(res1.writesCount, 0);
+      assert.equal(dbCalls, 1);
+
+      const res2 = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [
+            { userId: "ypt-1", isStudying: true, sessionStartMs: Date.now() },
+         ],
+         flagState: disabledFlag,
+         cache,
+         db,
+         log: createLoggerStub(),
+      });
+
+      assert.equal(res2.enabled, false);
+      assert.equal(res2.writesCount, 0);
+      assert.equal(dbCalls, 1);
    });
 
    it("writes only on START and END for targeted users, and 0 writes on mid-session ticks", async () => {
@@ -1800,5 +1819,517 @@ describe("Critical Review Fixes (PR #344): Cache, CronLog Error Propagation & Lo
       assert.equal(storedFinal.durationSeconds, 5400);
       assert.equal(storedFinal.provisionalCreditSeconds, 0);
       assert.equal(storedFinal.provisionalCreditYptDate, null);
+   });
+
+   it("DISABLED closes persisted open rows across all challenges on startup, retries with first disable cutoff, and absorbs 10:00-10:15 credit on re-enable", async () => {
+      const persisted = new Map();
+      const otherChallenge = {
+         id: "chal-other",
+         title: "Other Challenge",
+         startAt: new Date("2026-10-05T00:00:00.000Z"),
+         endAt: new Date("2026-10-12T00:00:00.000Z"),
+         resultsLockedAt: null,
+      };
+      persisted.set("row-1015", {
+         id: "row-1015",
+         participantId: "p-1",
+         logDate: new Date("2026-10-05T00:00:00.000Z"),
+         dayNumber: 1,
+         durationSeconds: 0,
+         activeSessionStartedAt: new Date("2026-10-05T10:00:00.000Z"),
+         lastSessionStartAt: new Date("2026-10-05T10:00:00.000Z"),
+         lastCapStoppedAt: null,
+         capStoppedSessionStartAt: null,
+         status: "STUDYING",
+         isOverride: false,
+         yptSubject: "Math",
+         lastYptStudyDate: "2026-10-05",
+         lastYptTodaySeconds: 0,
+         yptDayBaselineDate: "2026-10-05",
+         yptDayBaselineSeconds: 0,
+         sessionStartYptDate: "2026-10-05",
+         sessionStartYptSeconds: 0,
+         provisionalCreditSeconds: 0,
+         provisionalCreditYptDate: null,
+         participant: { challenge: otherChallenge },
+      });
+
+      let failNextUpdate = true;
+      let findManyCalls = 0;
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async (args) => {
+               findManyCalls++;
+               const rows = Array.from(persisted.values());
+               if (args?.where?.activeSessionStartedAt?.not === null) {
+                  return rows.filter(
+                     (r) => r.activeSessionStartedAt != null && !r.isOverride
+                  );
+               }
+               if (args?.where?.isOverride === true) {
+                  return rows.filter((r) => r.isOverride);
+               }
+               return rows;
+            },
+            update: async ({ where, data }) => {
+               if (failNextUpdate) {
+                  throw new Error("Transient disabled close write error");
+               }
+               const existing = Array.from(persisted.values()).find(
+                  (r) => r.id === where.id
+               );
+               const updated = { ...existing, ...data };
+               persisted.set(existing.id, updated);
+               return updated;
+            },
+            upsert: async ({ where, create, update }) => {
+               const key = `${where.participantId_logDate.participantId}:${where.participantId_logDate.logDate.toISOString().slice(0, 10)}`;
+               const prev = persisted.get(key);
+               const next = prev
+                  ? { ...prev, ...update }
+                  : { id: key, ...create };
+               persisted.set(key, next);
+               return next;
+            },
+         },
+      };
+
+      const coldCache = new V2SessionCache();
+      const disabledFlag = {
+         key: "study_logs_v2",
+         enabled: false,
+         rolloutMode: "DISABLED",
+         targetUserIds: new Set(),
+      };
+
+      // Poll 1 (cold start, 10:15): finds open row in otherChallenge, fails update -> keeps retry pending with 10:15 cutoff
+      const p1 = await ingestMembersToDailyStudyLogV2({
+         challenge, // current challenge differs from otherChallenge!
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:15:00.000Z"),
+         flagState: disabledFlag,
+         cache: coldCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(p1.failedWritesCount, 1);
+      assert.equal(coldCache.disabledCleanConfirmed, false);
+      assert.equal(
+         coldCache.disabledCutoffByChallengeId.get("chal-other").toISOString(),
+         "2026-10-05T10:15:00.000Z"
+      );
+
+      // Poll 2 (10:25): retries with original 10:15 cutoff (900s, NOT 1500s!) and persists provisionalCreditSeconds
+      failNextUpdate = false;
+      const p2 = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:25:00.000Z"),
+         flagState: disabledFlag,
+         cache: coldCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(p2.writesCount, 1);
+      assert.equal(p2.failedWritesCount, 0);
+      assert.equal(coldCache.disabledCleanConfirmed, false); // still awaits DB confirmation
+      const closedRow = persisted.get("row-1015");
+      assert.equal(closedRow.durationSeconds, 900);
+      assert.equal(closedRow.provisionalCreditSeconds, 900);
+      assert.equal(closedRow.provisionalCreditYptDate, "2026-10-05");
+
+      // Poll 3 (10:26): DB confirms 0 open rows -> clears retry state & marks disabledCleanConfirmed
+      const p3 = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:26:00.000Z"),
+         flagState: disabledFlag,
+         cache: coldCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(p3.writesCount, 0);
+      assert.equal(coldCache.disabledCleanConfirmed, true);
+      assert.equal(coldCache.disabledCutoffByChallengeId.size, 0);
+
+      // Poll 4 (10:27): confirmed clean -> 0 additional DB queries
+      const beforeSteadyCalls = findManyCalls;
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:27:00.000Z"),
+         flagState: disabledFlag,
+         cache: coldCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(findManyCalls, beforeSteadyCalls);
+
+      // Re-enable on otherChallenge: later YPT report of 900s absorbs 10:00-10:15 without double-counting!
+      const reEnabledCache = new V2SessionCache();
+      const reEnableRes = await ingestMembersToDailyStudyLogV2({
+         challenge: otherChallenge,
+         participantMap: new Map([
+            [
+               "ypt-1",
+               { participantId: "p-1", userId: "user-1", yptId: "ypt-1" },
+            ],
+         ]),
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: false,
+               isPaused: false,
+               sessionStartMs: null,
+               todayStudyMs: 900 * 1000,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:30:00.000Z"),
+         flagState: {
+            key: "study_logs_v2",
+            enabled: true,
+            rolloutMode: "GLOBAL",
+            targetUserIds: new Set(),
+         },
+         cache: reEnabledCache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(reEnableRes.actions.NOOP, 1);
+      assert.equal(reEnableRes.writesCount, 0);
+      assert.equal(persisted.get("row-1015").durationSeconds, 900);
+   });
+
+   it("aborts START tx when committed resultsLockedAt is later than poll timestamp nowUtc, and skips split overflow when updateMany matches 0 rows", async () => {
+      const upserts = [];
+      const lockRaceDb = {
+         $transaction: async (fn) => fn(lockRaceDb),
+         $queryRaw: async () => [{ id: challenge.id }],
+         challenge: {
+            findUnique: async () => ({
+               id: challenge.id,
+               isDeleted: false,
+               endAt: challenge.endAt,
+               // Host committed lock 2s AFTER poll timestamp nowUtc (and in the past relative to wall clock)
+               resultsLockedAt: new Date("2026-10-05T10:00:12.000Z"),
+            }),
+         },
+         dailyStudyLogV2: {
+            findMany: async () => [],
+            upsert: async (args) => {
+               upserts.push(args);
+               return args;
+            },
+         },
+      };
+
+      const res = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: new Date("2026-10-05T10:00:00.000Z").getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:00:10.000Z"),
+         flagState: {
+            key: "study_logs_v2",
+            enabled: true,
+            rolloutMode: "GLOBAL",
+            targetUserIds: new Set(),
+         },
+         cache: new V2SessionCache(),
+         settings,
+         db: lockRaceDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(res.writesCount, 0);
+      assert.equal(upserts.length, 0);
+
+      // Split flush claim: if updateMany returns count: 0, skip all overflow writes
+      const overflowUpserts = [];
+      const splitRaceDb = {
+         $transaction: async (fn) => fn(splitRaceDb),
+         dailyStudyLogV2: {
+            findMany: async () => [
+               {
+                  id: "open-split-race",
+                  participantId: "p-1",
+                  logDate: new Date("2026-10-10T00:00:00.000Z"),
+                  dayNumber: 6,
+                  durationSeconds: 100,
+                  activeSessionStartedAt: new Date("2026-10-10T23:30:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-10T23:30:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+               },
+            ],
+            updateMany: async () => ({ count: 0 }),
+            findUnique: async () => null,
+            upsert: async (args) => {
+               overflowUpserts.push(args);
+               return args;
+            },
+         },
+      };
+
+      const flushed = await flushOpenV2SessionsForChallenge({
+         challenge,
+         settings,
+         cache: new V2SessionCache(),
+         db: splitRaceDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(flushed, 0);
+      assert.equal(overflowUpserts.length, 0);
+   });
+
+   it("propagates safeSweepLockedOpenV2Sessions mutations and errors into ingest result for CronLog while keeping V1 independent", async () => {
+      const orig = {
+         auditFindMany: prisma.auditLog.findMany,
+         chalFindFirst: prisma.challenge.findFirst,
+         chalFindMany: prisma.challenge.findMany,
+         partFindMany: prisma.challengeParticipant.findMany,
+         v1FindMany: prisma.dailyStudyLog.findMany,
+         v1Upsert: prisma.dailyStudyLog.upsert,
+         v2FindMany: prisma.dailyStudyLogV2.findMany,
+         v2Update: prisma.dailyStudyLogV2.update,
+         flagFindUnique: prisma.featureFlag.findUnique,
+      };
+
+      const activeChal = {
+         id: "chal-active-sweep-test",
+         title: "Active Sweep Test",
+         startAt: new Date("2026-10-05T00:00:00.000Z"),
+         endAt: new Date("2026-10-12T00:00:00.000Z"),
+         resultsLockedAt: null,
+      };
+      const lockedChal = {
+         id: "chal-locked-sweep-test",
+         title: "Locked Sweep Test",
+         startAt: new Date("2026-09-28T00:00:00.000Z"),
+         endAt: new Date("2026-10-05T00:00:00.000Z"),
+         resultsLockedAt: new Date("2026-10-05T00:00:00.000Z"),
+      };
+
+      let sweepMode = "MUTATE";
+      const createdCronLogs = [];
+      const cronDb = {
+         cronLog: {
+            create: async ({ data }) => {
+               createdCronLogs.push(data);
+               return { id: `cron-${createdCronLogs.length}`, ...data };
+            },
+            update: async () => ({}),
+         },
+      };
+
+      prisma.auditLog.findMany = async () => [];
+      prisma.challenge.findFirst = async () => activeChal;
+      prisma.challenge.findMany = async (args) => {
+         if (args?.where?.resultsLockedAt === null) return [];
+         return [activeChal];
+      };
+      prisma.challengeParticipant.findMany = async () => [];
+      prisma.dailyStudyLog.findMany = async () => [];
+      prisma.dailyStudyLog.upsert = async (args) => args;
+      prisma.featureFlag.findUnique = async () => ({
+         key: "study_logs_v2",
+         rolloutMode: "DISABLED",
+         isDeleted: false,
+         targets: [],
+      });
+      prisma.dailyStudyLogV2.findMany = async (args) => {
+         // Sweep query filters participant.challenge.resultsLockedAt
+         if (args?.where?.participant?.challenge?.resultsLockedAt) {
+            if (sweepMode === "ERROR") {
+               throw new Error("Sweep DB query failed");
+            }
+            return [
+               {
+                  id: "sweep-open-1",
+                  participantId: "p-locked-1",
+                  logDate: new Date("2026-10-04T00:00:00.000Z"),
+                  dayNumber: 7,
+                  durationSeconds: 500,
+                  activeSessionStartedAt: new Date("2026-10-04T23:30:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-04T23:30:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+                  participant: { challenge: lockedChal },
+               },
+            ];
+         }
+         return [];
+      };
+      prisma.dailyStudyLogV2.update = async (args) => args;
+
+      try {
+         resetFeatureFlagsCache();
+         const disabledFlag = {
+            key: "study_logs_v2",
+            enabled: false,
+            rolloutMode: "DISABLED",
+            targetUserIds: new Set(),
+         };
+
+         const sweepMutResult = await withCronLog(
+            {
+               jobName: "YPT_INGEST",
+               trigger: "cron",
+               onlyOnMutationOrError: true,
+               shouldLogResult: (r) => Boolean(r?.hasMutations || r?.hasErrors),
+            },
+            () =>
+               ingestGroupMembersToDailyStudyLogs(
+                  "g1",
+                  [],
+                  new Date("2026-10-05T10:00:00.000Z"),
+                  createLoggerStub(),
+                  {
+                     settings,
+                     v2FlagState: disabledFlag,
+                     v2Cache: new V2SessionCache(),
+                  }
+               ),
+            { db: cronDb, log: createLoggerStub() }
+         );
+         assert.equal(sweepMutResult.v2SweepFlushedCount, 1);
+         assert.equal(sweepMutResult.hasMutations, true);
+         assert.equal(createdCronLogs.length, 1);
+         assert.equal(createdCronLogs[0].status, "SUCCESS");
+
+         sweepMode = "ERROR";
+         const sweepErrResult = await withCronLog(
+            {
+               jobName: "YPT_INGEST",
+               trigger: "cron",
+               onlyOnMutationOrError: true,
+               shouldLogResult: (r) => Boolean(r?.hasMutations || r?.hasErrors),
+            },
+            () =>
+               ingestGroupMembersToDailyStudyLogs(
+                  "g1",
+                  [],
+                  new Date("2026-10-05T10:01:00.000Z"),
+                  createLoggerStub(),
+                  {
+                     settings,
+                     v2FlagState: disabledFlag,
+                     v2Cache: new V2SessionCache(),
+                  }
+               ),
+            { db: cronDb, log: createLoggerStub() }
+         );
+         assert.equal(sweepErrResult.v2SweepErrorCount, 1);
+         assert.equal(sweepErrResult.hasErrors, true);
+         assert.match(sweepErrResult.errorSummary, /v2_sweep_failed:1/);
+         assert.equal(createdCronLogs.length, 2);
+         assert.equal(createdCronLogs[1].status, "FAILED");
+      } finally {
+         prisma.auditLog.findMany = orig.auditFindMany;
+         prisma.challenge.findFirst = orig.chalFindFirst;
+         prisma.challenge.findMany = orig.chalFindMany;
+         prisma.challengeParticipant.findMany = orig.partFindMany;
+         prisma.dailyStudyLog.findMany = orig.v1FindMany;
+         prisma.dailyStudyLog.upsert = orig.v1Upsert;
+         prisma.dailyStudyLogV2.findMany = orig.v2FindMany;
+         prisma.dailyStudyLogV2.update = orig.v2Update;
+         prisma.featureFlag.findUnique = orig.flagFindUnique;
+         resetFeatureFlagsCache();
+      }
+   });
+
+   it("queries capStoppedSessionStartAt != null on hydration and restores cap identity when polling resumes >2 days after CAP_STOP_ROLLOVER", async () => {
+      const capAnchor = new Date("2026-10-05T22:00:00.000Z");
+      const findManyArgs = [];
+      const db = {
+         dailyStudyLogV2: {
+            findMany: async (args) => {
+               findManyArgs.push(args);
+               return [
+                  {
+                     id: "v2-old-cap",
+                     participantId: "p-1",
+                     logDate: new Date("2026-10-06T00:00:00.000Z"),
+                     dayNumber: 2,
+                     durationSeconds: 7200,
+                     activeSessionStartedAt: null,
+                     lastSessionStartAt: capAnchor,
+                     lastCapStoppedAt: new Date("2026-10-07T10:00:00.000Z"),
+                     capStoppedSessionStartAt: capAnchor,
+                     status: "OFFLINE",
+                     isOverride: false,
+                     yptSubject: null,
+                  },
+               ];
+            },
+            upsert: async () => {
+               throw new Error("Should not upsert when capped session resumes");
+            },
+         },
+      };
+
+      const cache = new V2SessionCache();
+      // Polling resumes on Day 6 (Oct 10, >2 days after Oct 6 row) while YPT still holds capped sessionStartMs
+      const res = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: new Map([
+            [
+               "ypt-1",
+               { participantId: "p-1", userId: "user-1", yptId: "ypt-1" },
+            ],
+         ]),
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: capAnchor.getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-10",
+            },
+         ],
+         nowUtc: new Date("2026-10-10T10:00:00.000Z"),
+         flagState: {
+            key: "study_logs_v2",
+            enabled: true,
+            rolloutMode: "GLOBAL",
+            targetUserIds: new Set(),
+         },
+         cache,
+         settings,
+         db,
+         log: createLoggerStub(),
+      });
+
+      assert.ok(
+         findManyArgs[0].where.OR.some(
+            (clause) => clause?.capStoppedSessionStartAt?.not === null
+         )
+      );
+      assert.equal(res.actions.NOOP, 1);
+      assert.equal(res.writesCount, 0);
+      assert.equal(
+         cache.get("p-1").capStoppedSessionStartMs,
+         capAnchor.getTime()
+      );
    });
 });

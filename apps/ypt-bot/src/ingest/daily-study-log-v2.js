@@ -124,10 +124,11 @@ async function applyTransitionWrites(
             const endAtMs = latestChallenge?.endAt
                ? new Date(latestChallenge.endAt).getTime()
                : null;
+            const lockCheckNowMs = Math.max(nowMs, Date.now());
             if (
                latestChallenge &&
                (latestChallenge.isDeleted ||
-                  (lockedAtMs != null && lockedAtMs <= nowMs) ||
+                  (lockedAtMs != null && lockedAtMs <= lockCheckNowMs) ||
                   (endAtMs != null && endAtMs < nowMs))
             ) {
                return { count: 0, abortedLocked: true };
@@ -172,45 +173,126 @@ export async function ingestMembersToDailyStudyLogV2({
    if (!flagState.enabled || flagState.rolloutMode === "DISABLED") {
       let disabledCloseWrites = 0;
       let failedWritesCount = 0;
-      const openCachedEntries = challenge?.id
-         ? cache
-              .values()
-              .filter(
-                 (c) =>
-                    c.challengeId === challenge.id &&
-                    c.activeSessionStartedAtMs != null &&
-                    !c.isOverride
-              )
-         : [];
 
-      if (
-         openCachedEntries.length > 0 &&
-         challenge?.id &&
-         db?.dailyStudyLogV2?.findMany
-      ) {
+      if (!cache.disabledCleanConfirmed && db?.dailyStudyLogV2?.findMany) {
          try {
             const nowMs = new Date(nowUtc).getTime();
-            const challengeEndMs = challenge.endAt
-               ? new Date(challenge.endAt).getTime()
-               : nowMs;
-            const cutoffEnd = new Date(Math.min(nowMs, challengeEndMs));
-            disabledCloseWrites = await flushOpenV2SessionsForChallenge({
-               challenge: { ...challenge, endAt: cutoffEnd },
-               settings: providedSettings,
-               cache,
-               db,
-               log,
+            const openRows = await db.dailyStudyLogV2.findMany({
+               where: {
+                  activeSessionStartedAt: { not: null },
+                  isOverride: false,
+               },
+               select: {
+                  id: true,
+                  participantId: true,
+                  logDate: true,
+                  dayNumber: true,
+                  durationSeconds: true,
+                  activeSessionStartedAt: true,
+                  lastSessionStartAt: true,
+                  lastCapStoppedAt: true,
+                  isOverride: true,
+                  lastYptStudyDate: true,
+                  lastYptTodaySeconds: true,
+                  yptDayBaselineDate: true,
+                  yptDayBaselineSeconds: true,
+                  sessionStartYptDate: true,
+                  sessionStartYptSeconds: true,
+                  provisionalCreditSeconds: true,
+                  provisionalCreditYptDate: true,
+                  participant: {
+                     select: {
+                        challenge: {
+                           select: {
+                              id: true,
+                              title: true,
+                              startAt: true,
+                              endAt: true,
+                              resultsLockedAt: true,
+                           },
+                        },
+                     },
+                  },
+               },
             });
-         } catch (cleanupErr) {
-            failedWritesCount = 1;
+
+            if (!openRows || openRows.length === 0) {
+               cache.disabledCleanConfirmed = true;
+               cache.disabledCutoffByChallengeId?.clear();
+            } else {
+               const byChallenge = new Map();
+               for (const row of openRows) {
+                  const rowChallenge = row.participant?.challenge?.id
+                     ? row.participant.challenge
+                     : challenge?.id
+                       ? challenge
+                       : null;
+                  if (!rowChallenge?.id) continue;
+                  let group = byChallenge.get(rowChallenge.id);
+                  if (!group) {
+                     group = { challenge: rowChallenge, openLogs: [] };
+                     byChallenge.set(rowChallenge.id, group);
+                  }
+                  group.openLogs.push(row);
+               }
+
+               // Clear retry state only for challenges the DB confirmed have no open non-override rows
+               if (cache.disabledCutoffByChallengeId) {
+                  for (const trackedChallengeId of Array.from(
+                     cache.disabledCutoffByChallengeId.keys()
+                  )) {
+                     if (!byChallenge.has(trackedChallengeId)) {
+                        cache.disabledCutoffByChallengeId.delete(
+                           trackedChallengeId
+                        );
+                     }
+                  }
+               }
+
+               for (const { challenge: ch, openLogs } of byChallenge.values()) {
+                  const challengeEndMs = ch.endAt
+                     ? new Date(ch.endAt).getTime()
+                     : nowMs;
+                  let cutoffEnd = cache.disabledCutoffByChallengeId?.get(ch.id);
+                  if (!cutoffEnd) {
+                     cutoffEnd = new Date(Math.min(nowMs, challengeEndMs));
+                     cache.disabledCutoffByChallengeId?.set(ch.id, cutoffEnd);
+                  }
+
+                  try {
+                     disabledCloseWrites +=
+                        await flushOpenV2SessionsForChallenge({
+                           challenge: { ...ch, endAt: cutoffEnd },
+                           settings: providedSettings,
+                           preloadedOpenLogs: openLogs,
+                           preserveProvisionalCredit: true,
+                           cache,
+                           db,
+                           log,
+                        });
+                  } catch (cleanupErr) {
+                     failedWritesCount++;
+                     log.error(
+                        "Failed to close pre-existing open DailyStudyLogV2 sessions while disabled:",
+                        cleanupErr
+                     );
+                  }
+               }
+            }
+         } catch (queryErr) {
+            failedWritesCount++;
             log.error(
-               "Failed to close pre-existing open DailyStudyLogV2 sessions while disabled:",
-               cleanupErr
+               "Failed to check persisted open DailyStudyLogV2 sessions while disabled:",
+               queryErr
             );
          }
       }
 
-      cache.clear();
+      if (typeof cache.clearSessions === "function") {
+         cache.clearSessions();
+      } else {
+         cache.clear();
+      }
       return {
          enabled: false,
          rolloutMode: flagState.rolloutMode,
@@ -225,6 +307,9 @@ export async function ingestMembersToDailyStudyLogV2({
          durationMs: Date.now() - startTime,
       };
    }
+
+   cache.disabledCleanConfirmed = false;
+   cache.disabledCutoffByChallengeId?.clear();
 
    if (!challenge || !db?.dailyStudyLogV2) {
       return {
@@ -493,6 +578,7 @@ export async function flushOpenV2SessionsForChallenge({
    challenge,
    settings: providedSettings,
    preloadedOpenLogs = null,
+   preserveProvisionalCredit = false,
    cache = defaultV2SessionCache,
    db = prisma,
    log = logger,
@@ -519,6 +605,14 @@ export async function flushOpenV2SessionsForChallenge({
             lastSessionStartAt: true,
             lastCapStoppedAt: true,
             isOverride: true,
+            lastYptStudyDate: true,
+            lastYptTodaySeconds: true,
+            yptDayBaselineDate: true,
+            yptDayBaselineSeconds: true,
+            sessionStartYptDate: true,
+            sessionStartYptSeconds: true,
+            provisionalCreditSeconds: true,
+            provisionalCreditYptDate: true,
          },
       }));
 
@@ -545,6 +639,48 @@ export async function flushOpenV2SessionsForChallenge({
          limits,
       });
 
+      const addedPrimary = Math.max(
+         0,
+         updatePayload.durationSeconds - (openLog.durationSeconds || 0)
+      );
+      const addedOverflow = (updatePayload.overflowWrites || []).reduce(
+         (sum, ov) => sum + Math.max(0, Number(ov.addedSeconds || 0)),
+         0
+      );
+      const totalCreditedOnClose = addedPrimary + addedOverflow;
+      const sessionYptDate =
+         openLog.sessionStartYptDate ??
+         openLog.lastYptStudyDate ??
+         openLog.provisionalCreditYptDate ??
+         null;
+      let nextProvisionalSeconds = 0;
+      let nextProvisionalYptDate = null;
+      if (preserveProvisionalCredit && sessionYptDate) {
+         const priorProvisional =
+            openLog.provisionalCreditYptDate === sessionYptDate
+               ? Math.max(
+                    0,
+                    Math.floor(Number(openLog.provisionalCreditSeconds || 0))
+                 )
+               : 0;
+         const alreadyReflected =
+            openLog.sessionStartYptDate === sessionYptDate &&
+            openLog.lastYptStudyDate === sessionYptDate
+               ? Math.max(
+                    0,
+                    Number(openLog.lastYptTodaySeconds || 0) -
+                       Number(openLog.sessionStartYptSeconds || 0)
+                 )
+               : 0;
+         nextProvisionalSeconds = Math.max(
+            0,
+            priorProvisional +
+               Math.max(0, totalCreditedOnClose - alreadyReflected)
+         );
+         nextProvisionalYptDate =
+            nextProvisionalSeconds > 0 ? sessionYptDate : null;
+      }
+
       let finalCacheDuration = updatePayload.durationSeconds;
       let finalCacheStatus = updatePayload.status;
       let finalCacheCapStoppedAt = updatePayload.lastCapStoppedAt;
@@ -567,27 +703,41 @@ export async function flushOpenV2SessionsForChallenge({
                lastCapStoppedAt: updatePayload.lastCapStoppedAt,
                capStoppedSessionStartAt:
                   updatePayload.capStoppedSessionStartAt ?? null,
-               provisionalCreditSeconds: 0,
-               provisionalCreditYptDate: null,
+               sessionStartYptDate: null,
+               sessionStartYptSeconds: 0,
+               provisionalCreditSeconds: nextProvisionalSeconds,
+               provisionalCreditYptDate: nextProvisionalYptDate,
                status: updatePayload.status,
             },
          });
       } else {
          const execSplitFlush = async (tx) => {
-            await tx.dailyStudyLogV2.update({
-               where: { id: openLog.id },
+            const claim = await tx.dailyStudyLogV2.updateMany({
+               where: {
+                  id: openLog.id,
+                  activeSessionStartedAt: { not: null },
+                  isOverride: false,
+               },
                data: {
                   durationSeconds: updatePayload.durationSeconds,
                   activeSessionStartedAt: null,
                   lastCapStoppedAt: updatePayload.lastCapStoppedAt,
                   capStoppedSessionStartAt: null,
+                  sessionStartYptDate: null,
+                  sessionStartYptSeconds: 0,
                   provisionalCreditSeconds: 0,
                   provisionalCreditYptDate: null,
                   status: updatePayload.status,
                },
             });
+            if (claim.count !== 1) {
+               return false;
+            }
 
-            for (const ov of updatePayload.overflowWrites) {
+            const overflowCount = updatePayload.overflowWrites.length;
+            for (let idx = 0; idx < overflowCount; idx++) {
+               const ov = updatePayload.overflowWrites[idx];
+               const isLastOverflow = idx === overflowCount - 1;
                const existing = await tx.dailyStudyLogV2.findUnique({
                   where: {
                      participantId_logDate: {
@@ -599,6 +749,10 @@ export async function flushOpenV2SessionsForChallenge({
                      id: true,
                      durationSeconds: true,
                      isOverride: true,
+                     lastYptStudyDate: true,
+                     lastYptTodaySeconds: true,
+                     yptDayBaselineDate: true,
+                     yptDayBaselineSeconds: true,
                   },
                });
 
@@ -626,6 +780,32 @@ export async function flushOpenV2SessionsForChallenge({
                   limits.maxDailyStudySeconds
                );
 
+               const overflowProvisionalFields =
+                  preserveProvisionalCredit && isLastOverflow
+                     ? {
+                          lastYptStudyDate:
+                             existing?.lastYptStudyDate ??
+                             openLog.lastYptStudyDate ??
+                             null,
+                          lastYptTodaySeconds:
+                             existing?.lastYptTodaySeconds ??
+                             openLog.lastYptTodaySeconds ??
+                             0,
+                          yptDayBaselineDate:
+                             existing?.yptDayBaselineDate ??
+                             openLog.yptDayBaselineDate ??
+                             null,
+                          yptDayBaselineSeconds:
+                             existing?.yptDayBaselineSeconds ??
+                             openLog.yptDayBaselineSeconds ??
+                             0,
+                          sessionStartYptDate: null,
+                          sessionStartYptSeconds: 0,
+                          provisionalCreditSeconds: nextProvisionalSeconds,
+                          provisionalCreditYptDate: nextProvisionalYptDate,
+                       }
+                     : {};
+
                await tx.dailyStudyLogV2.upsert({
                   where: {
                      participantId_logDate: {
@@ -646,6 +826,7 @@ export async function flushOpenV2SessionsForChallenge({
                      status: ov.status,
                      source: "YPT_BOT_V2",
                      isOverride: false,
+                     ...overflowProvisionalFields,
                   },
                   update: {
                      dayNumber: ov.dayNumber,
@@ -656,6 +837,7 @@ export async function flushOpenV2SessionsForChallenge({
                      capStoppedSessionStartAt:
                         ov.capStoppedSessionStartAt ?? null,
                      status: ov.status,
+                     ...overflowProvisionalFields,
                   },
                });
 
@@ -669,12 +851,15 @@ export async function flushOpenV2SessionsForChallenge({
                   .toISOString()
                   .slice(0, 10);
             }
+            return true;
          };
 
-         if (typeof db.$transaction === "function") {
-            await db.$transaction(execSplitFlush);
-         } else {
-            await execSplitFlush(db);
+         const claimed =
+            typeof db.$transaction === "function"
+               ? await db.$transaction(execSplitFlush)
+               : await execSplitFlush(db);
+         if (!claimed) {
+            continue;
          }
       }
 
@@ -699,9 +884,10 @@ export async function flushOpenV2SessionsForChallenge({
             status: finalCacheStatus,
             sessionStartYptDate: null,
             sessionStartYptSeconds: 0,
-            provisionalCreditSeconds: 0,
-            provisionalCreditYptDate: null,
-            provisionalCreditLogDateKey: null,
+            provisionalCreditSeconds: nextProvisionalSeconds,
+            provisionalCreditYptDate: nextProvisionalYptDate,
+            provisionalCreditLogDateKey:
+               nextProvisionalSeconds > 0 ? finalCacheLogDateKey : null,
          });
       }
 
