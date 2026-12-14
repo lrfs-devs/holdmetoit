@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-14 (Yearly Wrapped review)\
+> **Last Updated:** 2026-12-15 (Yearly Wrapped review)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -185,6 +185,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### 2026-12-15 — Yearly Wrapped follow-up (#101)
+
+- Addressed 14 review findings on PR #343. Bound actions to the expected session owner, protected playback during focus checks, restored retry and history navigation, and corrected expired dismissal and paused unmute. Shared peak-week computation now verifies replay. Off-window credits suppress uncertain results. The operator CLI writes audits only on the explicit transaction and preserves the original failure.
+- Web typecheck, targeted lint, production build, all 3,220 tests in 302 files (five workers, 30s timeouts, disposable PostgreSQL 16), all eight Wrapped Edge tests and the four-size gallery passed. The production-mode synthetic CLI succeeded without application database URLs. A new test initially assumed a fixed scene count and now checks playback directly. Existing profile metadata and tooling warnings remain. Stopped the disposable server. No production changes.
+
 ### 2026-12-14 — Yearly Wrapped integration (#101)
 
 - Integrated dev through afe1d63, including the auto-team preset matrix, roster audit improvements and capacity fixes from #342. Preserved both changelog entries. Verified task counts now survive scoring uncertainty from positive leave rows.
@@ -211,11 +216,5 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - The browser gallery covers all 15 scenes in Edge on 1366×768, 1920×1080, 360×640 and a 683×384 zoom-equivalent viewport. Short landscape viewports put controls beside the frame after the first pass exposed clipping. Canvas readback passed for the badge, recovery and heatmap.
 - Only synthetic data was used. The session guard returns the owner ID and expiry through a flag-gated action. A long synthetic session exposed signed timer overflow, now covered by a regression test. No production writes or changes to release dates.
 - Web typecheck, targeted ESLint, 3,139 tests in 296 files (five workers including PostgreSQL 16) and the production build passed. With a simulated post-launch date, the built Next.js route denied guests and untargeted users, played the owner's story and blocked the next read after flag disablement. The isolated smoke test used a process-local clock after the first mock dropped Date.parse. The browser gallery passed with 71 screenshots. The unrelated release E2E suite and physical phones were not tested. Existing Vite, pg, jsdom and Tailwind warnings remain.
-
-### 2026-12-13 — Yearly Wrapped, Phase 2 (#101)
-
-- Implemented v1 owner-only actions, Home selector, disabled flag, migration `20261213000000_yearly_wrapped`, batched operator CLI and atomic audited corrections. Peer IDs live in nullable relational rows to preserve counts on deletion. Names require current access to every shared roster. Avatar URLs are omitted. The browser owns mascot preference. LogRocket drops Next action requests and Flight responses application-wide.
-- Prisma validate/generate, targeted ESLint, web typecheck, all 3,123 tests (five workers) and production build passed. 59 focused checks included eight PostgreSQL lifecycle tests after correcting the Vitest suite declaration. Covered launch and expiry, concurrent reads and writes, rollback, deletion, flag reseeding, malformed data and synthetic 2027 replay. Existing pg, Vite, jsdom and Tailwind warnings remain. No UI or browser journeys in this phase.
-- Disposable PostgreSQL 16 used the preceding schema plus the new migration, bypassing the historical fresh-chain issue below. Synthetic dry run reconciled three owners and 266,400 seconds. A second isolated CLI exercise verified one synthetic owner, 2,000 seconds, all write modes and audits. No private evidence or production operations. PostgreSQL tests skip without the dedicated local URL.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

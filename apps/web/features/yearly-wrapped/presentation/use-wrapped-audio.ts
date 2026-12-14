@@ -172,6 +172,7 @@ export function useWrappedAudio() {
          void ctx.resume().catch(() => {});
          player.current = soundtrack(ctx);
          if (playing.current) player.current.event(playing.current);
+         else void ctx.suspend().catch(() => {});
       } catch {
          /* Audio is optional. */
       }

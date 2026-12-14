@@ -37,7 +37,7 @@ it("undoes a failed optimistic dismissal and retries without loading a story", a
    await vi.waitFor(() =>
       expect(dismissMyWrappedPromotion).toHaveBeenCalledTimes(2)
    );
-   expect(dismissMyWrappedPromotion).toHaveBeenLastCalledWith(2026);
+   expect(dismissMyWrappedPromotion).toHaveBeenLastCalledWith(2026, "A");
    expect(getMyWrapped).not.toHaveBeenCalled();
    expect(screen.queryByText(/Play your/)).toBeNull();
 });
@@ -68,4 +68,33 @@ it("renders coverage without requesting player data", async () => {
    render(<WrappedArchive owner="A" />);
    await screen.findByText("Through December 11, 2026 UTC");
    expect(getMyWrapped).not.toHaveBeenCalled();
+});
+
+it("reloads the archive after a transient focus check failure", async () => {
+   vi.mocked(listMyWrappedYears)
+      .mockResolvedValueOnce({
+         kind: "ready",
+         data: [{ year: 2026, revision: 1, through: "2026-12-11" }],
+      })
+      .mockResolvedValueOnce({ kind: "empty" });
+   render(<WrappedArchive owner="A" />);
+   await screen.findByText("2026 Wrapped");
+   vi.mocked(getMyWrappedSession).mockResolvedValueOnce({ kind: "retry" });
+   fireEvent.focus(window);
+   fireEvent.click(await screen.findByText("Try again"));
+   expect(screen.queryByText("2026 Wrapped")).toBeNull();
+   await screen.findByText("Go to Home");
+   expect(listMyWrappedYears).toHaveBeenCalledTimes(2);
+});
+it("keeps an expired invitation hidden", async () => {
+   vi.mocked(dismissMyWrappedPromotion).mockResolvedValue({
+      kind: "unavailable",
+   });
+   render(<WrappedHomeCard owner="A" year={2026} />);
+   fireEvent.click(screen.getByLabelText("Dismiss Yearly Wrapped"));
+   await vi.waitFor(() =>
+      expect(dismissMyWrappedPromotion).toHaveBeenCalledWith(2026, "A")
+   );
+   expect(screen.queryByRole("alert")).toBeNull();
+   expect(screen.queryByLabelText("Yearly Wrapped")).toBeNull();
 });

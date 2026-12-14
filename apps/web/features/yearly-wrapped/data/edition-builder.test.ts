@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dryRun } from "./edition-builder";
+import { dryRun, writeEdition } from "./edition-builder";
 import { storyFixture, syntheticReport } from "../test/edition-fixtures";
 import { oneDay } from "../test/fixtures";
 import { parseConfig, parseFacts } from "../api/edition.schemas";
@@ -71,4 +71,36 @@ it("provides only safe scene keys, suppressed small cohorts and count-only fallb
          expect(facts.partners).toEqual([{ sharedCount: 2 }]);
    }
    expect(storyFixture("unavailable")).toEqual({ kind: "unavailable" });
+});
+
+it("rejects inconsistent and missing week records", () => {
+   const r = syntheticReport();
+   const { partners, ...facts } = r.members.get("A")!;
+   expect(facts.bestWeek).toBeTruthy();
+   for (const bestWeek of [null, { ...facts.bestWeek, seconds: 1 }])
+      expect(parseFacts({ ...facts, bestWeek }, r.config)).toBeNull();
+});
+it("preserves the original failure when the failure audit also fails", async () => {
+   const source = syntheticReport();
+   const db = {
+      user: { findUnique: async () => ({ role: "DEV" }) },
+      $transaction: async () => {
+         throw new Error("private failure");
+      },
+   };
+   await expect(
+      writeEdition(
+         db as unknown as Parameters<typeof writeEdition>[0],
+         source,
+         {
+            mode: "generate",
+            year: 2026,
+            actorId: "operator",
+            revision: 1,
+            expectedCount: 3,
+            expectedSeconds: 1,
+            sourceRef: source.source.sourceId,
+         }
+      )
+   ).rejects.toThrow("Edition verification failed");
 });

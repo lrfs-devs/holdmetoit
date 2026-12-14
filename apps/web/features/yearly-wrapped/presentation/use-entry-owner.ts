@@ -10,16 +10,22 @@ export async function stillOwner(owner: string) {
 
 // The page can survive sign-out in another tab or a browser history restore.
 export function useEntryOwner(owner: string) {
-   const [revoked, revoke] = useState(false);
+   const [status, setStatus] = useState<"ready" | "retry" | "revoked">("ready");
+   const [attempt, reload] = useState(0);
    useEffect(() => {
-      let active = true;
+      let active = true,
+         sequence = 0;
       async function verify() {
+         const check = ++sequence;
          try {
-            if (!(await stillOwner(owner)) && active) revoke(true);
+            const allowed = await stillOwner(owner);
+            if (active && check === sequence)
+               setStatus(allowed ? "ready" : "revoked");
          } catch {
-            if (active) revoke(true);
+            if (active && check === sequence) setStatus("retry");
          }
       }
+      if (attempt) void verify();
       const channel =
          typeof BroadcastChannel === "undefined"
             ? null
@@ -33,6 +39,6 @@ export function useEntryOwner(owner: string) {
          window.removeEventListener("focus", verify);
          window.removeEventListener("pageshow", verify);
       };
-   }, [owner]);
-   return !revoked;
+   }, [owner, attempt]);
+   return { status, retry: () => reload((n) => n + 1) };
 }

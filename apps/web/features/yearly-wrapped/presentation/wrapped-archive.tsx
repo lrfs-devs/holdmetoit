@@ -11,14 +11,27 @@ const date = new Intl.DateTimeFormat("en", {
    timeZone: "UTC",
 });
 export function WrappedArchive({ owner }: { owner: string }) {
-   const current = useEntryOwner(owner);
+   const access = useEntryOwner(owner);
+   if (access.status === "revoked") return null;
+   if (access.status === "retry")
+      return (
+         <p role="alert">
+            Couldn’t check access.{" "}
+            <button onClick={access.retry}>Try again</button>
+         </p>
+      );
+   return <ArchiveYears owner={owner} key={owner} />;
+}
+function ArchiveYears({ owner }: { owner: string }) {
    const [result, setResult] = useState<ReadResult<YearEntry[]>>();
    const [attempt, retry] = useState(0);
    useEffect(() => {
       let active = true;
       stillOwner(owner)
          .then((allowed) =>
-            allowed ? listMyWrappedYears() : ({ kind: "unavailable" } as const)
+            allowed
+               ? listMyWrappedYears(owner)
+               : ({ kind: "unavailable" } as const)
          )
          .then(
             (value) => {
@@ -32,7 +45,6 @@ export function WrappedArchive({ owner }: { owner: string }) {
          active = false;
       };
    }, [attempt, owner]);
-   if (!current) return null;
    return (
       <section
          aria-label="Wrapped archive"

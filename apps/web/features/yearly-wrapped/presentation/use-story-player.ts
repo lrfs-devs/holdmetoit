@@ -62,7 +62,8 @@ export function transition(s: State, a: Action, scenes: Scene[]): State {
 export function useStoryPlayer(
    scenes: Scene[],
    reduced: boolean,
-   onEvent?: (event: PlayerEvent) => void
+   onEvent?: (event: PlayerEvent) => void,
+   shield = false
 ) {
    const [state, dispatch] = useReducer(
       (s: State, a: Action) => transition(s, a, scenes),
@@ -101,7 +102,7 @@ export function useStoryPlayer(
    }, [scene, still, visit, reduced]);
    const position = useEffectEvent(() => elapsed);
    useEffect(() => {
-      if (paused) {
+      if (paused || shield) {
          emit({ type: "pause", id: scene.id, elapsed: position() });
          return;
       }
@@ -126,7 +127,7 @@ export function useStoryPlayer(
       }
       handle = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(handle);
-   }, [scene, visit, paused, still, reduced]);
+   }, [scene, visit, paused, still, reduced, shield]);
    return {
       scene,
       visit,

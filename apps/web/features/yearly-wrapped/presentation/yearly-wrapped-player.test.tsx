@@ -113,12 +113,17 @@ it("emits a milestone once across pause and resume and cancels callbacks on exit
    }
    const cancel = vi.fn((id: number) => pending.delete(id));
    vi.stubGlobal("cancelAnimationFrame", cancel);
+   const guard = Promise.withResolvers<number>();
+   const verify = vi
+      .fn()
+      .mockImplementationOnce(session)
+      .mockReturnValue(guard.promise);
    const onEvent = vi.fn();
    render(
       <YearlyWrappedPlayer
          year={2026}
          load={async () => storyFixture("full")}
-         checkSession={session}
+         checkSession={verify}
          onEvent={onEvent}
       />
    );
@@ -129,6 +134,17 @@ it("emits a milestone once across pause and resume and cancels callbacks on exit
       expect(onEvent).toHaveBeenCalledWith(
          expect.objectContaining({ type: "play", id: "opening" })
       )
+   );
+   fireEvent.focus(window);
+   await screen.findByText("Checking access…");
+   expect(onEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "pause", id: "opening" })
+   );
+   act(() => tick(performance.now() + 30000));
+   expect(art()?.getAttribute("data-scene")).toBe("opening");
+   await act(async () => guard.resolve(Date.now() + 60000));
+   expect(onEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "play", id: "opening" })
    );
    act(() => tick(performance.now() + 900));
    fireEvent.click(screen.getByText("Pause"));
@@ -164,4 +180,28 @@ it("settles anonymous and sparse artwork without player chrome, remote images or
          rendered.unmount();
       }
    }
+});
+
+it("shields a paused scene with accessible status and close until the owner is verified", async () => {
+   const pending = Promise.withResolvers<number>();
+   const checkSession = vi
+      .fn()
+      .mockImplementationOnce(session)
+      .mockReturnValue(pending.promise);
+   render(
+      <YearlyWrappedPlayer
+         year={2026}
+         load={async () => storyFixture("full")}
+         checkSession={checkSession}
+      />
+   );
+   launch();
+   await screen.findByText("Play");
+   fireEvent.focus(window);
+   await screen.findByText("Checking access…");
+   expect(art()?.closest("[hidden]")).toBeTruthy();
+   expect(screen.getByRole("button", { name: "Close Wrapped" })).toBeTruthy();
+   await act(async () => pending.resolve(Date.now() + 60000));
+   expect(art()?.closest("[hidden]")).toBeNull();
+   expect(screen.getByText("Play")).toBeTruthy();
 });

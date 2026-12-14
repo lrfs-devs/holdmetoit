@@ -12,7 +12,7 @@ export function WrappedHomeCard({
    owner: string;
    year: number;
 }) {
-   const current = useEntryOwner(owner);
+   const access = useEntryOwner(owner);
    const [state, setState] = useState<"visible" | "hidden" | "error">(
       "visible"
    );
@@ -20,14 +20,21 @@ export function WrappedHomeCard({
       setState("hidden");
       try {
          if (!(await stillOwner(owner))) return;
-         const result = await dismissMyWrappedPromotion(year);
-         if (result.kind === "ready") return;
+         const result = await dismissMyWrappedPromotion(year, owner);
+         if (result.kind !== "retry") return;
       } catch {
          /* Network interruptions are retryable. */
       }
       setState("error");
    }
-   if (!current || state === "hidden") return null;
+   if (access.status === "revoked" || state === "hidden") return null;
+   if (access.status === "retry")
+      return (
+         <p role="alert">
+            Couldn’t check access.{" "}
+            <button onClick={access.retry}>Try again</button>
+         </p>
+      );
    return (
       <aside
          aria-label="Yearly Wrapped"

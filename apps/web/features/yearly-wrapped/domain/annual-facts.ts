@@ -1,3 +1,4 @@
+import { bestSevenDays } from "./best-week";
 import { isStudyLogBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
 import { calculateStudyStreaks } from "@/features/participant-stats/domain/global-profile";
@@ -163,10 +164,8 @@ function recordEffort(
 
 function summarize(member: Member, config: EditionConfig): MemberFactsV1 {
    const days: Day[] = [];
-   let totalSeconds = 0,
-      rolling = 0;
-   let bestWeek: MemberFactsV1["bestWeek"] = null,
-      bestDay: Day | null = null;
+   let totalSeconds = 0;
+   let bestDay: Day | null = null;
    for (
       let ms = Date.parse(member.first);
       ms <= Date.parse(config.through);
@@ -181,15 +180,6 @@ function summarize(member: Member, config: EditionConfig): MemberFactsV1 {
       days.push(day);
       totalSeconds += day.seconds;
       if (day.seconds > (bestDay?.seconds ?? 0)) bestDay = day;
-      rolling += day.seconds;
-      if (days.length > 7) rolling -= days[days.length - 8].seconds;
-      if (days.length >= 7 && rolling > (bestWeek?.seconds ?? 0)) {
-         bestWeek = {
-            start: days[days.length - 7].date,
-            end: date,
-            seconds: rolling,
-         };
-      }
    }
    const streak = calculateStudyStreaks(
       days.filter((d) => d.seconds > 0).map((d) => d.date),
@@ -205,7 +195,7 @@ function summarize(member: Member, config: EditionConfig): MemberFactsV1 {
       activeDays: streak.totalActiveStudyDays,
       longestRun: streak.longestStreak,
       bestDay,
-      bestWeek,
+      bestWeek: bestSevenDays(days),
       events,
       targetsMet: events.filter((e) => e.targetMet).length,
       verifiedTasksDone: verified.length
@@ -257,7 +247,17 @@ export function annualCollector(config: EditionConfig) {
          throw new Error("Duplicate participant");
       const event = { ...input, participants };
       const lockedAt = eligibleLock(config, event, start, end);
-      const scores = lockScores(event, lockedAt);
+      // An explicit off-window log may still have contributed to the official lock.
+      const omittedCredit = input.participants.some((p) =>
+         p.logs.some(
+            (l) =>
+               l.seconds > 0 &&
+               (l.date < config.coverageStart || l.date > config.through) &&
+               instant(l.createdAt) < cutoff &&
+               (!p.isWithdrawn || isStudyLogBeforeWithdrawal(l, p.withdrawalAt))
+         )
+      );
+      const scores = omittedCredit ? null : lockScores(event, lockedAt);
       const highlights = scores ? teamHighlights(event, scores) : null;
       for (const p of participants) {
          const joined = utcDay(p.enrolledAt);

@@ -148,10 +148,6 @@ describe("December 11 UTC log snapshot", () => {
                select: {
                   dailyStudyLogs: {
                      where: {
-                        logDate: {
-                           gte: new Date("2026-01-01"),
-                           lt: new Date("2026-12-12"),
-                        },
                         createdAt: { lt: new Date("2026-12-12") },
                      },
                   },

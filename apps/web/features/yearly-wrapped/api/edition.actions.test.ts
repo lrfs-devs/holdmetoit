@@ -109,6 +109,18 @@ describe("yearly edition session boundary", () => {
       expect(await getMyWrappedSession()).toEqual(denied);
       expect(readStory).not.toHaveBeenCalled();
    });
+   it("binds each read and dismissal to the account that opened the launcher", async () => {
+      auth.mockResolvedValue({ user: { id: "B" } });
+      expect(await getMyWrapped(2026, "A")).toEqual(denied);
+      expect(await refreshMyWrappedForExport(2026, "A")).toEqual(denied);
+      expect(await listMyWrappedYears("A")).toEqual(denied);
+      expect(await dismissMyWrappedPromotion(2026, "A")).toEqual(denied);
+      for (const f of [readStory, listYears, dismissPromotion])
+         expect(f).not.toHaveBeenCalled();
+      auth.mockResolvedValue({ user: { id: "A" } });
+      await getMyWrapped(2026, "A");
+      expect(readStory).toHaveBeenCalledWith("A", 2026, expect.any(Date));
+   });
    it("rechecks targeted rollout and session before export", async () => {
       flag.mockResolvedValue({
          rolloutMode: "TARGETED",

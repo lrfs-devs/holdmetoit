@@ -1,7 +1,7 @@
 "use client";
 
 import { WrappedArchive } from "@/features/yearly-wrapped/presentation/wrapped-archive";
-import { useState, useTransition } from "react";
+import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -126,14 +126,50 @@ export function GlobalProfileView({
    const defaultChallengeId =
       selectedChallengeId || challengeHistory[0]?.challengeId || "";
 
-   const [currentChallengeId, setCurrentChallengeId] =
-      useState<string>(defaultChallengeId);
-   const [currentSnapshot, setCurrentSnapshot] =
-      useState<ParticipantStatsViewModel | null>(initialChallengeSnapshot);
-   const [isPending, startTransition] = useTransition();
-   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+   const requested = searchParams?.get("challengeId");
+   const [lastChallenge, setLastChallenge] = useState(defaultChallengeId);
+   const currentChallengeId =
+      challengeHistory.find((item) => item.challengeId === requested)
+         ?.challengeId ?? lastChallenge;
+   const [loaded, setLoaded] = useState<{
+      userId: string;
+      id: string;
+      data?: ParticipantStatsViewModel;
+      error?: string;
+   }>();
+   const fromServer = currentChallengeId === defaultChallengeId;
+   const match =
+      loaded?.userId === user.id && loaded.id === currentChallengeId
+         ? loaded
+         : undefined;
+   const isPending = Boolean(currentChallengeId && !fromServer && !match);
+   const currentSnapshot = fromServer ? initialChallengeSnapshot : match?.data;
+   const snapshotError = fromServer ? undefined : match?.error;
+   useEffect(() => {
+      if (activeTab !== "history" || !isAuthorizedHistory || !isPending) return;
+      let active = true;
+      const key = { userId: user.id, id: currentChallengeId };
+      const fallback = "Failed to load challenge snapshot.";
+      getChallengeSnapshotAction(user.id, currentChallengeId).then(
+         (res) => {
+            if (active)
+               setLoaded(
+                  res.success && res.data
+                     ? { ...key, data: res.data }
+                     : { ...key, error: res.message || fallback }
+               );
+         },
+         () => {
+            if (active) setLoaded({ ...key, error: fallback });
+         }
+      );
+      return () => {
+         active = false;
+      };
+   }, [activeTab, currentChallengeId, isAuthorizedHistory, isPending, user.id]);
 
    const handleTabChange = (nextTab: Tab) => {
+      if (activeTab === "history") setLastChallenge(currentChallengeId);
       if (nextTab === "settings" && !isOwnProfile) return;
       if (nextTab === "wrapped" && !canReplay) return;
 
@@ -161,26 +197,11 @@ export function GlobalProfileView({
    };
 
    const handleChallengeChange = (newChallengeId: string) => {
-      setCurrentChallengeId(newChallengeId);
-      setSnapshotError(null);
-
-      // Update URL query param cleanly
-      const params = new URLSearchParams(searchParams?.toString() ?? "");
-      params.set("challengeId", newChallengeId);
-      params.set("tab", "history");
-      router.replace(`?${params.toString()}`, { scroll: false });
-
-      // Fetch snapshot via server action
-      startTransition(async () => {
-         const res = await getChallengeSnapshotAction(user.id, newChallengeId);
-         if (res.success && res.data) {
-            setCurrentSnapshot(res.data);
-         } else {
-            setSnapshotError(
-               res.message || "Failed to load challenge snapshot."
-            );
-         }
-      });
+      setLastChallenge(newChallengeId);
+      const url = new URL(window.location.href);
+      url.searchParams.set("challengeId", newChallengeId);
+      url.searchParams.set("tab", "history");
+      window.history.replaceState(null, "", url);
    };
 
    // Formatted join date

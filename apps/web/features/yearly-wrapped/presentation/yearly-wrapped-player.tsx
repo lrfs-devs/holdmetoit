@@ -161,21 +161,28 @@ export function PrivateStory({
    }, [attempt, year, load, checkSession]);
    if (result?.kind === "ready")
       return (
-         <div
-            className={styles.stage}
-            style={{ visibility: shield ? "hidden" : "visible" }}
-         >
-            <Playback
-               edition={result.data}
-               access={{
-                  shield,
-                  refresh,
-                  checkSession,
-                  unavailable: () => setResult({ kind: "unavailable" }),
-               }}
-               audio={audio}
-               onEvent={onEvent}
-            />
+         <div className={styles.stage}>
+            {shield && (
+               <div className={styles.bar}>
+                  <span role="status" className="animate-pulse">
+                     Checking access…
+                  </span>
+                  <Close />
+               </div>
+            )}
+            <div hidden={shield}>
+               <Playback
+                  edition={result.data}
+                  access={{
+                     shield,
+                     refresh,
+                     checkSession,
+                     unavailable: () => setResult({ kind: "unavailable" }),
+                  }}
+                  audio={audio}
+                  onEvent={onEvent}
+               />
+            </div>
          </div>
       );
    return (
@@ -232,7 +239,7 @@ function Playback({
    const mobile = useMedia("(max-width: 767px)");
    const reduced = useMedia("(prefers-reduced-motion: reduce)");
    const { visit, index, finished, paused, progress, elapsed, dispatch } =
-      useStoryPlayer(edition.scenes, reduced, onEvent);
+      useStoryPlayer(edition.scenes, reduced, onEvent, access.shield);
    const { art, save, status, scenes } = useSceneDownload(
       edition,
       access,

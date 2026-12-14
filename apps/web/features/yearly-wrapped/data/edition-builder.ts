@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
+import type { AuditEventType } from "@/features/audit/domain/audit-log";
 import {
    parseConfig,
    parseFacts,
@@ -137,7 +137,7 @@ export async function writeEdition(
    requireInteger(revision, 1, 2147483647);
    const actor = await db.user.findUnique({
       where: { id: actorId },
-      select: { role: true, username: true },
+      select: { role: true, username: true, displayName: true, image: true },
    });
    check(actor?.role === "DEV");
    const where = { year_revision: { year, revision } };
@@ -147,18 +147,20 @@ export async function writeEdition(
       publish: "YEARLY_WRAPPED_PUBLISH",
    } as const;
    async function audit(tx: Tx, result: "success" | "failed", count: number) {
-      await recordAuditEvent(
-         {
+      // Use only the operator-selected transaction. No app singleton or logger.
+      await tx.auditLog.create({
+         data: {
+            actorDisplayName: actor?.displayName,
+            actorImage: actor?.image,
             actorId,
             actorUsername: actor?.username || "DEV",
-            actionType: actionTypes[mode],
+            actionType: actionTypes[mode] satisfies AuditEventType,
             targetEntityType: "YEARLY_WRAPPED_EDITION",
             targetEntityId: year + "-r" + revision,
             auditReason: options.reason?.trim() || null,
             newValue: { year, revision, count, result },
          },
-         { transactionClient: tx }
-      );
+      });
    }
    try {
       const prepared = prepare(report);
@@ -258,12 +260,16 @@ export async function writeEdition(
       );
    } catch (error) {
       // Failed mutations roll back with their audit. Log failure separately, without evidence or errors.
-      await db.$transaction(async (tx) => {
-         const count = await tx.yearlyWrappedSnapshot.count({
-            where: { edition: { year, revision } },
+      try {
+         await db.$transaction(async (tx) => {
+            const count = await tx.yearlyWrappedSnapshot.count({
+               where: { edition: { year, revision } },
+            });
+            await audit(tx, "failed", count);
          });
-         await audit(tx, "failed", count);
-      });
+      } catch {
+         // Never mask the write error or log private operator details.
+      }
       throw error;
    }
 }

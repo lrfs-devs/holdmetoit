@@ -42,11 +42,11 @@ function DeferredStory(props: Props & Sound) {
    );
 }
 
-async function load(year: number) {
-   const result = await getMyWrapped(year);
+async function load(year: number, owner: string) {
+   const result = await getMyWrapped(year, owner);
    if (
       result.kind === "unavailable" &&
-      (await listMyWrappedYears()).kind === "empty"
+      (await listMyWrappedYears(owner)).kind === "empty"
    )
       return { kind: "empty" } as const;
    return result;
@@ -61,17 +61,23 @@ export function YearlyWrappedLauncher({
 }) {
    const checkSession = useCallback(async () => {
       const session = await getMyWrappedSession();
+      if (session.kind === "retry") throw new Error("Session check failed");
       return session.kind === "ready" && session.data.id === owner
          ? session.data.expiresAt
          : null;
    }, [owner]);
+   const loadMine = useCallback((year: number) => load(year, owner), [owner]);
+   const refreshMine = useCallback(
+      (year: number) => refreshMyWrappedForExport(year, owner),
+      [owner]
+   );
    return (
       <StoryDialog
          Story={DeferredStory}
          key={owner + ":" + year}
          year={year}
-         load={load}
-         refresh={refreshMyWrappedForExport}
+         load={loadMine}
+         refresh={refreshMine}
          checkSession={checkSession}
       />
    );

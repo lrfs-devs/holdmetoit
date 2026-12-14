@@ -281,7 +281,10 @@ test("real audio starts on gesture, suspends while hidden, remembers mute and cl
    await expect.poll(stats).toEqual([1, "closed", 0]);
    await page.keyboard.press("Escape");
    await open(page);
+   await page.getByRole("button", { name: "Pause", exact: true }).click();
    await page.getByLabel("Unmute sound").click();
+   await expect.poll(stats).toEqual([2, "suspended", 0]);
+   await page.getByRole("button", { name: "Play", exact: true }).click();
    await expect.poll(stats).toEqual([2, "running", 2]);
    for (let replay = 0; replay < 2; replay++) {
       for (let n = 0; n < 5; n++) await page.keyboard.press("ArrowRight");

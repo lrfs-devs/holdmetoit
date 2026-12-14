@@ -70,7 +70,7 @@ const select = {
             },
          },
          dailyStudyLogs: {
-            where: editionLogs,
+            where: { createdAt: { lt: cutoff } },
             select: {
                logDate: true,
                durationSeconds: true,

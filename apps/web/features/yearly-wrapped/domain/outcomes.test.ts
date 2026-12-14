@@ -239,3 +239,16 @@ describe("independent event outcomes", () => {
       }
    });
 });
+
+it("withholds competition when a pre-coverage log could change the lock", () => {
+   const e = comeback(4);
+   e.participants[0].logs.push(log("2026-12-07", HOUR));
+   expect(
+      buildAnnualReport({ ...config, coverageStart: "2026-12-08" }, [
+         e,
+      ]).members.get("A")
+   ).toMatchObject({
+      totalSeconds: 11 * HOUR,
+      events: [{ result: "unknown", targetMet: null, team: null }],
+   });
+});

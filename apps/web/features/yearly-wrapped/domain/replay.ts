@@ -1,3 +1,4 @@
+import { bestSevenDays } from "./best-week";
 import type { CommunityV1, EditionConfig, MemberFactsV1 } from "./annual.types";
 import type { WrappedMascotVariant } from "@/features/wrapped/domain/wrapped-mascot.types";
 
@@ -21,6 +22,7 @@ export type YearEntry = { year: number; through: string; revision: number };
 
 export function reconciles(f: FrozenFacts, c: EditionConfig) {
    const dates = f.days;
+   const peak = bestSevenDays(dates);
    const events = new Set(f.events.map((e) => e.key));
    const recovery = f.bestRecovery;
    return (
@@ -43,10 +45,9 @@ export function reconciles(f: FrozenFacts, c: EditionConfig) {
             d.state === "credited" &&
             f.bestDay.state === "credited"
       ) &&
-      (!f.bestWeek ||
-         (f.bestWeek.start >= dates[0].date &&
-            f.bestWeek.end <= c.through &&
-            f.bestWeek.seconds <= f.totalSeconds)) &&
+      f.bestWeek?.start === peak?.start &&
+      f.bestWeek?.end === peak?.end &&
+      f.bestWeek?.seconds === peak?.seconds &&
       events.size === f.events.length &&
       f.events.every(
          (e) =>

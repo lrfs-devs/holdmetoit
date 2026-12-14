@@ -27,7 +27,7 @@ The day series starts at the first evidenced membership or activity within cover
 
 Growth compares the earliest finishing three with the latest starting three non-overlapping events of the same format and scoring settings. Use total scored seconds divided by total eligible days, floored once per cohort. Prefer the most recent qualifying group before testing for improvement. Suppress a zero baseline and non-increases.
 
-Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Independently verified weekly tasks count for each non-withdrawn participant enrolled by the eligible lock, even when the event has no reliable scores. Later participant or event changes can invalidate the roster, so team placement and partner claims require evidence that the roster was unchanged since lock.
+An off-window credit that could change locked scoring suppresses competitive claims without changing annual effort. Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Independently verified weekly tasks count for each non-withdrawn participant enrolled by the eligible lock, even when the event has no reliable scores. Later participant or event changes can invalidate the roster, so team placement and partner claims require evidence that the roster was unchanged since lock.
 
 Exclude new signups after the cutoff only when they have no earlier logs in the edition. Re-enrollment can replace the enrollment timestamp while keeping earlier logs. Preserve those memberships in the source export and stop verification until the original membership evidence is recovered. Check that every exported log has its participant.
 
@@ -102,7 +102,7 @@ npx tsx scripts/yearly-wrapped.ts --synthetic
 Pop-Location
 ```
 
-Expected synthetic output is 2026, three active members and 266,400 seconds. For a real dry run omit `--synthetic` and supply the verified restore settings above. Compare the output with independent controls before authorizing any writes.
+Expected synthetic output is 2026, three active members and 266,400 seconds. For a real dry run, repeat the same block from the repository root, omit `--synthetic` and supply the verified restore settings above. Compare the output with independent controls before authorizing any writes.
 
 For an approved write, supply the same restore settings plus the following private process variables. Never infer the target from the web application connection.
 
@@ -113,10 +113,12 @@ For an approved write, supply the same restore settings plus the following priva
 Run each mode separately after checking its predecessor. These examples are for an authorized destination only.
 
 ```powershell
+Push-Location apps/web
 $edition = @('--year','2026','--revision','1','--source','holdmetoit-wrapped-2026-12-11.sql')
 npx tsx scripts/yearly-wrapped.ts --mode generate @edition
 npx tsx scripts/yearly-wrapped.ts --mode validate @edition
 npx tsx scripts/yearly-wrapped.ts --mode publish @edition
+Pop-Location
 ```
 
 | Transition             | Guard and recovery                                                                                                                                                                                    |
@@ -142,15 +144,16 @@ import {
    refreshMyWrappedForExport,
    dismissMyWrappedPromotion,
 } from "@/features/yearly-wrapped/api/edition.actions";
-const archive = await listMyWrappedYears();
-const story = await getMyWrapped(2026);
+// owner comes from the authenticated page that launched this view.
+const archive = await listMyWrappedYears(owner);
+const story = await getMyWrapped(2026, owner);
 // On an explicit download request, use only the refreshed payload.
-const refreshed = await refreshMyWrappedForExport(2026);
+const refreshed = await refreshMyWrappedForExport(2026, owner);
 // Only on explicit dismissal
-const dismissed = await dismissMyWrappedPromotion(2026);
+const dismissed = await dismissMyWrappedPromotion(2026, owner);
 ```
 
-Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. There is no owner argument, role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-23 18:30 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
+Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. The launcher passes its expected account as a guard on reads, exports and dismissal. A mismatch denies the operation. Only the session selects the owner. There is no role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-23 18:30 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
 
 Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the verified shared count survives. Event keys are remapped locally, peer URLs are omitted and small communities return null. The server supplies the default mascot because the preference lives in browser storage.
 
@@ -213,8 +216,8 @@ Use the existing private launcher to supply the production reads. The browser ga
 ```tsx
 <YearlyWrappedPlayer
    year={2026}
-   load={getMyWrapped}
-   refresh={refreshMyWrappedForExport}
+   load={(year) => getMyWrapped(year, owner)}
+   refresh={(year) => refreshMyWrappedForExport(year, owner)}
    checkSession={checkSession}
 />
 ```
