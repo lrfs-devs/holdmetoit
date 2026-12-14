@@ -1,6 +1,6 @@
 # Yearly Wrapped 2026 — implementation plan
 
-[GitHub issue #101](https://github.com/lrfs-devs/holdmetoit/issues/101) · Phase 1 implemented and tested on synthetic data · Available December 11 logs preserved and reconciled · Phase 2 verified on disposable PostgreSQL · Phases 3 and 4 implemented locally · Phase 5 implemented locally behind the disabled flag
+[GitHub issue #101](https://github.com/lrfs-devs/holdmetoit/issues/101) · All five phases implemented for [PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343) · Available December 11 UTC logs preserved and reconciled · Feature disabled by default
 
 Give each member a private, replayable story about the work they logged across HoldMeToIt challenges. The platform is only a few months old. Celebrate the time we can see and leave room for the work we can't.
 
@@ -16,7 +16,7 @@ Follow the five feature phases below in dependency order. This file supersedes t
 | 4     | Sound design and PNG downloads               | Synchronized audio and faithful local downloads for every scene   |
 | 5     | Home promotion, Profile archive and rollout  | Members discover, replay and retain access to the correct edition |
 
-**Next step.** Review Phase 5 against §5.3 and the [operator guide](../yearly-wrapped/README.md). Production migration, publication and enablement remain separate.
+**Next step.** Complete peer review and CI on PR #343. Before rollout, recheck aggregate evidence using the [operator guide](../yearly-wrapped/README.md). Production migration, publication and enablement remain separate.
 
 **At each handoff.** Check off only verified items. Record the tests run, unresolved risks and next unchecked task in `HANDOFF.md`. Keep the player behind the existing feature flag system. Proposed paths below are relative to `apps/web/features/yearly-wrapped/` unless a repository path is shown. Do not change the existing Challenge Wrapped lifecycle.
 

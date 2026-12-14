@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-14 (Yearly Wrapped Phase 5)\
+> **Last Updated:** 2026-12-14 (Yearly Wrapped review)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -188,6 +188,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ### 2026-12-14 — Yearly Wrapped integration (#101)
 
 - Integrated dev through afe1d63, including the auto-team preset matrix, roster audit improvements and capacity fixes from #342. Preserved both changelog entries. Verified task counts now survive scoring uncertainty from positive leave rows.
+- Reviewed edition writes, access checks, discovery, playback and export. The leave regression failed before the fix and passed after it. Prisma validation and generation passed. Applied the actual migration to a disposable PostgreSQL 16 database using the dev schema as a baseline. No production changes.
+- Web typecheck, production build, lint (11 existing warnings), all 3,212 tests in 302 files (five workers, 30s timeouts, including PostgreSQL), all 29 Edge Playwright tests and the four-size gallery passed. Existing hydration and profile metadata warnings remain. No physical device or live cohort testing. Stopped the temporary database.
 
 ### 2026-12-14 — Yearly Wrapped, Phase 5 (#101)
 
