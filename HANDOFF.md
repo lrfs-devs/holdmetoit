@@ -154,10 +154,10 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **Current branch:** `cc/auto-team-creation-https-github`.
+> **Current branch:** `issue312_study_time_tracking` (PR #344 -> `dev`).
 >
-> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up; the merge with `dev` through `91f86f6` is resolved and validated.
-> **NEXT:** Commit the resolved merge, then push this branch. Keep the broader V1 15-hour cap and host workbench marked as planned unless explicitly brought into scope.
+> **LATEST:** Session 236 implemented experimental `DailyStudyLogV2` session-anchor tracking behind `study_logs_v2`, mutation-only `CronLog`, and PR #344 review hardening.
+> **NEXT:** Run `npm run db:migrate` (applies `20261207000000_add_daily_study_log_v2` and `20261214000000`–`20261214030000` migrations) and `npm run db:seed:flags` (provisions `study_logs_v2` as `DISABLED` if missing without altering existing rollout config), merge PR #344 into `dev`, then enable `study_logs_v2` as `TARGETED` in `/devboard` to validate parity against `DailyStudyLog`.
 
 ---
 
@@ -199,7 +199,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Context & Objectives:** Implement [GH #312](https://github.com/lrfs-devs/holdmetoit/issues/312) as an experimental dual-write shadow tracker into `DailyStudyLogV2` gated by a dedicated `study_logs_v2` feature flag, reduce `CronLog` spam to mutations/errors only, enforce `maxContinuousSessionSeconds` auto-stop, and harden rollover/timezone/restart resilience. Merged latest `origin/dev` (`afe1d63`).
 - **Changes Completed:**
    1. **Schema, Migrations & Feature Flag (`packages/database`, `apps/web`):**
-      - Added `DailyStudyLogV2` (`dayNumber`, `activeSessionStartedAt`, `lastSessionStartAt`, `lastCapStoppedAt`, `capStoppedSessionStartAt`, `status`, `isOverride`, plus YPT watermark & `provisionalCreditSeconds`/`provisionalCreditYptDate` columns) to `packages/database/prisma/schema.prisma` with migrations `20261207000000_add_daily_study_log_v2`, `20261214000000_add_v2_ypt_watermark`, `20261214010000_add_v2_cap_stop_session_start`, and `20261214020000_add_v2_provisional_credit`.
+      - Added `DailyStudyLogV2` (`dayNumber`, `activeSessionStartedAt`, `lastSessionStartAt`, `lastCapStoppedAt`, `capStoppedSessionStartAt`, `creditedThroughAt`, `status`, `isOverride`, plus YPT watermark & `provisionalCreditSeconds`/`provisionalCreditYptDate` columns) to `packages/database/prisma/schema.prisma` with migrations `20261207000000_add_daily_study_log_v2`, `20261214000000_add_v2_ypt_watermark`, `20261214010000_add_v2_cap_stop_session_start`, `20261214020000_add_v2_provisional_credit`, and `20261214030000_add_v2_credited_through_at`.
       - Registered `studyLogsV2: "study_logs_v2"` in `FEATURE_FLAG_KEYS` and `SYSTEM_FEATURE_FLAGS` (default `DISABLED`).
    2. **V2 Session-Anchor Tracker (`apps/ypt-bot`):**
       - `src/config/feature-flags.js`: DB-backed `study_logs_v2` flag resolver (`DISABLED` / `TARGETED` / `GLOBAL`, 15s TTL cache, `forceRefresh` bypasses stale in-flight reads, truly fails closed on DB error).
@@ -209,6 +209,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
    3. **Docs, Changelog & Tests:**
       - Updated `CHANGELOG.md` (`[internal]`), `docs/ypt-bot/README.md`, `docs/ypt-bot/doc.md`, `docs/feature-flags/README.md`, and `packages/database/prisma/migrations/README.md`.
       - Added `apps/ypt-bot/test/ingest/session-tracker-v2.test.js`, `apps/ypt-bot/test/ingest/daily-study-log-v2.test.js`, `apps/ypt-bot/test/db/cron-log-repository.test.js`, and Playwright E2E `apps/web/e2e/study-logs-v2/study-logs-v2.spec.ts`.
-- **NEXT STEP:** Apply migrations `20261207000000_add_daily_study_log_v2`, `20261214000000_add_v2_ypt_watermark`, `20261214010000_add_v2_cap_stop_session_start`, and `20261214020000_add_v2_provisional_credit` (`npm run db:migrate`) and provision only missing system feature flags (`npm run db:seed:flags` — creates `study_logs_v2` as `DISABLED` if missing without altering existing rollout config), merge PR #344 into `dev`, then enable `study_logs_v2` as `TARGETED` in `/devboard` to validate `DailyStudyLogV2` parity against `DailyStudyLog`.
+- **NEXT STEP:** Apply migrations `20261207000000_add_daily_study_log_v2`, `20261214000000_add_v2_ypt_watermark`, `20261214010000_add_v2_cap_stop_session_start`, `20261214020000_add_v2_provisional_credit`, and `20261214030000_add_v2_credited_through_at` (`npm run db:migrate`) and provision only missing system feature flags (`npm run db:seed:flags` — creates `study_logs_v2` as `DISABLED` if missing without altering existing rollout config), merge PR #344 into `dev`, then enable `study_logs_v2` as `TARGETED` in `/devboard` to validate `DailyStudyLogV2` parity against `DailyStudyLog`.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.

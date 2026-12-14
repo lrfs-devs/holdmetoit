@@ -273,6 +273,7 @@ model DailyStudyLogV2 {
   lastSessionStartAt       DateTime?
   lastCapStoppedAt         DateTime?
   capStoppedSessionStartAt DateTime?
+  creditedThroughAt        DateTime?
   status                   String?
   isLeave                Boolean   @default(false)
 
