@@ -66,6 +66,7 @@ async function safeFlushOpenV2SessionsAfterHostLock(
       id: string;
       startAt: Date;
       endAt: Date;
+      resultsLockedAt?: Date | null;
    },
    limits: {
       maxDailyStudySeconds: number;
@@ -78,6 +79,43 @@ async function safeFlushOpenV2SessionsAfterHostLock(
    if (!dailyStudyLogV2Repo?.findMany || !dailyStudyLogV2Repo?.update) {
       return;
    }
+
+   const isSameLockStillCurrent = async (tx: unknown): Promise<boolean> => {
+      const txChallenge = tx as {
+         $queryRaw?: typeof prisma.$queryRaw;
+         challenge?: {
+            findUnique?: (args: unknown) => Promise<{
+               id: string;
+               isDeleted: boolean;
+               resultsLockedAt: Date | null;
+            } | null>;
+         };
+      };
+      if (typeof txChallenge.$queryRaw === "function") {
+         await txChallenge.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challenge.id} FOR UPDATE`;
+      }
+      if (typeof txChallenge.challenge?.findUnique === "function") {
+         const latest = await txChallenge.challenge.findUnique({
+            where: { id: challenge.id },
+            select: {
+               id: true,
+               isDeleted: true,
+               resultsLockedAt: true,
+            },
+         });
+         if (!latest || latest.isDeleted || latest.resultsLockedAt == null) {
+            return false;
+         }
+         if (
+            challenge.resultsLockedAt != null &&
+            new Date(latest.resultsLockedAt).getTime() !==
+               new Date(challenge.resultsLockedAt).getTime()
+         ) {
+            return false;
+         }
+      }
+      return true;
+   };
 
    try {
       const openLogs = await dailyStudyLogV2Repo.findMany({
@@ -119,20 +157,47 @@ async function safeFlushOpenV2SessionsAfterHostLock(
          });
 
          if (plan.overflowWrites.length === 0) {
-            await dailyStudyLogV2Repo.update({
-               where: { id: openLog.id },
-               data: {
+            await prisma.$transaction(async (tx) => {
+               if (!(await isSameLockStillCurrent(tx))) {
+                  return;
+               }
+               const txV2 = (
+                  tx as unknown as {
+                     dailyStudyLogV2?: DailyStudyLogV2LockDelegate;
+                  }
+               )?.dailyStudyLogV2;
+               if (!txV2) return;
+
+               const updateData = {
                   durationSeconds: plan.durationSeconds,
                   activeSessionStartedAt: null,
                   lastCapStoppedAt: plan.lastCapStoppedAt,
                   capStoppedSessionStartAt: plan.capStoppedSessionStartAt,
                   status: plan.status,
-               },
+               };
+               if (typeof txV2.updateMany === "function") {
+                  await txV2.updateMany({
+                     where: {
+                        id: openLog.id,
+                        activeSessionStartedAt: { not: null },
+                        isOverride: false,
+                     },
+                     data: updateData,
+                  });
+               } else {
+                  await txV2.update({
+                     where: { id: openLog.id },
+                     data: updateData,
+                  });
+               }
             });
             continue;
          }
 
          await prisma.$transaction(async (tx) => {
+            if (!(await isSameLockStillCurrent(tx))) {
+               return;
+            }
             const txV2 = (
                tx as unknown as {
                   dailyStudyLogV2?: DailyStudyLogV2LockDelegate;
@@ -697,6 +762,7 @@ export async function lockChallengeResults(
             id: lockedResult.id,
             startAt: lockedResult.startAt,
             endAt: lockedResult.endAt,
+            resultsLockedAt: lockedResult.resultsLockedAt,
          },
          lockFlushLimits
       );

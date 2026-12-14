@@ -9,6 +9,7 @@ const DISABLED_STATE = Object.freeze({
    enabled: false,
    rolloutMode: "DISABLED",
    targetUserIds: new Set(),
+   readFailed: false,
 });
 
 let cachedState = null;
@@ -42,6 +43,7 @@ export function normalizeStudyLogsV2FlagRow(row) {
          enabled: true,
          rolloutMode: "GLOBAL",
          targetUserIds,
+         readFailed: false,
       };
    }
 
@@ -51,6 +53,7 @@ export function normalizeStudyLogsV2FlagRow(row) {
          enabled: targetUserIds.size > 0,
          rolloutMode: "TARGETED",
          targetUserIds,
+         readFailed: false,
       };
    }
 
@@ -59,6 +62,7 @@ export function normalizeStudyLogsV2FlagRow(row) {
       enabled: false,
       rolloutMode: "DISABLED",
       targetUserIds,
+      readFailed: false,
    };
 }
 
@@ -147,6 +151,7 @@ export async function getStudyLogsV2FlagState(options = {}) {
          return {
             ...DISABLED_STATE,
             targetUserIds: new Set(),
+            readFailed: true,
          };
       } finally {
          if (inflightRead === readPromise) {

@@ -874,26 +874,37 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
 
       it("flushes open non-override DailyStudyLogV2 sessions at strict challenge.endAt post-lock without blocking V1 settlement", async () => {
          const challengeEndAt = new Date("2026-10-12T00:00:00.000Z");
-         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
-            id: "c_v2_flush",
-            title: "V2 Host Lock Test",
-            format: "SOLOS",
-            startAt: new Date("2026-10-05T00:00:00.000Z"),
-            endAt: challengeEndAt,
-            resultsLockedAt: null,
-            teams: [],
-            participants: [
-               {
-                  id: "p_v2",
-                  userId: "u_v2",
-                  teamId: null,
-                  targetSeconds: 3600,
-                  status: "NORMAL",
-                  dailyStudyLogs: [{ durationSeconds: 5400 }],
-                  punishmentRecords: [],
-               },
-            ],
-         } as never);
+         const lockedAt = new Date("2026-10-12T00:05:00.000Z");
+         vi.mocked(prisma.challenge.findUnique).mockImplementation((args) => {
+            // Post-commit V2 lock recheck uses `select` without `include`
+            if (args && "select" in args) {
+               return Promise.resolve({
+                  id: "c_v2_flush",
+                  isDeleted: false,
+                  resultsLockedAt: lockedAt,
+               }) as never;
+            }
+            return Promise.resolve({
+               id: "c_v2_flush",
+               title: "V2 Host Lock Test",
+               format: "SOLOS",
+               startAt: new Date("2026-10-05T00:00:00.000Z"),
+               endAt: challengeEndAt,
+               resultsLockedAt: null,
+               teams: [],
+               participants: [
+                  {
+                     id: "p_v2",
+                     userId: "u_v2",
+                     teamId: null,
+                     targetSeconds: 3600,
+                     status: "NORMAL",
+                     dailyStudyLogs: [{ durationSeconds: 5400 }],
+                     punishmentRecords: [],
+                  },
+               ],
+            }) as never;
+         });
          vi.mocked(prisma.task.findMany).mockResolvedValue([]);
          vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
             id: "c_v2_flush",
@@ -901,7 +912,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             format: "SOLOS",
             startAt: new Date("2026-10-05T00:00:00.000Z"),
             endAt: challengeEndAt,
-            resultsLockedAt: new Date("2026-10-12T00:05:00.000Z"),
+            resultsLockedAt: lockedAt,
          } as never);
 
          const v2Update = vi.fn().mockResolvedValue({});
@@ -959,18 +970,33 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          }
       });
 
-      it("claims split-day V2 sessions atomically via updateMany and skips overflow writes if already closed", async () => {
+      it("claims split-day V2 sessions atomically via updateMany and skips overflow writes if already closed or unlocked", async () => {
          const challengeEndAt = new Date("2026-10-12T00:00:00.000Z");
-         vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
+         const lockedAt = new Date("2026-10-12T00:05:00.000Z");
+         let postLockCheckResult: {
+            id: string;
+            isDeleted: boolean;
+            resultsLockedAt: Date | null;
+         } = {
             id: "c_v2_split",
-            title: "V2 Split Claim Test",
-            format: "SOLOS",
-            startAt: new Date("2026-10-05T00:00:00.000Z"),
-            endAt: challengeEndAt,
-            resultsLockedAt: null,
-            teams: [],
-            participants: [],
-         } as never);
+            isDeleted: false,
+            resultsLockedAt: lockedAt,
+         };
+         vi.mocked(prisma.challenge.findUnique).mockImplementation((args) => {
+            if (args && "select" in args) {
+               return Promise.resolve(postLockCheckResult) as never;
+            }
+            return Promise.resolve({
+               id: "c_v2_split",
+               title: "V2 Split Claim Test",
+               format: "SOLOS",
+               startAt: new Date("2026-10-05T00:00:00.000Z"),
+               endAt: challengeEndAt,
+               resultsLockedAt: null,
+               teams: [],
+               participants: [],
+            }) as never;
+         });
          vi.mocked(prisma.task.findMany).mockResolvedValue([]);
          vi.mocked(prisma.challenge.findUniqueOrThrow).mockResolvedValue({
             id: "c_v2_split",
@@ -978,7 +1004,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             format: "SOLOS",
             startAt: new Date("2026-10-05T00:00:00.000Z"),
             endAt: challengeEndAt,
-            resultsLockedAt: new Date("2026-10-12T00:05:00.000Z"),
+            resultsLockedAt: lockedAt,
          } as never);
 
          const v2UpdateMany = vi.fn().mockResolvedValueOnce({ count: 1 });
@@ -1034,6 +1060,20 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                username: "HostAdmin",
             });
             expect(v2FindUnique).not.toHaveBeenCalled();
+            expect(v2Upsert).not.toHaveBeenCalled();
+
+            // 3. When challenge was unlocked before flush runs (resultsLockedAt: null), skip claim & writes
+            v2UpdateMany.mockClear();
+            postLockCheckResult = {
+               id: "c_v2_split",
+               isDeleted: false,
+               resultsLockedAt: null,
+            };
+            await lockChallengeResults("c_v2_split", {
+               id: "admin_host",
+               username: "HostAdmin",
+            });
+            expect(v2UpdateMany).not.toHaveBeenCalled();
             expect(v2Upsert).not.toHaveBeenCalled();
          } finally {
             delete (prisma as unknown as Record<string, unknown>)

@@ -19,13 +19,16 @@ export const CHALLENGE_GRACE_WINDOW_MS = 0; // Grace period removed: challenges 
  * so a V2 failure never blocks V1 accountability or triggers RECONCILIATION_FAILED.
  */
 async function safeFlushOpenV2Sessions({ challenge, settings, log }) {
-   if (!challenge?.id) return 0;
+   if (!challenge?.id) return { flushedCount: 0, errorCount: 0 };
+   const stats = { flushedCount: 0, errorCount: 0 };
    try {
-      return await flushOpenV2SessionsForChallenge({
+      await flushOpenV2SessionsForChallenge({
          challenge,
          settings,
+         stats,
          log,
       });
+      return stats;
    } catch (flushErr) {
       log.error(
          "Failed to flush open DailyStudyLogV2 sessions during challenge lock (V1 accountability unaffected):",
@@ -34,12 +37,16 @@ async function safeFlushOpenV2Sessions({ challenge, settings, log }) {
             error: flushErr?.message || String(flushErr),
          }
       );
-      return 0;
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
    }
 }
 
 async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
-   if (!challengeId) return 0;
+   if (!challengeId) return { flushedCount: 0, errorCount: 0 };
+   const stats = { flushedCount: 0, errorCount: 0 };
    try {
       const challenge = prisma.challenge?.findUnique
          ? await prisma.challenge.findUnique({
@@ -53,12 +60,14 @@ async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
               },
            })
          : null;
-      if (!challenge) return 0;
-      return await flushOpenV2SessionsForChallenge({
+      if (!challenge) return stats;
+      await flushOpenV2SessionsForChallenge({
          challenge,
          settings,
+         stats,
          log,
       });
+      return stats;
    } catch (flushErr) {
       log.error(
          "Failed to flush open DailyStudyLogV2 sessions during reconciliation retry (V1 accountability unaffected):",
@@ -67,18 +76,23 @@ async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
             error: flushErr?.message || String(flushErr),
          }
       );
-      return 0;
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
    }
 }
 
 async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
+   const stats = { flushedCount: 0, errorCount: 0 };
    try {
-      const flushedCount = await flushOpenV2SessionsForLockedChallenges({
+      await flushOpenV2SessionsForLockedChallenges({
          nowUtc: now,
          settings,
+         stats,
          log,
       });
-      return { flushedCount: Number(flushedCount || 0), errorCount: 0 };
+      return stats;
    } catch (sweepErr) {
       log.error(
          "Failed to sweep pending open DailyStudyLogV2 sessions on locked challenges (V1 unaffected):",
@@ -86,7 +100,29 @@ async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
             error: sweepErr?.message || String(sweepErr),
          }
       );
-      return { flushedCount: 0, errorCount: 1 };
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
+   }
+}
+
+function recordV2SweepOrLockStats(options, kind, result) {
+   if (!options?.v2SweepStats || typeof options.v2SweepStats !== "object") {
+      return;
+   }
+   const flushed = Number(result?.flushedCount || 0);
+   const errors = Number(result?.errorCount || 0);
+   if (kind === "sweep") {
+      options.v2SweepStats.flushedCount =
+         (options.v2SweepStats.flushedCount || 0) + flushed;
+      options.v2SweepStats.errorCount =
+         (options.v2SweepStats.errorCount || 0) + errors;
+   } else {
+      options.v2SweepStats.lockFlushFlushedCount =
+         (options.v2SweepStats.lockFlushFlushedCount || 0) + flushed;
+      options.v2SweepStats.lockFlushErrorCount =
+         (options.v2SweepStats.lockFlushErrorCount || 0) + errors;
    }
 }
 
@@ -165,11 +201,12 @@ export async function lockExpiredChallengesAfterGrace(
          for (const record of failedReconciliations) {
             if (!record.challengeId) continue;
             try {
-               await safeFlushOpenV2SessionsById({
+               const retryFlush = await safeFlushOpenV2SessionsById({
                   challengeId: record.challengeId,
                   settings: options.settings,
                   log,
                });
+               recordV2SweepOrLockStats(options, "lockFlush", retryFlush);
                await reconcileChallengeAccountability(
                   record.challengeId,
                   now,
@@ -205,12 +242,7 @@ export async function lockExpiredChallengesAfterGrace(
       settings: options.settings,
       log,
    });
-   if (options.v2SweepStats && typeof options.v2SweepStats === "object") {
-      options.v2SweepStats.flushedCount =
-         (options.v2SweepStats.flushedCount || 0) + sweepResult.flushedCount;
-      options.v2SweepStats.errorCount =
-         (options.v2SweepStats.errorCount || 0) + sweepResult.errorCount;
-   }
+   recordV2SweepOrLockStats(options, "sweep", sweepResult);
 
    // Find challenges whose endAt has passed and resultsLockedAt is null (zero grace period)
    const expiredUnlocked = await prisma.challenge.findMany({
@@ -282,11 +314,12 @@ export async function lockExpiredChallengesAfterGrace(
             lockedCapChallengeHoursAtTarget: capAtTarget,
          });
 
-         await safeFlushOpenV2Sessions({
+         const directFlush = await safeFlushOpenV2Sessions({
             challenge,
             settings: options.settings,
             log,
          });
+         recordV2SweepOrLockStats(options, "lockFlush", directFlush);
 
          try {
             await reconcileChallengeAccountability(challenge.id, now, log, {

@@ -49,7 +49,12 @@ export async function ingestGroupMembersToDailyStudyLogs(
          : MAX_CONTINUOUS_SESSION_MS;
 
    // 0. Auto-lock any challenges whose end time has passed (challenge ended)
-   const v2SweepStats = { flushedCount: 0, errorCount: 0 };
+   const v2SweepStats = {
+      flushedCount: 0,
+      errorCount: 0,
+      lockFlushFlushedCount: 0,
+      lockFlushErrorCount: 0,
+   };
    const lockedChallenges = await lockExpiredChallengesAfterGrace(nowUtc, log, {
       settings,
       v2SweepStats,
@@ -262,22 +267,33 @@ export async function ingestGroupMembersToDailyStudyLogs(
    const lockedChallengesCount = lockedChallenges?.length ?? 0;
    const v2SweepFlushedCount = Number(v2SweepStats.flushedCount || 0);
    const v2SweepErrorCount = Number(v2SweepStats.errorCount || 0);
+   const v2LockFlushFlushedCount = Number(
+      v2SweepStats.lockFlushFlushedCount || 0
+   );
+   const v2LockFlushErrorCount = Number(v2SweepStats.lockFlushErrorCount || 0);
    const v2Failed = Boolean(v2Result?.v2Failed);
+   const v2FlagReadFailed = Boolean(v2Result?.flagReadFailed);
    const v2FailedWritesCount = Number(v2Result?.failedWritesCount || 0);
    const hasPartialGroupFailure = Boolean(options.hasPartialGroupFailure);
    const hasErrors = Boolean(
       v2Failed ||
+      v2FlagReadFailed ||
       v2FailedWritesCount > 0 ||
       v2SweepErrorCount > 0 ||
+      v2LockFlushErrorCount > 0 ||
       hasPartialGroupFailure
    );
    const errorReasons = [];
    if (v2Failed) errorReasons.push("v2_ingest_failed");
+   if (v2FlagReadFailed) errorReasons.push("v2_flag_read_failed");
    if (v2FailedWritesCount > 0) {
       errorReasons.push(`v2_write_failures:${v2FailedWritesCount}`);
    }
    if (v2SweepErrorCount > 0) {
       errorReasons.push(`v2_sweep_failed:${v2SweepErrorCount}`);
+   }
+   if (v2LockFlushErrorCount > 0) {
+      errorReasons.push(`v2_lock_flush_failed:${v2LockFlushErrorCount}`);
    }
    if (hasPartialGroupFailure) errorReasons.push("partial_group_fetch_failure");
    const errorSummary =
@@ -287,6 +303,7 @@ export async function ingestGroupMembersToDailyStudyLogs(
       v1ChangedCount > 0 ||
       v2Result.writesCount > 0 ||
       v2SweepFlushedCount > 0 ||
+      v2LockFlushFlushedCount > 0 ||
       lockedChallengesCount > 0;
 
    const durationMs = Date.now() - startTime;
@@ -300,9 +317,12 @@ export async function ingestGroupMembersToDailyStudyLogs(
       v2Enabled: v2Result.enabled,
       v2WritesCount: v2Result.writesCount,
       v2Failed,
+      v2FlagReadFailed,
       v2FailedWritesCount,
       v2SweepFlushedCount,
       v2SweepErrorCount,
+      v2LockFlushFlushedCount,
+      v2LockFlushErrorCount,
       v2NoopCount: v2Result.noopCount,
       lockedChallengesCount,
       hasPartialGroupFailure,
@@ -337,9 +357,12 @@ export async function ingestGroupMembersToDailyStudyLogs(
       v2NoopCount: v2Result.noopCount,
       v2WritesCount: v2Result.writesCount,
       v2Failed,
+      v2FlagReadFailed,
       v2FailedWritesCount,
       v2SweepFlushedCount,
       v2SweepErrorCount,
+      v2LockFlushFlushedCount,
+      v2LockFlushErrorCount,
       hasPartialGroupFailure,
       hasErrors,
       errorSummary,
