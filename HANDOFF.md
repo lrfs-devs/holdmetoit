@@ -11,20 +11,20 @@
 
 ## 1. Current State at a Glance
 
-Yearly Wrapped Phases 2–5 are local on `krish` above Phase 1 ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
+Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
 
-| Milestone | Status |
-| --- | --- |
-| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore. |
-| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled. |
-| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented. |
-| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player. |
-| Yearly Wrapped, Phase 5 | Home promotion and Profile archive implemented locally. Production migration, publication and enablement remain separate. |
+| Milestone                           | Status                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.  |
+| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented.                                          |
+| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
 
 Earlier platform milestones follow. See the current session below for verification results.
 
-| Milestone | Earlier status |
-| --- | --- |
+| Milestone                                                    | Earlier status                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phase 0 feature parity (vs `FEATURES.md`)                    | ✅ **100%** — Solo auto-punishment math, uncapped solo capacity, ⚡ Solo Scholar branding, Host Pardon modal (`FEAT-PUN-04`), Punishment Wall (`FEAT-PUN-02`), Solo lifecycle E2E suite; canonical route redirects + edge guard landed from `dev`                                                                                                                      |
 | Phase 0 Milestone Gate 1 (`ROADMAP.md` §3.4)                 | ❌ Not passed: no live pilot challenge has run; Vercel deployment not recorded in the repo                                                                                                                                                                                                                                                                             |
 | Phase 1 (Economy Foundation)                                 | ✅ 100% Shipped & Verified: Wallets, immutable append-only ledger, study rewards (100 coins/hr with fractional carry), available vs. reserved balance tracking                                                                                                                                                                                                         |
@@ -166,7 +166,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Review the local Phase 2–5 changes together for the existing PR #343. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
+> Check CI and obtain peer approval on PR #343 before merging into dev. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -184,6 +184,10 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-14 — Yearly Wrapped integration (#101)
+
+- Integrated dev through afe1d63, including the auto-team preset matrix, roster audit improvements and capacity fixes from #342. Preserved both changelog entries. Verified task counts now survive scoring uncertainty from positive leave rows.
 
 ### 2026-12-14 — Yearly Wrapped, Phase 5 (#101)
 
@@ -212,10 +216,4 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - Prisma validate/generate, targeted ESLint, web typecheck, all 3,123 tests (five workers) and production build passed. 59 focused checks included eight PostgreSQL lifecycle tests after correcting the Vitest suite declaration. Covered launch and expiry, concurrent reads and writes, rollback, deletion, flag reseeding, malformed data and synthetic 2027 replay. Existing pg, Vite, jsdom and Tailwind warnings remain. No UI or browser journeys in this phase.
 - Disposable PostgreSQL 16 used the preceding schema plus the new migration, bypassing the historical fresh-chain issue below. Synthetic dry run reconciled three owners and 266,400 seconds. A second isolated CLI exercise verified one synthetic owner, 2,000 seconds, all write modes and audits. No private evidence or production operations. PostgreSQL tests skip without the dedicated local URL.
 
-### 2026-12-13 — Yearly Wrapped, Phase 1 (#101)
-
-- Updated PR #343 on krish at 3c54d3e for all seven CodeRabbit findings. Re-enrollments with historical activity now block verification. Unknown targets suppress target and recovery claims independently of annual time. All existing threads resolved. Check CI and peer review before merging.
-- User chose available logs through December 11 UTC. Preserved a restricted, scoped SQL export and checksum manifest outside Git. A fresh local PostgreSQL restore reconciled to independent source SQL using single and multi-event batches. This is a retrospective capture, so historical hard deletions remain unverifiable. The temporary restore was removed. No publication.
-- Web typecheck, targeted ESLint, production build and all 3,101 web tests passed with five workers and 30-second timeouts. 37 focused tests passed. Rechecked private restore totals, new signup exclusion, re-enrollment rejection and sanitized CLI failure with no application database URLs. The pg driver emits a deprecation warning. Existing fresh migration issue at 20261010120000_add_is_leave_to_study_logs remains unrelated. No UI change.
-
-Earlier session entries are available in Git history.
+Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

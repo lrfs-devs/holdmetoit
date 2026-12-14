@@ -19,6 +19,14 @@ The private preview now plays optional music and scene cues, remembers mute and 
 
 Added a private story player with up to 15 scenes, keyboard and touch controls, reduced-motion playback and a replayable final card. The existing feature flag and release date still gate access. No edition has been released.
 
+### Auto-Team Planning and Roster Audit Improvements [internal]
+
+Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
+
+### Yearly Wrapped verified task counts [internal]
+
+Verified weekly tasks still count when a leave entry makes competitive scores unavailable. Withdrawn participants and events outside the eligible lock window remain excluded.
+
 ## 2026-12-13
 
 ### Private Yearly Wrapped editions [internal]

@@ -90,6 +90,7 @@ function getActionBadgeStyle(action: AuditEventType): string {
       case "HOUSE_IDENTITY_UPDATED":
          return "bg-brand-2/15 text-brand-1 border-brand-2/30";
       case "ROSTER_EDIT":
+      case "ROSTER_RESET":
          return "bg-accent/15 text-accent-text border-accent/30";
       case "PARTICIPANT_WITHDRAWN":
       case "PARTICIPANT_REMOVED":
@@ -199,6 +200,7 @@ export function EventAuditTab({
          } else if (selectedCategory === "ROSTER") {
             if (
                log.actionType !== "ROSTER_EDIT" &&
+               log.actionType !== "ROSTER_RESET" &&
                log.actionType !== "PARTICIPANT_WITHDRAWN" &&
                log.actionType !== "PARTICIPANT_REMOVED" &&
                log.actionType !== "PARTICIPANT_REENROLLED" &&
