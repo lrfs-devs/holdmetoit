@@ -1678,6 +1678,28 @@ describe("buildChallengeLockFlushWrite", () => {
 
       assert.equal(endRes.action, "END");
       assert.equal(endRes.writes[0].durationSeconds, 21600);
+
+      // Also verify elapsed-time wall-clock fallback when todayStudyMs is 0 and continuous cap is 0
+      const fallbackEndRes = evaluateV2MemberTransition({
+         cached: s1.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T14:00:00.000Z"),
+         challenge,
+         limits: {
+            maxDailyStudySeconds: 72000,
+            maxContinuousSessionSeconds: 0,
+         },
+      });
+      assert.equal(fallbackEndRes.action, "END");
+      assert.equal(fallbackEndRes.writes[0].durationSeconds, 21600);
    });
 
    it("Section B #2: multi-day DAY_ROLLOVER with uncapped continuous limit writes every intermediate day", () => {
@@ -2102,5 +2124,146 @@ describe("buildChallengeLockFlushWrite", () => {
       });
       assert.equal(sameDayPreStop.action, "END");
       assert.equal(sameDayPreStop.writes[0].durationSeconds, 14400);
+   });
+
+   it("clamps direct rollover net-YPT writes at maxDailyStudySeconds, matches cross-day stop on sessionStartYptDate, and suppresses Day 1 CAP_STOP over-cap excess on idle rollover", () => {
+      // 1. Direct rollover net-YPT write is clamped at maxDailyStudySeconds (3600s)
+      const tightLimits = {
+         maxDailyStudySeconds: 3600,
+         maxContinuousSessionSeconds: 14400,
+      };
+      const capStart = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T18:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T18:00:10.000Z"),
+         challenge,
+         limits: tightLimits,
+      });
+      const capBeforeBoundaryRoll = evaluateV2MemberTransition({
+         cached: capStart.nextCache,
+         participantId: "p1",
+         userId: "u1",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 5400 * 1000, // 5400s on new YPT date
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T00:05:00.000Z"),
+         challenge,
+         limits: tightLimits,
+      });
+      assert.equal(capBeforeBoundaryRoll.action, "CAP_STOP");
+      assert.equal(capBeforeBoundaryRoll.writes[1].dayNumber, 2);
+      assert.equal(capBeforeBoundaryRoll.writes[1].durationSeconds, 3600);
+      assert.equal(capBeforeBoundaryRoll.nextCache.durationSeconds, 3600);
+
+      // 2. Non-midnight challenge (18:00Z): cross-day pre-stop matches sessionStartYptDate ("2026-10-06")
+      // instead of baseState.logDateKey ("2026-10-05")
+      const nonMidnightChallenge = {
+         id: "chal-18z-prestop",
+         startAt: new Date("2026-10-05T18:00:00.000Z"),
+         endAt: new Date("2026-10-12T18:00:00.000Z"),
+      };
+      const nmStart = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p2",
+         userId: "u2",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-06T17:50:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T17:50:10.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      // Stopped after 300s (17:55Z) and polled at 18:10Z (crossed into Day 2) -> Day 1 gets 300s, not 600s!
+      const nmStop = evaluateV2MemberTransition({
+         cached: nmStart.nextCache,
+         participantId: "p2",
+         userId: "u2",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 300 * 1000,
+            studyDate: "2026-10-06",
+         },
+         nowUtc: new Date("2026-10-06T18:10:00.000Z"),
+         challenge: nonMidnightChallenge,
+         limits: defaultLimits,
+      });
+      assert.equal(nmStop.action, "END");
+      assert.equal(nmStop.writes.length, 1);
+      assert.equal(nmStop.writes[0].dayNumber, 1);
+      assert.equal(nmStop.writes[0].durationSeconds, 300);
+
+      // 3. Day 1 CAP_STOP (18:00->22:00 = 14400s) then user stops at midnight with 21600s on same YPT date:
+      // unlocking after rollover must NOT bill the 7200s over-cap excess to Day 2
+      const sCap1 = evaluateV2MemberTransition({
+         cached: null,
+         participantId: "p3",
+         userId: "u3",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T18:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T18:00:10.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      const sCapHit = evaluateV2MemberTransition({
+         cached: sCap1.nextCache,
+         participantId: "p3",
+         userId: "u3",
+         member: {
+            isStudying: true,
+            isPaused: false,
+            sessionStartMs: new Date("2026-10-05T18:00:00.000Z").getTime(),
+            todayStudyMs: 0,
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-05T22:00:05.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(sCapHit.action, "CAP_STOP");
+
+      const sUnlockRollover = evaluateV2MemberTransition({
+         cached: sCapHit.nextCache,
+         participantId: "p3",
+         userId: "u3",
+         member: {
+            isStudying: false,
+            isPaused: false,
+            sessionStartMs: null,
+            todayStudyMs: 21600 * 1000, // 14400 capped + 7200 over-cap excess
+            studyDate: "2026-10-05",
+         },
+         nowUtc: new Date("2026-10-06T00:05:00.000Z"),
+         challenge,
+         limits: defaultLimits,
+      });
+      assert.equal(sUnlockRollover.action, "END");
+      assert.equal(sUnlockRollover.writes.length, 1);
+      assert.equal(sUnlockRollover.writes[0].dayNumber, 1);
+      assert.equal(sUnlockRollover.writes[0].status, "OFFLINE");
+      assert.equal(sUnlockRollover.nextCache.durationSeconds, 0);
+      assert.equal(sUnlockRollover.nextCache.lastYptTodaySeconds, 21600);
    });
 });

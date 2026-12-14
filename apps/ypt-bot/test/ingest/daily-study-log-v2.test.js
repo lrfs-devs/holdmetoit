@@ -709,6 +709,13 @@ describe("Resilience, cache staleness & flag cache hardening", () => {
       resolveSlow({ rolloutMode: "DISABLED", isDeleted: false, targets: [] });
       await slowPromise;
 
+      const nonForced = await getStudyLogsV2FlagState({
+         db,
+         log: createLoggerStub(),
+      });
+      assert.equal(nonForced.rolloutMode, "GLOBAL");
+      assert.equal(calls, 2);
+
       // DB failure must truly fail closed (DISABLED), NOT serve stale GLOBAL cache!
       const errored = await getStudyLogsV2FlagState({
          forceRefresh: true,
@@ -2331,5 +2338,438 @@ describe("Critical Review Fixes (PR #344): Cache, CronLog Error Propagation & Lo
          cache.get("p-1").capStoppedSessionStartMs,
          capAnchor.getTime()
       );
+   });
+
+   it("does not close sessions on flag read failure, keeps provisional credit on MISSING_CLOSE, resumes disable-closed session from creditedThroughAt, and isolates sweep/lock errors", async () => {
+      const globalFlag = {
+         key: "study_logs_v2",
+         enabled: true,
+         rolloutMode: "GLOBAL",
+         targetUserIds: new Set(),
+         readFailed: false,
+      };
+      // 1. Flag read failure skips V2 tracking AND leaves open sessions open (no disabled cleanup)
+      resetFeatureFlagsCache();
+      let cleanupQueried = false;
+      const failFlagDb = {
+         featureFlag: {
+            findUnique: async () => {
+               throw new Error("Transient flag DB error");
+            },
+         },
+         dailyStudyLogV2: {
+            findMany: async () => {
+               cleanupQueried = true;
+               return [];
+            },
+         },
+      };
+      const flagFailRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         participantMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:15:00.000Z"),
+         cache: new V2SessionCache(),
+         settings,
+         db: failFlagDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(flagFailRes.flagReadFailed, true);
+      assert.equal(cleanupQueried, false);
+      resetFeatureFlagsCache();
+
+      // 2. MISSING_CLOSE preserves outstanding provisionalCreditSeconds & provisionalCreditYptDate
+      const missingUpserts = [];
+      const missingCache = new V2SessionCache();
+      missingCache.challengeId = challenge.id;
+      missingCache.set("p-1", {
+         participantId: "p-1",
+         userId: "user-1",
+         challengeId: challenge.id,
+         logDateKey: "2026-10-05",
+         dayNumber: 1,
+         durationSeconds: 600,
+         activeSessionStartedAtMs: new Date(
+            "2026-10-05T10:20:00.000Z"
+         ).getTime(),
+         lastSessionStartMs: new Date("2026-10-05T10:20:00.000Z").getTime(),
+         lastCapStoppedAtMs: null,
+         capStoppedSessionStartMs: null,
+         creditedThroughAtMs: null,
+         status: "STUDYING",
+         isOverride: false,
+         hasPersistedRow: true,
+         yptSubject: "Physics",
+         lastYptStudyDate: "2026-10-05",
+         lastYptTodaySeconds: 0,
+         yptDayBaselineDate: "2026-10-05",
+         yptDayBaselineSeconds: 0,
+         sessionStartYptDate: "2026-10-05",
+         sessionStartYptSeconds: 0,
+         provisionalCreditSeconds: 600,
+         provisionalCreditYptDate: "2026-10-05",
+         provisionalCreditLogDateKey: "2026-10-05",
+      });
+      const missingDb = {
+         dailyStudyLogV2: {
+            findMany: async () => [],
+            upsert: async (args) => {
+               missingUpserts.push(args);
+               return args;
+            },
+         },
+      };
+      const missingRes = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: new Map([
+            [
+               "ypt-1",
+               { participantId: "p-1", userId: "user-1", yptId: "ypt-1" },
+            ],
+         ]),
+         members: [], // full fetch omitted p-1
+         nowUtc: new Date("2026-10-05T10:25:00.000Z"),
+         flagState: globalFlag,
+         cache: missingCache,
+         hasPartialGroupFailure: false,
+         settings,
+         db: missingDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(missingRes.actions.MISSING_CLOSE, 1);
+      assert.equal(missingUpserts[0].update.provisionalCreditSeconds, 600);
+      assert.equal(
+         missingUpserts[0].update.provisionalCreditYptDate,
+         "2026-10-05"
+      );
+      assert.equal(missingCache.get("p-1").provisionalCreditSeconds, 600);
+
+      // 3. DISABLED close persists creditedThroughAt so reopening at 10:20 (same 10:00 session, todayStudyMs=0)
+      // resumes wall-clock credit from 10:15 instead of double-counting 10:00-10:15
+      const persistedDisable = new Map();
+      const disableDb = {
+         dailyStudyLogV2: {
+            findMany: async (args) => {
+               const rows = Array.from(persistedDisable.values());
+               if (args?.where?.activeSessionStartedAt?.not === null) {
+                  return rows.filter(
+                     (r) => r.activeSessionStartedAt != null && !r.isOverride
+                  );
+               }
+               if (args?.where?.isOverride === true) return [];
+               return rows;
+            },
+            update: async ({ where, data }) => {
+               const row = Array.from(persistedDisable.values()).find(
+                  (r) => r.id === where.id
+               );
+               const next = { ...row, ...data };
+               persistedDisable.set(row.id, next);
+               return next;
+            },
+            upsert: async ({ where, create, update }) => {
+               const key = `${where.participantId_logDate.participantId}:${where.participantId_logDate.logDate.toISOString().slice(0, 10)}`;
+               const prev = persistedDisable.get(key);
+               const next = prev
+                  ? { ...prev, ...update }
+                  : { id: key, ...create };
+               persistedDisable.set(key, next);
+               return next;
+            },
+         },
+      };
+      const singleMap = new Map([
+         ["ypt-1", { participantId: "p-1", userId: "user-1", yptId: "ypt-1" }],
+      ]);
+      const dCache = new V2SessionCache();
+      const t1000 = new Date("2026-10-05T10:00:00.000Z");
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: singleMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: t1000.getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:00:05.000Z"),
+         flagState: globalFlag,
+         cache: dCache,
+         settings,
+         db: disableDb,
+         log: createLoggerStub(),
+      });
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: singleMap,
+         members: [],
+         nowUtc: new Date("2026-10-05T10:15:00.000Z"),
+         flagState: {
+            key: "study_logs_v2",
+            enabled: false,
+            rolloutMode: "DISABLED",
+            targetUserIds: new Set(),
+            readFailed: false,
+         },
+         cache: dCache,
+         settings,
+         db: disableDb,
+         log: createLoggerStub(),
+      });
+      const closedAtDisable = persistedDisable.get("p-1:2026-10-05");
+      assert.equal(closedAtDisable.durationSeconds, 900);
+      assert.equal(
+         closedAtDisable.creditedThroughAt.toISOString(),
+         "2026-10-05T10:15:00.000Z"
+      );
+
+      // Re-enable at 10:20 while still studying 10:00 session (todayStudyMs=0), then END at 10:30 (todayStudyMs=0)
+      const resumeCache = new V2SessionCache();
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: singleMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: true,
+               isPaused: false,
+               sessionStartMs: t1000.getTime(),
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:20:00.000Z"),
+         flagState: globalFlag,
+         cache: resumeCache,
+         settings,
+         db: disableDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(
+         persistedDisable
+            .get("p-1:2026-10-05")
+            .activeSessionStartedAt.toISOString(),
+         "2026-10-05T10:15:00.000Z"
+      );
+      await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle: { state: "ACTIVE" },
+         participantMap: singleMap,
+         members: [
+            {
+               userId: "ypt-1",
+               isStudying: false,
+               isPaused: false,
+               sessionStartMs: null,
+               todayStudyMs: 0,
+               studyDate: "2026-10-05",
+            },
+         ],
+         nowUtc: new Date("2026-10-05T10:30:00.000Z"),
+         flagState: globalFlag,
+         cache: resumeCache,
+         settings,
+         db: disableDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(
+         persistedDisable.get("p-1:2026-10-05").durationSeconds,
+         1800
+      );
+
+      // 4. Multi-challenge locked sweep continues after Challenge A fails and preserves Challenge B's flushedCount
+      const sweepStats = { flushedCount: 0, errorCount: 0 };
+      const chA = {
+         id: "ch-A",
+         title: "Ch A",
+         startAt: new Date("2026-10-01T00:00:00.000Z"),
+         endAt: new Date("2026-10-05T00:00:00.000Z"),
+         resultsLockedAt: new Date("2026-10-05T00:00:00.000Z"),
+      };
+      const chB = {
+         id: "ch-B",
+         title: "Ch B",
+         startAt: new Date("2026-10-01T00:00:00.000Z"),
+         endAt: new Date("2026-10-05T00:00:00.000Z"),
+         resultsLockedAt: new Date("2026-10-05T00:00:00.000Z"),
+      };
+      const multiSweepDb = {
+         dailyStudyLogV2: {
+            findMany: async () => [
+               {
+                  id: "row-chA",
+                  participantId: "p-a",
+                  logDate: new Date("2026-10-04T00:00:00.000Z"),
+                  dayNumber: 4,
+                  durationSeconds: 0,
+                  activeSessionStartedAt: new Date("2026-10-04T23:00:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-04T23:00:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+                  participant: { challenge: chA },
+               },
+               {
+                  id: "row-chB",
+                  participantId: "p-b",
+                  logDate: new Date("2026-10-04T00:00:00.000Z"),
+                  dayNumber: 4,
+                  durationSeconds: 0,
+                  activeSessionStartedAt: new Date("2026-10-04T23:30:00.000Z"),
+                  lastSessionStartAt: new Date("2026-10-04T23:30:00.000Z"),
+                  lastCapStoppedAt: null,
+                  isOverride: false,
+                  participant: { challenge: chB },
+               },
+            ],
+            update: async ({ where }) => {
+               if (where.id === "row-chA") {
+                  throw new Error("DB error on Ch A");
+               }
+               return { id: where.id };
+            },
+         },
+      };
+      await flushOpenV2SessionsForLockedChallenges({
+         nowUtc: new Date("2026-10-05T01:00:00.000Z"),
+         settings,
+         stats: sweepStats,
+         cache: new V2SessionCache(),
+         db: multiSweepDb,
+         log: createLoggerStub(),
+      });
+      assert.equal(sweepStats.flushedCount, 1);
+      assert.equal(sweepStats.errorCount, 1);
+   });
+
+   it("reports direct auto-lock V2 flush errors in ingest result for CronLog while keeping V1 reconciliation independent", async () => {
+      const orig = {
+         auditFindMany: prisma.auditLog.findMany,
+         auditCreate: prisma.auditLog.create,
+         chalFindFirst: prisma.challenge.findFirst,
+         chalFindMany: prisma.challenge.findMany,
+         chalFindUnique: prisma.challenge.findUnique,
+         chalUpdateMany: prisma.challenge.updateMany,
+         partFindMany: prisma.challengeParticipant.findMany,
+         v1FindMany: prisma.dailyStudyLog.findMany,
+         v1Upsert: prisma.dailyStudyLog.upsert,
+         v2FindMany: prisma.dailyStudyLogV2.findMany,
+         tx: prisma.$transaction,
+      };
+
+      const expiredChal = {
+         id: "chal-direct-lock-err",
+         title: "Expired Direct Lock Error",
+         startAt: new Date("2026-09-28T00:00:00.000Z"),
+         endAt: new Date("2026-10-05T00:00:00.000Z"),
+         resultsLockedAt: null,
+      };
+      const fallbackActive = {
+         id: "chal-fallback-active",
+         title: "Fallback Active",
+         startAt: new Date("2026-10-05T00:00:00.000Z"),
+         endAt: new Date("2026-10-12T00:00:00.000Z"),
+         resultsLockedAt: null,
+      };
+      let v1Reconciled = false;
+      const cronRows = [];
+      const cronDb = {
+         cronLog: {
+            create: async ({ data }) => {
+               cronRows.push(data);
+               return { id: "cron-direct-1", ...data };
+            },
+         },
+      };
+
+      prisma.auditLog.findMany = async () => [];
+      prisma.auditLog.create = async (args) => args;
+      prisma.challenge.findMany = async (args) => {
+         if (args?.where?.resultsLockedAt === null) return [expiredChal];
+         return [fallbackActive];
+      };
+      prisma.challenge.findFirst = async () => fallbackActive;
+      prisma.challenge.updateMany = async () => ({ count: 1 });
+      prisma.challenge.findUnique = async () => {
+         v1Reconciled = true;
+         return {
+            ...expiredChal,
+            teams: [],
+            participants: [],
+         };
+      };
+      prisma.challengeParticipant.findMany = async () => [];
+      prisma.dailyStudyLog.findMany = async () => [];
+      prisma.dailyStudyLog.upsert = async (args) => args;
+      prisma.dailyStudyLogV2.findMany = async (args) => {
+         if (args?.where?.participant?.challengeId === expiredChal.id) {
+            throw new Error("Direct V2 lock flush query failed");
+         }
+         return [];
+      };
+      prisma.$transaction = async (fn) =>
+         fn({
+            challengeParticipant: { updateMany: async () => ({ count: 0 }) },
+            punishmentRecord: {
+               deleteMany: async () => ({ count: 0 }),
+               createMany: async () => ({ count: 0 }),
+            },
+         });
+
+      try {
+         const disabledFlag = {
+            key: "study_logs_v2",
+            enabled: false,
+            rolloutMode: "DISABLED",
+            targetUserIds: new Set(),
+            readFailed: false,
+         };
+         const res = await withCronLog(
+            {
+               jobName: "YPT_INGEST",
+               trigger: "cron",
+               onlyOnMutationOrError: true,
+               shouldLogResult: (r) => Boolean(r?.hasMutations || r?.hasErrors),
+            },
+            () =>
+               ingestGroupMembersToDailyStudyLogs(
+                  "g1",
+                  [],
+                  new Date("2026-10-05T00:05:00.000Z"),
+                  createLoggerStub(),
+                  {
+                     settings,
+                     v2FlagState: disabledFlag,
+                     v2Cache: new V2SessionCache(),
+                  }
+               ),
+            { db: cronDb, log: createLoggerStub() }
+         );
+         assert.equal(v1Reconciled, true);
+         assert.equal(res.v2LockFlushErrorCount, 1);
+         assert.equal(res.hasErrors, true);
+         assert.match(res.errorSummary, /v2_lock_flush_failed:1/);
+         assert.equal(cronRows.length, 1);
+         assert.equal(cronRows[0].status, "FAILED");
+      } finally {
+         prisma.auditLog.findMany = orig.auditFindMany;
+         prisma.auditLog.create = orig.auditCreate;
+         prisma.challenge.findFirst = orig.chalFindFirst;
+         prisma.challenge.findMany = orig.chalFindMany;
+         prisma.challenge.findUnique = orig.chalFindUnique;
+         prisma.challenge.updateMany = orig.chalUpdateMany;
+         prisma.challengeParticipant.findMany = orig.partFindMany;
+         prisma.dailyStudyLog.findMany = orig.v1FindMany;
+         prisma.dailyStudyLog.upsert = orig.v1Upsert;
+         prisma.dailyStudyLogV2.findMany = orig.v2FindMany;
+         prisma.$transaction = orig.tx;
+      }
    });
 });

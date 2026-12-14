@@ -52,6 +52,7 @@ function buildPrismaWriteOperation(tx, write) {
          lastSessionStartAt: write.lastSessionStartAt,
          lastCapStoppedAt: write.lastCapStoppedAt,
          capStoppedSessionStartAt: write.capStoppedSessionStartAt ?? null,
+         creditedThroughAt: write.creditedThroughAt ?? null,
          status: write.status,
          source: "YPT_BOT_V2",
          isOverride: false,
@@ -72,6 +73,7 @@ function buildPrismaWriteOperation(tx, write) {
          lastSessionStartAt: write.lastSessionStartAt,
          lastCapStoppedAt: write.lastCapStoppedAt,
          capStoppedSessionStartAt: write.capStoppedSessionStartAt ?? null,
+         creditedThroughAt: write.creditedThroughAt ?? null,
          status: write.status,
          yptSubject: truncatedSubject,
          lastYptStudyDate: write.lastYptStudyDate ?? null,
@@ -169,6 +171,20 @@ export async function ingestMembersToDailyStudyLogV2({
    const startTime = Date.now();
    const flagState =
       providedFlagState || (await getStudyLogsV2FlagState({ db, log }));
+
+   if (flagState.readFailed) {
+      return {
+         enabled: false,
+         rolloutMode: flagState.rolloutMode,
+         evaluatedCount: 0,
+         noopCount: 0,
+         writesCount: 0,
+         failedWritesCount: 0,
+         flagReadFailed: true,
+         actions: {},
+         durationMs: Date.now() - startTime,
+      };
+   }
 
    if (!flagState.enabled || flagState.rolloutMode === "DISABLED") {
       let disabledCloseWrites = 0;
@@ -456,15 +472,29 @@ export async function ingestMembersToDailyStudyLogV2({
          continue;
       }
 
+      const preservedProvisionalSeconds = Math.max(
+         0,
+         Math.floor(Number(cached.provisionalCreditSeconds || 0))
+      );
+      const preservedProvisionalYptDate =
+         preservedProvisionalSeconds > 0
+            ? (cached.provisionalCreditYptDate ?? null)
+            : null;
+      const preservedProvisionalLogDateKey =
+         preservedProvisionalSeconds > 0
+            ? (cached.provisionalCreditLogDateKey ?? null)
+            : null;
+
       const closedCache = {
          ...cached,
          sessionStartYptDate: null,
          sessionStartYptSeconds: 0,
-         provisionalCreditSeconds: 0,
-         provisionalCreditYptDate: null,
-         provisionalCreditLogDateKey: null,
+         provisionalCreditSeconds: preservedProvisionalSeconds,
+         provisionalCreditYptDate: preservedProvisionalYptDate,
+         provisionalCreditLogDateKey: preservedProvisionalLogDateKey,
          activeSessionStartedAtMs: null,
          capStoppedSessionStartMs: null,
+         creditedThroughAtMs: null,
          status: "OFFLINE",
          hasPersistedRow: true,
          yptSubject: null,
@@ -487,6 +517,7 @@ export async function ingestMembersToDailyStudyLogV2({
                   ? new Date(cached.lastCapStoppedAtMs)
                   : null,
                capStoppedSessionStartAt: null,
+               creditedThroughAt: null,
                status: "OFFLINE",
                yptSubject: null,
                lastYptStudyDate: closedCache.lastYptStudyDate ?? null,
@@ -495,8 +526,8 @@ export async function ingestMembersToDailyStudyLogV2({
                yptDayBaselineSeconds: closedCache.yptDayBaselineSeconds ?? 0,
                sessionStartYptDate: null,
                sessionStartYptSeconds: 0,
-               provisionalCreditSeconds: 0,
-               provisionalCreditYptDate: null,
+               provisionalCreditSeconds: preservedProvisionalSeconds,
+               provisionalCreditYptDate: preservedProvisionalYptDate,
             },
          ],
          nextCache: closedCache,
@@ -579,6 +610,7 @@ export async function flushOpenV2SessionsForChallenge({
    settings: providedSettings,
    preloadedOpenLogs = null,
    preserveProvisionalCredit = false,
+   stats = null,
    cache = defaultV2SessionCache,
    db = prisma,
    log = logger,
@@ -629,141 +661,245 @@ export async function flushOpenV2SessionsForChallenge({
    };
 
    let flushedCount = 0;
+   let errorCount = 0;
+   let lastError = null;
    for (const openLog of openLogs) {
       if (openLog.isOverride) {
          continue;
       }
-      const updatePayload = buildChallengeLockFlushWrite({
-         openLog,
-         challenge,
-         limits,
-      });
-
-      const addedPrimary = Math.max(
-         0,
-         updatePayload.durationSeconds - (openLog.durationSeconds || 0)
-      );
-      const addedOverflow = (updatePayload.overflowWrites || []).reduce(
-         (sum, ov) => sum + Math.max(0, Number(ov.addedSeconds || 0)),
-         0
-      );
-      const totalCreditedOnClose = addedPrimary + addedOverflow;
-      const sessionYptDate =
-         openLog.sessionStartYptDate ??
-         openLog.lastYptStudyDate ??
-         openLog.provisionalCreditYptDate ??
-         null;
-      let nextProvisionalSeconds = 0;
-      let nextProvisionalYptDate = null;
-      if (preserveProvisionalCredit && sessionYptDate) {
-         const priorProvisional =
-            openLog.provisionalCreditYptDate === sessionYptDate
-               ? Math.max(
-                    0,
-                    Math.floor(Number(openLog.provisionalCreditSeconds || 0))
-                 )
-               : 0;
-         const alreadyReflected =
-            openLog.sessionStartYptDate === sessionYptDate &&
-            openLog.lastYptStudyDate === sessionYptDate
-               ? Math.max(
-                    0,
-                    Number(openLog.lastYptTodaySeconds || 0) -
-                       Number(openLog.sessionStartYptSeconds || 0)
-                 )
-               : 0;
-         nextProvisionalSeconds = Math.max(
-            0,
-            priorProvisional +
-               Math.max(0, totalCreditedOnClose - alreadyReflected)
-         );
-         nextProvisionalYptDate =
-            nextProvisionalSeconds > 0 ? sessionYptDate : null;
-      }
-
-      let finalCacheDuration = updatePayload.durationSeconds;
-      let finalCacheStatus = updatePayload.status;
-      let finalCacheCapStoppedAt = updatePayload.lastCapStoppedAt;
-      let finalCacheCapStoppedSessionStartAt =
-         updatePayload.capStoppedSessionStartAt ?? null;
-      let finalCacheDayNumber = updatePayload.dayNumber;
-      let finalCacheLogDateKey = new Date(updatePayload.logDate)
-         .toISOString()
-         .slice(0, 10);
-
-      if (
-         !updatePayload.overflowWrites ||
-         updatePayload.overflowWrites.length === 0
-      ) {
-         await db.dailyStudyLogV2.update({
-            where: { id: openLog.id },
-            data: {
-               durationSeconds: updatePayload.durationSeconds,
-               activeSessionStartedAt: null,
-               lastCapStoppedAt: updatePayload.lastCapStoppedAt,
-               capStoppedSessionStartAt:
-                  updatePayload.capStoppedSessionStartAt ?? null,
-               sessionStartYptDate: null,
-               sessionStartYptSeconds: 0,
-               provisionalCreditSeconds: nextProvisionalSeconds,
-               provisionalCreditYptDate: nextProvisionalYptDate,
-               status: updatePayload.status,
-            },
+      try {
+         const updatePayload = buildChallengeLockFlushWrite({
+            openLog,
+            challenge,
+            limits,
          });
-      } else {
-         const execSplitFlush = async (tx) => {
-            const claim = await tx.dailyStudyLogV2.updateMany({
-               where: {
-                  id: openLog.id,
-                  activeSessionStartedAt: { not: null },
-                  isOverride: false,
-               },
+
+         const addedPrimary = Math.max(
+            0,
+            updatePayload.durationSeconds - (openLog.durationSeconds || 0)
+         );
+         const addedOverflow = (updatePayload.overflowWrites || []).reduce(
+            (sum, ov) => sum + Math.max(0, Number(ov.addedSeconds || 0)),
+            0
+         );
+         const totalCreditedOnClose = addedPrimary + addedOverflow;
+         const sessionYptDate =
+            openLog.sessionStartYptDate ??
+            openLog.lastYptStudyDate ??
+            openLog.provisionalCreditYptDate ??
+            null;
+         let nextProvisionalSeconds = 0;
+         let nextProvisionalYptDate = null;
+         if (preserveProvisionalCredit && sessionYptDate) {
+            const priorProvisional =
+               openLog.provisionalCreditYptDate === sessionYptDate
+                  ? Math.max(
+                       0,
+                       Math.floor(Number(openLog.provisionalCreditSeconds || 0))
+                    )
+                  : 0;
+            const alreadyReflected =
+               openLog.sessionStartYptDate === sessionYptDate &&
+               openLog.lastYptStudyDate === sessionYptDate
+                  ? Math.max(
+                       0,
+                       Number(openLog.lastYptTodaySeconds || 0) -
+                          Number(openLog.sessionStartYptSeconds || 0)
+                    )
+                  : 0;
+            nextProvisionalSeconds = Math.max(
+               0,
+               priorProvisional +
+                  Math.max(0, totalCreditedOnClose - alreadyReflected)
+            );
+            nextProvisionalYptDate =
+               nextProvisionalSeconds > 0 ? sessionYptDate : null;
+         }
+
+         const activeStartMs = new Date(
+            openLog.activeSessionStartedAt
+         ).getTime();
+         const continuousAnchorMs = openLog.lastSessionStartAt
+            ? new Date(openLog.lastSessionStartAt).getTime()
+            : activeStartMs;
+         const endMs = new Date(challenge.endAt).getTime();
+         const maxContMs =
+            limits.maxContinuousSessionSeconds > 0
+               ? limits.maxContinuousSessionSeconds * 1000
+               : Infinity;
+         const creditedThroughAt = preserveProvisionalCredit
+            ? new Date(
+                 Math.max(
+                    activeStartMs,
+                    Math.min(endMs, continuousAnchorMs + maxContMs)
+                 )
+              )
+            : null;
+
+         let finalCacheDuration = updatePayload.durationSeconds;
+         let finalCacheStatus = updatePayload.status;
+         let finalCacheCapStoppedAt = updatePayload.lastCapStoppedAt;
+         let finalCacheCapStoppedSessionStartAt =
+            updatePayload.capStoppedSessionStartAt ?? null;
+         let finalCacheDayNumber = updatePayload.dayNumber;
+         let finalCacheLogDateKey = new Date(updatePayload.logDate)
+            .toISOString()
+            .slice(0, 10);
+
+         if (
+            !updatePayload.overflowWrites ||
+            updatePayload.overflowWrites.length === 0
+         ) {
+            await db.dailyStudyLogV2.update({
+               where: { id: openLog.id },
                data: {
                   durationSeconds: updatePayload.durationSeconds,
                   activeSessionStartedAt: null,
                   lastCapStoppedAt: updatePayload.lastCapStoppedAt,
-                  capStoppedSessionStartAt: null,
+                  capStoppedSessionStartAt:
+                     updatePayload.capStoppedSessionStartAt ?? null,
+                  creditedThroughAt,
                   sessionStartYptDate: null,
                   sessionStartYptSeconds: 0,
-                  provisionalCreditSeconds: 0,
-                  provisionalCreditYptDate: null,
+                  provisionalCreditSeconds: nextProvisionalSeconds,
+                  provisionalCreditYptDate: nextProvisionalYptDate,
                   status: updatePayload.status,
                },
             });
-            if (claim.count !== 1) {
-               return false;
-            }
-
-            const overflowCount = updatePayload.overflowWrites.length;
-            for (let idx = 0; idx < overflowCount; idx++) {
-               const ov = updatePayload.overflowWrites[idx];
-               const isLastOverflow = idx === overflowCount - 1;
-               const existing = await tx.dailyStudyLogV2.findUnique({
+         } else {
+            const execSplitFlush = async (tx) => {
+               const claim = await tx.dailyStudyLogV2.updateMany({
                   where: {
-                     participantId_logDate: {
-                        participantId: ov.participantId,
-                        logDate: ov.logDate,
-                     },
+                     id: openLog.id,
+                     activeSessionStartedAt: { not: null },
+                     isOverride: false,
                   },
-                  select: {
-                     id: true,
-                     durationSeconds: true,
-                     isOverride: true,
-                     lastYptStudyDate: true,
-                     lastYptTodaySeconds: true,
-                     yptDayBaselineDate: true,
-                     yptDayBaselineSeconds: true,
+                  data: {
+                     durationSeconds: updatePayload.durationSeconds,
+                     activeSessionStartedAt: null,
+                     lastCapStoppedAt: updatePayload.lastCapStoppedAt,
+                     capStoppedSessionStartAt: null,
+                     creditedThroughAt: null,
+                     sessionStartYptDate: null,
+                     sessionStartYptSeconds: 0,
+                     provisionalCreditSeconds: 0,
+                     provisionalCreditYptDate: null,
+                     status: updatePayload.status,
                   },
                });
+               if (claim.count !== 1) {
+                  return false;
+               }
 
-               if (existing?.isOverride) {
-                  await tx.dailyStudyLogV2.update({
-                     where: { id: existing.id },
-                     data: {
-                        activeSessionStartedAt: null,
+               const overflowCount = updatePayload.overflowWrites.length;
+               for (let idx = 0; idx < overflowCount; idx++) {
+                  const ov = updatePayload.overflowWrites[idx];
+                  const isLastOverflow = idx === overflowCount - 1;
+                  const existing = await tx.dailyStudyLogV2.findUnique({
+                     where: {
+                        participantId_logDate: {
+                           participantId: ov.participantId,
+                           logDate: ov.logDate,
+                        },
+                     },
+                     select: {
+                        id: true,
+                        durationSeconds: true,
+                        isOverride: true,
+                        lastYptStudyDate: true,
+                        lastYptTodaySeconds: true,
+                        yptDayBaselineDate: true,
+                        yptDayBaselineSeconds: true,
                      },
                   });
-                  finalCacheDuration = existing.durationSeconds;
+
+                  if (existing?.isOverride) {
+                     await tx.dailyStudyLogV2.update({
+                        where: { id: existing.id },
+                        data: {
+                           activeSessionStartedAt: null,
+                        },
+                     });
+                     finalCacheDuration = existing.durationSeconds;
+                     finalCacheStatus = ov.status;
+                     finalCacheCapStoppedAt = ov.lastCapStoppedAt;
+                     finalCacheCapStoppedSessionStartAt =
+                        ov.capStoppedSessionStartAt ?? null;
+                     finalCacheDayNumber = ov.dayNumber;
+                     finalCacheLogDateKey = new Date(ov.logDate)
+                        .toISOString()
+                        .slice(0, 10);
+                     continue;
+                  }
+
+                  const nextTotal = clampDailyStudySeconds(
+                     (existing?.durationSeconds || 0) + ov.addedSeconds,
+                     limits.maxDailyStudySeconds
+                  );
+
+                  const overflowProvisionalFields =
+                     preserveProvisionalCredit && isLastOverflow
+                        ? {
+                             lastYptStudyDate:
+                                existing?.lastYptStudyDate ??
+                                openLog.lastYptStudyDate ??
+                                null,
+                             lastYptTodaySeconds:
+                                existing?.lastYptTodaySeconds ??
+                                openLog.lastYptTodaySeconds ??
+                                0,
+                             yptDayBaselineDate:
+                                existing?.yptDayBaselineDate ??
+                                openLog.yptDayBaselineDate ??
+                                null,
+                             yptDayBaselineSeconds:
+                                existing?.yptDayBaselineSeconds ??
+                                openLog.yptDayBaselineSeconds ??
+                                0,
+                             creditedThroughAt,
+                             sessionStartYptDate: null,
+                             sessionStartYptSeconds: 0,
+                             provisionalCreditSeconds: nextProvisionalSeconds,
+                             provisionalCreditYptDate: nextProvisionalYptDate,
+                          }
+                        : { creditedThroughAt: null };
+
+                  await tx.dailyStudyLogV2.upsert({
+                     where: {
+                        participantId_logDate: {
+                           participantId: ov.participantId,
+                           logDate: ov.logDate,
+                        },
+                     },
+                     create: {
+                        participantId: ov.participantId,
+                        logDate: ov.logDate,
+                        dayNumber: ov.dayNumber,
+                        durationSeconds: nextTotal,
+                        activeSessionStartedAt: null,
+                        lastSessionStartAt: ov.lastSessionStartAt,
+                        lastCapStoppedAt: ov.lastCapStoppedAt,
+                        capStoppedSessionStartAt:
+                           ov.capStoppedSessionStartAt ?? null,
+                        status: ov.status,
+                        source: "YPT_BOT_V2",
+                        isOverride: false,
+                        ...overflowProvisionalFields,
+                     },
+                     update: {
+                        dayNumber: ov.dayNumber,
+                        durationSeconds: nextTotal,
+                        activeSessionStartedAt: null,
+                        lastSessionStartAt: ov.lastSessionStartAt,
+                        lastCapStoppedAt: ov.lastCapStoppedAt,
+                        capStoppedSessionStartAt:
+                           ov.capStoppedSessionStartAt ?? null,
+                        status: ov.status,
+                        ...overflowProvisionalFields,
+                     },
+                  });
+
+                  finalCacheDuration = nextTotal;
                   finalCacheStatus = ov.status;
                   finalCacheCapStoppedAt = ov.lastCapStoppedAt;
                   finalCacheCapStoppedSessionStartAt =
@@ -772,126 +908,66 @@ export async function flushOpenV2SessionsForChallenge({
                   finalCacheLogDateKey = new Date(ov.logDate)
                      .toISOString()
                      .slice(0, 10);
-                  continue;
                }
+               return true;
+            };
 
-               const nextTotal = clampDailyStudySeconds(
-                  (existing?.durationSeconds || 0) + ov.addedSeconds,
-                  limits.maxDailyStudySeconds
-               );
-
-               const overflowProvisionalFields =
-                  preserveProvisionalCredit && isLastOverflow
-                     ? {
-                          lastYptStudyDate:
-                             existing?.lastYptStudyDate ??
-                             openLog.lastYptStudyDate ??
-                             null,
-                          lastYptTodaySeconds:
-                             existing?.lastYptTodaySeconds ??
-                             openLog.lastYptTodaySeconds ??
-                             0,
-                          yptDayBaselineDate:
-                             existing?.yptDayBaselineDate ??
-                             openLog.yptDayBaselineDate ??
-                             null,
-                          yptDayBaselineSeconds:
-                             existing?.yptDayBaselineSeconds ??
-                             openLog.yptDayBaselineSeconds ??
-                             0,
-                          sessionStartYptDate: null,
-                          sessionStartYptSeconds: 0,
-                          provisionalCreditSeconds: nextProvisionalSeconds,
-                          provisionalCreditYptDate: nextProvisionalYptDate,
-                       }
-                     : {};
-
-               await tx.dailyStudyLogV2.upsert({
-                  where: {
-                     participantId_logDate: {
-                        participantId: ov.participantId,
-                        logDate: ov.logDate,
-                     },
-                  },
-                  create: {
-                     participantId: ov.participantId,
-                     logDate: ov.logDate,
-                     dayNumber: ov.dayNumber,
-                     durationSeconds: nextTotal,
-                     activeSessionStartedAt: null,
-                     lastSessionStartAt: ov.lastSessionStartAt,
-                     lastCapStoppedAt: ov.lastCapStoppedAt,
-                     capStoppedSessionStartAt:
-                        ov.capStoppedSessionStartAt ?? null,
-                     status: ov.status,
-                     source: "YPT_BOT_V2",
-                     isOverride: false,
-                     ...overflowProvisionalFields,
-                  },
-                  update: {
-                     dayNumber: ov.dayNumber,
-                     durationSeconds: nextTotal,
-                     activeSessionStartedAt: null,
-                     lastSessionStartAt: ov.lastSessionStartAt,
-                     lastCapStoppedAt: ov.lastCapStoppedAt,
-                     capStoppedSessionStartAt:
-                        ov.capStoppedSessionStartAt ?? null,
-                     status: ov.status,
-                     ...overflowProvisionalFields,
-                  },
-               });
-
-               finalCacheDuration = nextTotal;
-               finalCacheStatus = ov.status;
-               finalCacheCapStoppedAt = ov.lastCapStoppedAt;
-               finalCacheCapStoppedSessionStartAt =
-                  ov.capStoppedSessionStartAt ?? null;
-               finalCacheDayNumber = ov.dayNumber;
-               finalCacheLogDateKey = new Date(ov.logDate)
-                  .toISOString()
-                  .slice(0, 10);
+            const claimed =
+               typeof db.$transaction === "function"
+                  ? await db.$transaction(execSplitFlush)
+                  : await execSplitFlush(db);
+            if (!claimed) {
+               continue;
             }
-            return true;
-         };
-
-         const claimed =
-            typeof db.$transaction === "function"
-               ? await db.$transaction(execSplitFlush)
-               : await execSplitFlush(db);
-         if (!claimed) {
-            continue;
          }
-      }
 
-      const cached = cache.get(openLog.participantId);
-      if (cached && cached.challengeId === challenge.id) {
-         const capAnchor = finalCacheCapStoppedSessionStartAt
-            ? finalCacheCapStoppedSessionStartAt.getTime()
-            : (cached.lastSessionStartMs ??
-              cached.activeSessionStartedAtMs ??
-              null);
-         cache.set(openLog.participantId, {
-            ...cached,
-            dayNumber: finalCacheDayNumber,
-            logDateKey: finalCacheLogDateKey,
-            durationSeconds: finalCacheDuration,
-            activeSessionStartedAtMs: null,
-            lastCapStoppedAtMs: finalCacheCapStoppedAt
-               ? finalCacheCapStoppedAt.getTime()
-               : cached.lastCapStoppedAtMs,
-            capStoppedSessionStartMs:
-               finalCacheStatus === "CAP_STOPPED" ? capAnchor : null,
-            status: finalCacheStatus,
-            sessionStartYptDate: null,
-            sessionStartYptSeconds: 0,
-            provisionalCreditSeconds: nextProvisionalSeconds,
-            provisionalCreditYptDate: nextProvisionalYptDate,
-            provisionalCreditLogDateKey:
-               nextProvisionalSeconds > 0 ? finalCacheLogDateKey : null,
+         const cached = cache.get(openLog.participantId);
+         if (cached && cached.challengeId === challenge.id) {
+            const capAnchor = finalCacheCapStoppedSessionStartAt
+               ? finalCacheCapStoppedSessionStartAt.getTime()
+               : (cached.lastSessionStartMs ??
+                 cached.activeSessionStartedAtMs ??
+                 null);
+            cache.set(openLog.participantId, {
+               ...cached,
+               dayNumber: finalCacheDayNumber,
+               logDateKey: finalCacheLogDateKey,
+               durationSeconds: finalCacheDuration,
+               activeSessionStartedAtMs: null,
+               lastCapStoppedAtMs: finalCacheCapStoppedAt
+                  ? finalCacheCapStoppedAt.getTime()
+                  : cached.lastCapStoppedAtMs,
+               capStoppedSessionStartMs:
+                  finalCacheStatus === "CAP_STOPPED" ? capAnchor : null,
+               creditedThroughAtMs: creditedThroughAt
+                  ? creditedThroughAt.getTime()
+                  : null,
+               status: finalCacheStatus,
+               sessionStartYptDate: null,
+               sessionStartYptSeconds: 0,
+               provisionalCreditSeconds: nextProvisionalSeconds,
+               provisionalCreditYptDate: nextProvisionalYptDate,
+               provisionalCreditLogDateKey:
+                  nextProvisionalSeconds > 0 ? finalCacheLogDateKey : null,
+            });
+         }
+
+         flushedCount++;
+         if (stats) {
+            stats.flushedCount = (stats.flushedCount || 0) + 1;
+         }
+      } catch (rowErr) {
+         errorCount++;
+         lastError = rowErr;
+         if (stats) {
+            stats.errorCount = (stats.errorCount || 0) + 1;
+         }
+         log.error("Failed to flush open DailyStudyLogV2 row:", {
+            challengeId: challenge.id,
+            logId: openLog.id,
+            error: rowErr?.message || String(rowErr),
          });
       }
-
-      flushedCount++;
    }
 
    if (flushedCount > 0) {
@@ -899,6 +975,12 @@ export async function flushOpenV2SessionsForChallenge({
          challengeId: challenge.id,
          flushedCount,
       });
+   }
+
+   if (errorCount > 0 && !stats && lastError) {
+      lastError.flushedCount = flushedCount;
+      lastError.errorCount = errorCount;
+      throw lastError;
    }
 
    return flushedCount;
@@ -912,6 +994,7 @@ export async function flushOpenV2SessionsForChallenge({
 export async function flushOpenV2SessionsForLockedChallenges({
    nowUtc = new Date(),
    settings: providedSettings,
+   stats = null,
    cache = defaultV2SessionCache,
    db = prisma,
    log = logger,
@@ -980,15 +1063,47 @@ export async function flushOpenV2SessionsForLockedChallenges({
 
    const settings = providedSettings || (await getEffectiveSettings({ log }));
    let totalFlushed = 0;
+   let totalErrors = 0;
+   let lastError = null;
    for (const { challenge, openLogs } of byChallenge.values()) {
-      totalFlushed += await flushOpenV2SessionsForChallenge({
-         challenge,
-         settings,
-         preloadedOpenLogs: openLogs,
-         cache,
-         db,
-         log,
-      });
+      const challengeStats = { flushedCount: 0, errorCount: 0 };
+      try {
+         await flushOpenV2SessionsForChallenge({
+            challenge,
+            settings,
+            preloadedOpenLogs: openLogs,
+            stats: challengeStats,
+            cache,
+            db,
+            log,
+         });
+      } catch (challengeErr) {
+         challengeStats.errorCount = Math.max(1, challengeStats.errorCount);
+         lastError = challengeErr;
+         log.error(
+            "Failed to flush open DailyStudyLogV2 sessions during locked-challenge sweep:",
+            {
+               challengeId: challenge.id,
+               error: challengeErr?.message || String(challengeErr),
+            }
+         );
+      }
+      totalFlushed += challengeStats.flushedCount;
+      totalErrors += challengeStats.errorCount;
+      if (stats) {
+         stats.flushedCount =
+            (stats.flushedCount || 0) + challengeStats.flushedCount;
+         stats.errorCount = (stats.errorCount || 0) + challengeStats.errorCount;
+      }
+   }
+
+   if (totalErrors > 0 && !stats) {
+      const sweepErr =
+         lastError ||
+         new Error(`Locked V2 sweep recorded ${totalErrors} error(s)`);
+      sweepErr.flushedCount = totalFlushed;
+      sweepErr.errorCount = totalErrors;
+      throw sweepErr;
    }
 
    return totalFlushed;

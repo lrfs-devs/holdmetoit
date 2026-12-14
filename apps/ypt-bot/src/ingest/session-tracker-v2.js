@@ -121,6 +121,10 @@ function attachWatermark(write, cacheState) {
          write?.capStoppedSessionStartAt !== undefined
             ? write.capStoppedSessionStartAt
             : null,
+      creditedThroughAt:
+         write?.creditedThroughAt !== undefined
+            ? write.creditedThroughAt
+            : null,
       lastYptStudyDate: cacheState?.lastYptStudyDate ?? null,
       lastYptTodaySeconds: Math.max(
          0,
@@ -360,6 +364,7 @@ export function evaluateV2MemberTransition({
            lastSessionStartMs: null,
            lastCapStoppedAtMs: null,
            capStoppedSessionStartMs: null,
+           creditedThroughAtMs: null,
            status: "OFFLINE",
            isOverride: false,
            hasPersistedRow: false,
@@ -458,13 +463,10 @@ export function evaluateV2MemberTransition({
       const hasKnownYptStopTotal =
          sameSessionYptDate &&
          (yptTodaySeconds > 0 || (baseState.sessionStartYptSeconds ?? 0) > 0);
-      const hasPreStopMatch = !crossedDayBoundary
-         ? sameSessionYptDate &&
-           (yptNetTodaySeconds > baseState.durationSeconds ||
-              hasKnownYptStopTotal)
-         : yptStudyDate === baseState.logDateKey &&
-           (yptNetTodaySeconds > baseState.durationSeconds ||
-              hasKnownYptStopTotal);
+      const hasPreStopMatch =
+         sameSessionYptDate &&
+         (yptNetTodaySeconds > baseState.durationSeconds ||
+            hasKnownYptStopTotal);
 
       if (!yptActive && hasPreStopMatch) {
          const segElapsedSec = Math.floor(
@@ -985,15 +987,19 @@ export function evaluateV2MemberTransition({
                   },
                ];
 
+               const clampedNewDayNetYpt = clampDailyStudySeconds(
+                  newDayNetYpt,
+                  maxDailyStudySeconds
+               );
                const syncNewDay =
-                  !yptIsStudying && isSameYptDate && newDayNetYpt > 0;
+                  !yptIsStudying && isSameYptDate && clampedNewDayNetYpt > 0;
                if (syncNewDay) {
                   writes.push({
                      type: "UPSERT",
                      participantId,
                      logDate: currentLogDate,
                      dayNumber: currentDayNumber,
-                     durationSeconds: newDayNetYpt,
+                     durationSeconds: clampedNewDayNetYpt,
                      activeSessionStartedAt: null,
                      lastSessionStartAt: null,
                      lastCapStoppedAt: null,
@@ -1015,7 +1021,7 @@ export function evaluateV2MemberTransition({
                   provisionalCreditLogDateKey: null,
                   logDateKey: currentLogDateKey,
                   dayNumber: currentDayNumber,
-                  durationSeconds: syncNewDay ? newDayNetYpt : 0,
+                  durationSeconds: syncNewDay ? clampedNewDayNetYpt : 0,
                   activeSessionStartedAtMs: null,
                   lastSessionStartMs: yptIsStudying ? capLockAnchor : null,
                   lastCapStoppedAtMs: null,
@@ -1116,11 +1122,15 @@ export function evaluateV2MemberTransition({
                baselineDate: rolledBaselineDate,
                baselineSeconds: newDayBaselineSeconds,
             });
+            const clampedPostCapNetYpt = clampDailyStudySeconds(
+               postCapNetYpt,
+               maxDailyStudySeconds
+            );
             const syncCurrentDay =
                !stayedInNextDay &&
                !yptIsStudying &&
                isSameYptDate &&
-               postCapNetYpt > 0;
+               clampedPostCapNetYpt > 0;
 
             if (syncCurrentDay) {
                writes.push({
@@ -1128,7 +1138,7 @@ export function evaluateV2MemberTransition({
                   participantId,
                   logDate: currentLogDate,
                   dayNumber: currentDayNumber,
-                  durationSeconds: postCapNetYpt,
+                  durationSeconds: clampedPostCapNetYpt,
                   activeSessionStartedAt: null,
                   lastSessionStartAt: null,
                   lastCapStoppedAt: null,
@@ -1153,7 +1163,7 @@ export function evaluateV2MemberTransition({
                durationSeconds: stayedInNextDay
                   ? newFinal
                   : syncCurrentDay
-                    ? postCapNetYpt
+                    ? clampedPostCapNetYpt
                     : 0,
                activeSessionStartedAtMs: null,
                lastSessionStartMs: capLockAnchor,
@@ -1392,7 +1402,11 @@ export function evaluateV2MemberTransition({
 
          // User stopped/paused across the boundary -> finalize old day only
          const endStatus = deriveIdleStatus(member);
-         const persistNewDay = isSameYptDate && newDayNetYpt > 0;
+         const clampedNewDayNetYpt = clampDailyStudySeconds(
+            newDayNetYpt,
+            maxDailyStudySeconds
+         );
+         const persistNewDay = isSameYptDate && clampedNewDayNetYpt > 0;
          const nextCache = {
             ...baseState,
             ...yptObs,
@@ -1402,10 +1416,11 @@ export function evaluateV2MemberTransition({
             sessionStartYptSeconds: 0,
             logDateKey: currentLogDateKey,
             dayNumber: currentDayNumber,
-            durationSeconds: persistNewDay ? newDayNetYpt : 0,
+            durationSeconds: persistNewDay ? clampedNewDayNetYpt : 0,
             activeSessionStartedAtMs: null,
             lastSessionStartMs: null,
             capStoppedSessionStartMs: null,
+            creditedThroughAtMs: null,
             status: endStatus,
             hasPersistedRow: persistNewDay,
             yptSubject: null,
@@ -1439,7 +1454,7 @@ export function evaluateV2MemberTransition({
                      participantId,
                      logDate: currentLogDate,
                      dayNumber: currentDayNumber,
-                     durationSeconds: newDayNetYpt,
+                     durationSeconds: clampedNewDayNetYpt,
                      activeSessionStartedAt: null,
                      lastSessionStartAt: null,
                      lastCapStoppedAt: null,
@@ -1668,6 +1683,14 @@ export function evaluateV2MemberTransition({
       }
 
       const startElapsedMs = Math.max(0, nowMs - incomingStartMs);
+      const isResumingCreditedSession = Boolean(
+         workingState.creditedThroughAtMs != null &&
+         workingState.lastSessionStartMs != null &&
+         isSameSessionStart(incomingStartMs, workingState.lastSessionStartMs)
+      );
+      const effectiveActiveStartMs = isResumingCreditedSession
+         ? Math.max(incomingStartMs, workingState.creditedThroughAtMs)
+         : incomingStartMs;
       const baseSeconds = canApplyIdleYptDelta
          ? clampDailyStudySeconds(
               workingState.durationSeconds + billableIdleYptDelta,
@@ -1676,7 +1699,7 @@ export function evaluateV2MemberTransition({
          : workingState.durationSeconds;
 
       // Edge case: session was already over maxContinuousSessionSeconds when first observed.
-      // Credit only the intersection of [incomingStartMs, incomingStartMs + maxContinuousMs) with
+      // Credit only the intersection of [effectiveActiveStartMs, incomingStartMs + maxContinuousMs) with
       // the current challenge day [currentDayStartMs, currentDayEndMs), while keeping incomingStartMs
       // as the identity/cap-lock anchor.
       if (maxContinuousMs > 0 && startElapsedMs >= maxContinuousMs) {
@@ -1684,7 +1707,10 @@ export function evaluateV2MemberTransition({
             challengeStartMs + (currentDayNumber - 1) * DAY_MS;
          const currentDayEndMs = challengeStartMs + currentDayNumber * DAY_MS;
          const cappedEndMs = incomingStartMs + maxContinuousMs;
-         const clippedStartMs = Math.max(incomingStartMs, currentDayStartMs);
+         const clippedStartMs = Math.max(
+            effectiveActiveStartMs,
+            currentDayStartMs
+         );
          const clippedEndMs = Math.min(cappedEndMs, currentDayEndMs);
          const creditedCapSeconds = Math.floor(
             Math.max(0, clippedEndMs - clippedStartMs) / 1000
@@ -1705,6 +1731,7 @@ export function evaluateV2MemberTransition({
             lastSessionStartMs: incomingStartMs,
             lastCapStoppedAtMs: nowMs,
             capStoppedSessionStartMs: incomingStartMs,
+            creditedThroughAtMs: null,
             status: "CAP_STOPPED",
             hasPersistedRow: true,
             yptSubject,
@@ -1724,6 +1751,7 @@ export function evaluateV2MemberTransition({
                      lastSessionStartAt: new Date(incomingStartMs),
                      lastCapStoppedAt: now,
                      capStoppedSessionStartAt: new Date(incomingStartMs),
+                     creditedThroughAt: null,
                      status: "CAP_STOPPED",
                      yptSubject,
                   },
@@ -1734,15 +1762,16 @@ export function evaluateV2MemberTransition({
          };
       }
 
-      // Normal START: write activeSessionStartedAt once
+      // Normal START: write activeSessionStartedAt once (resuming from creditedThroughAtMs if disable-closed)
       const nextCache = {
          ...workingState,
          sessionStartYptDate: yptStudyDate,
          sessionStartYptSeconds: yptTodaySeconds,
          durationSeconds: baseSeconds,
-         activeSessionStartedAtMs: incomingStartMs,
+         activeSessionStartedAtMs: effectiveActiveStartMs,
          lastSessionStartMs: incomingStartMs,
          capStoppedSessionStartMs: null,
+         creditedThroughAtMs: null,
          status: "STUDYING",
          hasPersistedRow: true,
          yptSubject,
@@ -1758,12 +1787,13 @@ export function evaluateV2MemberTransition({
                   logDate: currentLogDate,
                   dayNumber: currentDayNumber,
                   durationSeconds: baseSeconds,
-                  activeSessionStartedAt: new Date(incomingStartMs),
+                  activeSessionStartedAt: new Date(effectiveActiveStartMs),
                   lastSessionStartAt: new Date(incomingStartMs),
                   lastCapStoppedAt: workingState.lastCapStoppedAtMs
                      ? new Date(workingState.lastCapStoppedAtMs)
                      : null,
                   capStoppedSessionStartAt: null,
+                  creditedThroughAt: null,
                   status: "STUDYING",
                   yptSubject,
                },
@@ -1841,6 +1871,38 @@ export function evaluateV2MemberTransition({
             ),
          ],
          nextCache,
+      };
+   }
+
+   // Persist cap unlock on the previous day's row when rolling over OFFLINE without creating an empty new-day row.
+   // If YPT reports on the capped session's own YPT date, advance the watermark without billing over-cap excess.
+   const isCappedSessionYptDate = Boolean(
+      yptStudyDate &&
+      (yptStudyDate === baseState.lastYptStudyDate ||
+         yptStudyDate === baseState.provisionalCreditYptDate)
+   );
+   if (capUnlockWrite && isCappedSessionYptDate) {
+      const unlockBaselineSeconds = Math.max(
+         idleBaselineSeconds,
+         yptTodaySeconds
+      );
+      const unlockNextCache = {
+         ...workingState,
+         yptDayBaselineDate: yptStudyDate,
+         yptDayBaselineSeconds: unlockBaselineSeconds,
+         lastYptStudyDate: yptStudyDate,
+         lastYptTodaySeconds: Math.max(
+            baseState.lastYptTodaySeconds ?? 0,
+            yptTodaySeconds
+         ),
+         provisionalCreditSeconds: 0,
+         provisionalCreditYptDate: null,
+         provisionalCreditLogDateKey: null,
+      };
+      return {
+         action: "END",
+         writes: [attachWatermark(capUnlockWrite, unlockNextCache)],
+         nextCache: unlockNextCache,
       };
    }
 

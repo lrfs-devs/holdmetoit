@@ -76,6 +76,9 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
    const capStoppedSessionStartMs = rawCapAnchor
       ? new Date(rawCapAnchor).getTime()
       : null;
+   const creditedThroughAtMs = row.creditedThroughAt
+      ? new Date(row.creditedThroughAt).getTime()
+      : null;
    const provisionalSeconds = Math.max(
       0,
       Math.floor(Number(row.provisionalCreditSeconds || 0))
@@ -95,6 +98,7 @@ export function hydrateCacheEntryFromRow(row, userId, challenge) {
       lastSessionStartMs: lastStartMs,
       lastCapStoppedAtMs: lastCapStoppedMs,
       capStoppedSessionStartMs,
+      creditedThroughAtMs,
       status,
       isOverride: Boolean(row.isOverride),
       hasPersistedRow: true,
@@ -122,6 +126,7 @@ const V2_CACHE_SELECT = {
    lastSessionStartAt: true,
    lastCapStoppedAt: true,
    capStoppedSessionStartAt: true,
+   creditedThroughAt: true,
    status: true,
    isOverride: true,
    yptSubject: true,
