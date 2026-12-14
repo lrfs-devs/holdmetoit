@@ -68,20 +68,29 @@ function eligibleParticipant(config: EditionConfig, p: ParticipantInput) {
    return { ...p, logs };
 }
 
-function lockScores(
+function eligibleLock(
    config: EditionConfig,
    event: EventInput,
    start: string,
    end: string
 ) {
-   const { lockedAt, lockedDailyCap, capAtTarget } = event;
+   const { lockedAt } = event;
    if (
       !lockedAt ||
       instant(lockedAt) >= cutoff ||
       instant(lockedAt) < instant(event.endAt) ||
       instant(event.startAt) < Date.parse(START_INCLUSIVE) ||
       start < config.coverageStart ||
-      end > config.through ||
+      end > config.through
+   )
+      return null;
+   return instant(lockedAt);
+}
+
+function lockScores(event: EventInput, lockedAt: number | null) {
+   const { lockedDailyCap, capAtTarget } = event;
+   if (
+      lockedAt === null ||
       lockedDailyCap == null ||
       typeof capAtTarget !== "boolean"
    )
@@ -90,11 +99,10 @@ function lockScores(
    const scores = new Map<string, number>();
    for (const p of event.participants) {
       if (
-         instant(p.enrolledAt) > instant(lockedAt) ||
+         instant(p.enrolledAt) > lockedAt ||
          p.logs.some(
             (l) =>
-               (l.isLeave && l.seconds > 0) ||
-               instant(l.updatedAt) > instant(lockedAt)
+               (l.isLeave && l.seconds > 0) || instant(l.updatedAt) > lockedAt
          )
       )
          return null;
@@ -248,7 +256,8 @@ export function annualCollector(config: EditionConfig) {
       )
          throw new Error("Duplicate participant");
       const event = { ...input, participants };
-      const scores = lockScores(config, event, start, end);
+      const lockedAt = eligibleLock(config, event, start, end);
+      const scores = lockScores(event, lockedAt);
       const highlights = scores ? teamHighlights(event, scores) : null;
       for (const p of participants) {
          const joined = utcDay(p.enrolledAt);
@@ -274,7 +283,13 @@ export function annualCollector(config: EditionConfig) {
             end,
             studied,
             targetMet: null,
-            tasks: null,
+            // Verified weekly tasks do not depend on competitive scoring evidence.
+            tasks:
+               !p.isWithdrawn &&
+               lockedAt !== null &&
+               instant(p.enrolledAt) <= lockedAt
+                  ? p.tasksAtLock
+                  : null,
             team: null,
             result: p.isWithdrawn
                ? "withdrawn"
@@ -293,7 +308,6 @@ export function annualCollector(config: EditionConfig) {
             seconds !== undefined
                ? seconds >= p.targetSeconds
                : null;
-         fact.tasks = p.tasksAtLock;
          const { team, partners } = highlights(p);
          fact.team = team;
          for (const id of partners) {

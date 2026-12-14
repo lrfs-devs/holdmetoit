@@ -13,6 +13,43 @@ import {
 } from "../test/fixtures";
 
 describe("independent event outcomes", () => {
+   it("keeps verified tasks for everyone when a positive leave row invalidates scores", () => {
+      const e = tiedTeams();
+      const [a, b] = e.participants;
+      a.logs[0].isLeave = true;
+      a.tasksAtLock = { done: 1, total: 2 };
+      b.tasksAtLock = { done: 3, total: 3 };
+      const { members } = buildAnnualReport(config, [e]);
+      for (const p of [a, b]) {
+         expect(members.get(p.memberRef)).toMatchObject({
+            verifiedTasksDone: p.tasksAtLock!.done,
+            events: [
+               {
+                  result: "unknown",
+                  tasks: p.tasksAtLock,
+                  targetMet: null,
+                  team: null,
+               },
+            ],
+         });
+      }
+      expect(members.get("C")?.verifiedTasksDone).toBeNull();
+   });
+   it("ignores task evidence outside an eligible lock or after withdrawal", () => {
+      for (const lockedAt of [null, CUTOFF_EXCLUSIVE, tiedTeams().lockedAt]) {
+         const e = tiedTeams();
+         e.lockedAt = lockedAt;
+         const p = e.participants[0];
+         p.tasksAtLock = { done: 1, total: 1 };
+         if (lockedAt && lockedAt !== CUTOFF_EXCLUSIVE) {
+            p.isWithdrawn = true;
+            p.withdrawalAt = "2026-12-09T00:00:00Z";
+         }
+         expect(
+            buildAnnualReport(config, [e]).members.get("A")?.verifiedTasksDone
+         ).toBeNull();
+      }
+   });
    it.each([true, false])(
       "never derives a comeback from an unknown target (cap %s)",
       (cap) => {
