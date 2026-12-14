@@ -17,6 +17,7 @@ import {
    computeChallengeDayLogDate,
    deriveStudyStatus,
 } from "./date-buckets.js";
+import { ingestMembersToDailyStudyLogV2 } from "./daily-study-log-v2.js";
 
 /**
  * Ingests scraped YPT members into DailyStudyLog (canonical shared table)
@@ -48,12 +49,25 @@ export async function ingestGroupMembersToDailyStudyLogs(
          : MAX_CONTINUOUS_SESSION_MS;
 
    // 0. Auto-lock any challenges whose end time has passed (challenge ended)
-   await lockExpiredChallengesAfterGrace(nowUtc, log, { settings });
+   const v2SweepStats = {
+      flushedCount: 0,
+      errorCount: 0,
+      lockFlushFlushedCount: 0,
+      lockFlushErrorCount: 0,
+   };
+   const lockedChallenges = await lockExpiredChallengesAfterGrace(nowUtc, log, {
+      settings,
+      v2SweepStats,
+   });
 
    // 1. Resolve the anchor challenge in UTC. The cron is challenge-window independent:
    //    locked/ended challenges still anchor telemetry via fallback. No challenge at all
    //    means there is no participant to key rows to, so fail loudly.
-   const challenge = await getActiveChallenge(nowUtc, { allowFallback: true });
+   const challenge = await getActiveChallenge(nowUtc, {
+      allowFallback: true,
+      skipAutoLock: true,
+      settings,
+   });
    if (!challenge) {
       throw new Error("No challenge available to anchor study telemetry");
    }
@@ -98,6 +112,7 @@ export async function ingestGroupMembersToDailyStudyLogs(
    let cappedCount = 0;
    let sessionCappedCount = 0;
    let upsertedCount = 0;
+   let v1ChangedCount = 0;
 
    const upsertOperations = [];
 
@@ -145,6 +160,9 @@ export async function ingestGroupMembersToDailyStudyLogs(
 
       if (existing?.isOverride) {
          skippedOverrides++;
+         if (existing.status !== status) {
+            v1ChangedCount++;
+         }
          // Still update live status without touching durationSeconds
          upsertOperations.push(
             prisma.dailyStudyLog.update({
@@ -175,6 +193,14 @@ export async function ingestGroupMembersToDailyStudyLogs(
          protectedZeroDrops++;
       }
 
+      if (
+         !existing ||
+         existing.durationSeconds !== finalDurationSeconds ||
+         existing.status !== status
+      ) {
+         v1ChangedCount++;
+      }
+
       // 6. Upsert DailyStudyLog
       upsertOperations.push(
          prisma.dailyStudyLog.upsert({
@@ -202,8 +228,83 @@ export async function ingestGroupMembersToDailyStudyLogs(
       upsertedCount++;
    }
 
-   // Execute all upserts concurrently
+   // Execute all V1 upserts concurrently
    await Promise.all(upsertOperations);
+
+   // Execute experimental DailyStudyLogV2 shadow ingest if study_logs_v2 flag is active.
+   // Isolated via try/catch so a V2 error can never abort V1 ingestion.
+   let v2Result;
+   try {
+      v2Result = await ingestMembersToDailyStudyLogV2({
+         challenge,
+         lifecycle,
+         participantMap,
+         members,
+         nowUtc,
+         settings,
+         flagState: options.v2FlagState,
+         cache: options.v2Cache,
+         hasPartialGroupFailure: Boolean(options.hasPartialGroupFailure),
+         log,
+      });
+   } catch (v2Error) {
+      log.error(
+         "DailyStudyLogV2 shadow ingest failed (V1 unaffected):",
+         v2Error
+      );
+      v2Result = {
+         enabled: true,
+         rolloutMode: options.v2FlagState?.rolloutMode || "UNKNOWN",
+         evaluatedCount: 0,
+         noopCount: 0,
+         writesCount: 0,
+         actions: {},
+         v2Failed: true,
+         durationMs: 0,
+      };
+   }
+
+   const lockedChallengesCount = lockedChallenges?.length ?? 0;
+   const v2SweepFlushedCount = Number(v2SweepStats.flushedCount || 0);
+   const v2SweepErrorCount = Number(v2SweepStats.errorCount || 0);
+   const v2LockFlushFlushedCount = Number(
+      v2SweepStats.lockFlushFlushedCount || 0
+   );
+   const v2LockFlushErrorCount = Number(v2SweepStats.lockFlushErrorCount || 0);
+   const v2Failed = Boolean(v2Result?.v2Failed);
+   const v2FlagReadFailed = Boolean(v2Result?.flagReadFailed);
+   const v2FailedWritesCount = Number(v2Result?.failedWritesCount || 0);
+   const hasPartialGroupFailure = Boolean(options.hasPartialGroupFailure);
+   const hasErrors = Boolean(
+      v2Failed ||
+      v2FlagReadFailed ||
+      v2FailedWritesCount > 0 ||
+      v2SweepErrorCount > 0 ||
+      v2LockFlushErrorCount > 0 ||
+      hasPartialGroupFailure
+   );
+   const errorReasons = [];
+   if (v2Failed) errorReasons.push("v2_ingest_failed");
+   if (v2FlagReadFailed) errorReasons.push("v2_flag_read_failed");
+   if (v2FailedWritesCount > 0) {
+      errorReasons.push(`v2_write_failures:${v2FailedWritesCount}`);
+   }
+   if (v2SweepErrorCount > 0) {
+      errorReasons.push(`v2_sweep_failed:${v2SweepErrorCount}`);
+   }
+   if (v2LockFlushErrorCount > 0) {
+      errorReasons.push(`v2_lock_flush_failed:${v2LockFlushErrorCount}`);
+   }
+   if (hasPartialGroupFailure) errorReasons.push("partial_group_fetch_failure");
+   const errorSummary =
+      errorReasons.length > 0 ? errorReasons.join(", ") : null;
+
+   const hasMutations =
+      v1ChangedCount > 0 ||
+      v2Result.writesCount > 0 ||
+      v2SweepFlushedCount > 0 ||
+      v2LockFlushFlushedCount > 0 ||
+      lockedChallengesCount > 0;
 
    const durationMs = Date.now() - startTime;
    log.info("Ingest complete", {
@@ -212,6 +313,20 @@ export async function ingestGroupMembersToDailyStudyLogs(
       logDate: logDate.toISOString().slice(0, 10),
       matchedCount,
       upsertedCount,
+      v1ChangedCount,
+      v2Enabled: v2Result.enabled,
+      v2WritesCount: v2Result.writesCount,
+      v2Failed,
+      v2FlagReadFailed,
+      v2FailedWritesCount,
+      v2SweepFlushedCount,
+      v2SweepErrorCount,
+      v2LockFlushFlushedCount,
+      v2LockFlushErrorCount,
+      v2NoopCount: v2Result.noopCount,
+      lockedChallengesCount,
+      hasPartialGroupFailure,
+      hasErrors,
       skippedOverrides,
       protectedRollovers,
       protectedZeroDrops,
@@ -234,6 +349,25 @@ export async function ingestGroupMembersToDailyStudyLogs(
       cappedCount,
       sessionCappedCount,
       upsertedCount,
+      v1ChangedCount,
+      lockedChallengesCount,
+      v2Enabled: v2Result.enabled,
+      v2RolloutMode: v2Result.rolloutMode,
+      v2EvaluatedCount: v2Result.evaluatedCount,
+      v2NoopCount: v2Result.noopCount,
+      v2WritesCount: v2Result.writesCount,
+      v2Failed,
+      v2FlagReadFailed,
+      v2FailedWritesCount,
+      v2SweepFlushedCount,
+      v2SweepErrorCount,
+      v2LockFlushFlushedCount,
+      v2LockFlushErrorCount,
+      hasPartialGroupFailure,
+      hasErrors,
+      errorSummary,
+      v2Actions: v2Result.actions,
+      hasMutations,
       durationMs,
    };
 }

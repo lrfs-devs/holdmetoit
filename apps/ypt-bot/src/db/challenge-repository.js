@@ -7,8 +7,124 @@ import {
    MAX_COUNTED_DAILY_STUDY_SECONDS,
 } from "../config/limits.js";
 import { getEffectiveSettings } from "../config/settings.js";
+import {
+   flushOpenV2SessionsForChallenge,
+   flushOpenV2SessionsForLockedChallenges,
+} from "../ingest/daily-study-log-v2.js";
 
 export const CHALLENGE_GRACE_WINDOW_MS = 0; // Grace period removed: challenges lock immediately upon ending
+
+/**
+ * Isolates experimental DailyStudyLogV2 lock flush from V1 challenge reconciliation
+ * so a V2 failure never blocks V1 accountability or triggers RECONCILIATION_FAILED.
+ */
+async function safeFlushOpenV2Sessions({ challenge, settings, log }) {
+   if (!challenge?.id) return { flushedCount: 0, errorCount: 0 };
+   const stats = { flushedCount: 0, errorCount: 0 };
+   try {
+      await flushOpenV2SessionsForChallenge({
+         challenge,
+         settings,
+         stats,
+         log,
+      });
+      return stats;
+   } catch (flushErr) {
+      log.error(
+         "Failed to flush open DailyStudyLogV2 sessions during challenge lock (V1 accountability unaffected):",
+         {
+            challengeId: challenge.id,
+            error: flushErr?.message || String(flushErr),
+         }
+      );
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
+   }
+}
+
+async function safeFlushOpenV2SessionsById({ challengeId, settings, log }) {
+   if (!challengeId) return { flushedCount: 0, errorCount: 0 };
+   const stats = { flushedCount: 0, errorCount: 0 };
+   try {
+      const challenge = prisma.challenge?.findUnique
+         ? await prisma.challenge.findUnique({
+              where: { id: challengeId },
+              select: {
+                 id: true,
+                 title: true,
+                 startAt: true,
+                 endAt: true,
+                 resultsLockedAt: true,
+              },
+           })
+         : null;
+      if (!challenge) return stats;
+      await flushOpenV2SessionsForChallenge({
+         challenge,
+         settings,
+         stats,
+         log,
+      });
+      return stats;
+   } catch (flushErr) {
+      log.error(
+         "Failed to flush open DailyStudyLogV2 sessions during reconciliation retry (V1 accountability unaffected):",
+         {
+            challengeId,
+            error: flushErr?.message || String(flushErr),
+         }
+      );
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
+   }
+}
+
+async function safeSweepLockedOpenV2Sessions({ now, settings, log }) {
+   const stats = { flushedCount: 0, errorCount: 0 };
+   try {
+      await flushOpenV2SessionsForLockedChallenges({
+         nowUtc: now,
+         settings,
+         stats,
+         log,
+      });
+      return stats;
+   } catch (sweepErr) {
+      log.error(
+         "Failed to sweep pending open DailyStudyLogV2 sessions on locked challenges (V1 unaffected):",
+         {
+            error: sweepErr?.message || String(sweepErr),
+         }
+      );
+      return {
+         flushedCount: stats.flushedCount,
+         errorCount: Math.max(1, stats.errorCount),
+      };
+   }
+}
+
+function recordV2SweepOrLockStats(options, kind, result) {
+   if (!options?.v2SweepStats || typeof options.v2SweepStats !== "object") {
+      return;
+   }
+   const flushed = Number(result?.flushedCount || 0);
+   const errors = Number(result?.errorCount || 0);
+   if (kind === "sweep") {
+      options.v2SweepStats.flushedCount =
+         (options.v2SweepStats.flushedCount || 0) + flushed;
+      options.v2SweepStats.errorCount =
+         (options.v2SweepStats.errorCount || 0) + errors;
+   } else {
+      options.v2SweepStats.lockFlushFlushedCount =
+         (options.v2SweepStats.lockFlushFlushedCount || 0) + flushed;
+      options.v2SweepStats.lockFlushErrorCount =
+         (options.v2SweepStats.lockFlushErrorCount || 0) + errors;
+   }
+}
 
 /**
  * Computes the lifecycle state of a challenge relative to a given UTC instant.
@@ -85,6 +201,12 @@ export async function lockExpiredChallengesAfterGrace(
          for (const record of failedReconciliations) {
             if (!record.challengeId) continue;
             try {
+               const retryFlush = await safeFlushOpenV2SessionsById({
+                  challengeId: record.challengeId,
+                  settings: options.settings,
+                  log,
+               });
+               recordV2SweepOrLockStats(options, "lockFlush", retryFlush);
                await reconcileChallengeAccountability(
                   record.challengeId,
                   now,
@@ -113,7 +235,16 @@ export async function lockExpiredChallengesAfterGrace(
       }
    }
 
-   // Find challenges whose Day 7 + 6h grace window has passed and resultsLockedAt is null
+   // Sweep any already-locked challenges (host manual lock or earlier transient V2 lock flush error)
+   // that still have open non-override V2 rows, clamping strictly to challenge.endAt (zero grace).
+   const sweepResult = await safeSweepLockedOpenV2Sessions({
+      now,
+      settings: options.settings,
+      log,
+   });
+   recordV2SweepOrLockStats(options, "sweep", sweepResult);
+
+   // Find challenges whose endAt has passed and resultsLockedAt is null (zero grace period)
    const expiredUnlocked = await prisma.challenge.findMany({
       where: {
          resultsLockedAt: null,
@@ -122,6 +253,7 @@ export async function lockExpiredChallengesAfterGrace(
       select: {
          id: true,
          title: true,
+         startAt: true,
          endAt: true,
          resultsLockedAt: true,
       },
@@ -181,6 +313,13 @@ export async function lockExpiredChallengesAfterGrace(
             resultsLockedAt: now.toISOString(),
             lockedCapChallengeHoursAtTarget: capAtTarget,
          });
+
+         const directFlush = await safeFlushOpenV2Sessions({
+            challenge,
+            settings: options.settings,
+            log,
+         });
+         recordV2SweepOrLockStats(options, "lockFlush", directFlush);
 
          try {
             await reconcileChallengeAccountability(challenge.id, now, log, {
@@ -243,11 +382,13 @@ export async function lockExpiredChallengesAfterGrace(
  * @returns {Promise<object|null>}
  */
 export async function getActiveChallenge(nowUtc = new Date(), options = {}) {
-   const { allowFallback = false } = options;
+   const { allowFallback = false, skipAutoLock = false } = options;
    const now = new Date(nowUtc);
 
-   // 0. Auto-lock any challenges whose end time has passed
-   await lockExpiredChallengesAfterGrace(now, logger);
+   // 0. Auto-lock any challenges whose end time has passed (unless caller just ran it)
+   if (!skipAutoLock) {
+      await lockExpiredChallengesAfterGrace(now, logger, options);
+   }
 
    // 1. Check if an explicit challenge ID was provided in environment
    if (env.ACTIVE_CHALLENGE_ID) {

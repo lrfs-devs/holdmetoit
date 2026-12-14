@@ -37,6 +37,12 @@ export const SYSTEM_FEATURE_FLAGS = [
       description:
          "Gates the admin feedback builder, the user feedback popup, and response collection.",
    },
+   {
+      key: "study_logs_v2",
+      name: "Study Logs V2 (Session Anchor)",
+      description:
+         "Experimental DB-efficient session-anchor study tracking into DailyStudyLogV2 alongside legacy DailyStudyLog ingestion (GH #312).",
+   },
 ] as const;
 
 export type SystemFeatureFlag = (typeof SYSTEM_FEATURE_FLAGS)[number];

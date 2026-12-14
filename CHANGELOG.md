@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-14
 
+### Experimental session-anchor study logging (`DailyStudyLogV2`) [internal]
+
+Added the experimental `DailyStudyLogV2` schema and `ypt-bot` transition tracker behind the `study_logs_v2` feature flag (`DISABLED`, `TARGETED`, `GLOBAL`), writing DB updates only on state transitions, challenge day boundaries (`startAt + 24h`), and strict `endAt` lock cutoffs (zero grace) while persisting `capStoppedSessionStartAt`, propagating V2/partial-group failures to `CronLog` (`FAILED`) and keeping unchanged ticks silent, and keeping legacy `DailyStudyLog` ingestion isolated.
+
 ### Auto-Team Planning and Roster Audit Improvements [internal]
 
 Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.

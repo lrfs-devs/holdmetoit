@@ -42,9 +42,11 @@ async function safeWrite(promise, context, log) {
 
 /**
  * Creates a RUNNING CronLog row, executes fn, then finalizes the row with
- * SUCCESS/FAILED/SKIPPED. Returns fn's result and rethrows its error.
+ * SUCCESS/FAILED/SKIPPED. When `meta.onlyOnMutationOrError` is true, skips the
+ * initial RUNNING write and only inserts a single row if `shouldLogResult(result)`
+ * is truthy or an error is thrown. Returns fn's result and rethrows its error.
  *
- * @param {{ jobName: string, trigger: string, runId?: string }} meta
+ * @param {{ jobName: string, trigger: string, runId?: string, onlyOnMutationOrError?: boolean, shouldLogResult?: (result: object) => boolean }} meta
  * @param {(context: { runId: string }) => Promise<object>} fn
  * @param {{ db?: object, log?: object }} [deps]
  */
@@ -53,35 +55,78 @@ export async function withCronLog(meta, fn, deps = {}) {
    const log = deps.log || logger;
    const runId = meta.runId || randomUUID();
    const startedAt = new Date();
+   const onlyOnMutationOrError = Boolean(meta.onlyOnMutationOrError);
 
-   const created = await safeWrite(
-      db.cronLog.create({
-         data: {
-            jobName: meta.jobName,
-            runId,
-            trigger: meta.trigger,
-            status: "RUNNING",
-            startedAt,
-         },
-      }),
-      { jobName: meta.jobName, runId },
-      log
-   );
-   const cronLogId = created?.id || null;
+   let cronLogId = null;
+   if (!onlyOnMutationOrError) {
+      const created = await safeWrite(
+         db.cronLog.create({
+            data: {
+               jobName: meta.jobName,
+               runId,
+               trigger: meta.trigger,
+               status: "RUNNING",
+               startedAt,
+            },
+         }),
+         { jobName: meta.jobName, runId },
+         log
+      );
+      cronLogId = created?.id || null;
+   }
 
    try {
       const result = await fn({ runId });
       const finishedAt = new Date();
+      const status = result?.skipped
+         ? "SKIPPED"
+         : result?.hasErrors
+           ? "FAILED"
+           : "SUCCESS";
+      const errorMessage = result?.hasErrors
+         ? truncate(
+              result.errorSummary ||
+                 "Partial or V2 ingest failure recorded while preserving V1 state.",
+              4000
+           )
+         : null;
+      const durationMs = finishedAt.getTime() - startedAt.getTime();
 
-      if (cronLogId) {
+      if (onlyOnMutationOrError) {
+         const shouldLog =
+            typeof meta.shouldLogResult === "function"
+               ? Boolean(meta.shouldLogResult(result))
+               : Boolean(result?.hasMutations || result?.hasErrors);
+         if (shouldLog) {
+            await safeWrite(
+               db.cronLog.create({
+                  data: {
+                     jobName: meta.jobName,
+                     runId,
+                     trigger: meta.trigger,
+                     status,
+                     startedAt,
+                     finishedAt,
+                     durationMs,
+                     challengeId: result?.challengeId || null,
+                     errorMessage,
+                     summary: toJson(result),
+                  },
+               }),
+               { jobName: meta.jobName, runId },
+               log
+            );
+         }
+      } else if (cronLogId) {
          await safeWrite(
             db.cronLog.update({
                where: { id: cronLogId },
                data: {
-                  status: result?.skipped ? "SKIPPED" : "SUCCESS",
+                  status,
                   finishedAt,
-                  durationMs: finishedAt.getTime() - startedAt.getTime(),
+                  durationMs,
                   challengeId: result?.challengeId || null,
+                  errorMessage,
                   summary: toJson(result),
                },
             }),
@@ -93,17 +138,38 @@ export async function withCronLog(meta, fn, deps = {}) {
       return result;
    } catch (error) {
       const finishedAt = new Date();
+      const durationMs = finishedAt.getTime() - startedAt.getTime();
+      const errorCode = error?.code ? truncate(error.code, 64) : null;
+      const errorMessage = truncate(error?.message, 4000);
 
-      if (cronLogId) {
+      if (onlyOnMutationOrError) {
+         await safeWrite(
+            db.cronLog.create({
+               data: {
+                  jobName: meta.jobName,
+                  runId,
+                  trigger: meta.trigger,
+                  status: "FAILED",
+                  startedAt,
+                  finishedAt,
+                  durationMs,
+                  errorCode,
+                  errorMessage,
+               },
+            }),
+            { jobName: meta.jobName, runId },
+            log
+         );
+      } else if (cronLogId) {
          await safeWrite(
             db.cronLog.update({
                where: { id: cronLogId },
                data: {
                   status: "FAILED",
                   finishedAt,
-                  durationMs: finishedAt.getTime() - startedAt.getTime(),
-                  errorCode: error?.code ? truncate(error.code, 64) : null,
-                  errorMessage: truncate(error?.message, 4000),
+                  durationMs,
+                  errorCode,
+                  errorMessage,
                },
             }),
             { cronLogId, jobName: meta.jobName },
