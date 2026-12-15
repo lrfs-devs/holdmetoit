@@ -1,6 +1,5 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/core/db";
-import { DEFAULT_WRAPPED_MASCOT } from "@/features/wrapped/domain/wrapped-mascot.types";
 import {
    communitySchema,
    parseConfig,
@@ -147,7 +146,12 @@ export async function readStory(
                   select: { ...metadata, community: true, expectedCount: true },
                },
                user: {
-                  select: { displayName: true, username: true, name: true },
+                  select: {
+                     displayName: true,
+                     username: true,
+                     name: true,
+                     image: true,
+                  },
                },
                peers: {
                   orderBy: { position: "asc" },
@@ -191,7 +195,7 @@ export async function readStory(
                   row.user.name ||
                   row.user.username ||
                   "Scholar",
-               mascot: DEFAULT_WRAPPED_MASCOT,
+               ownerImage: row.user.image,
                facts: displayFacts(facts, partners),
             },
          } as const;

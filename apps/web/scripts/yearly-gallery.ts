@@ -53,9 +53,9 @@ export async function buildGallery() {
    return async function mount(
       page: Page,
       fixture: () => unknown,
-      session: () => number | null
+      session: () => number | null | Promise<number | null>
    ) {
-      await page.route("**/*", (route) => {
+      await page.route("**/*", async (route) => {
          const url = new URL(route.request().url());
          assert.equal(url.origin, "http://wrapped.test");
          switch (url.pathname) {
@@ -83,7 +83,7 @@ export async function buildGallery() {
                return route.fulfill({ json: fixture() });
             case "/session":
                return route.fulfill({
-                  json: session(),
+                  json: await session(),
                });
             case "/yearly-wrapped/v1/warm.wav":
             case "/yearly-wrapped/v1/bright.wav":

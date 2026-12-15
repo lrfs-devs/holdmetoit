@@ -345,6 +345,12 @@ describe("GlobalProfileView", () => {
       );
       const { rerender } = render(view);
       await screen.findByText("Older unavailable");
+      vi.mocked(getChallengeSnapshotAction).mockResolvedValueOnce({
+         success: false,
+         message: "Still unavailable",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Retry snapshot" }));
+      await screen.findByText("Still unavailable");
       expect(getChallengeSnapshotAction).toHaveBeenCalledWith(
          mockProfile.user.id,
          "chal_older"
@@ -358,7 +364,7 @@ describe("GlobalProfileView", () => {
             selectedChallengeId="chal_recent"
          />
       );
-      expect(screen.queryByText("Older unavailable")).toBeNull();
+      expect(screen.queryByText("Still unavailable")).toBeNull();
       expect(screen.getByText(/Select a challenge above/)).toBeTruthy();
       mockSearchParams = new URLSearchParams();
    });

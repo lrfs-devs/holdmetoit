@@ -1,6 +1,5 @@
 import { bestSevenDays } from "./best-week";
 import type { CommunityV1, EditionConfig, MemberFactsV1 } from "./annual.types";
-import type { WrappedMascotVariant } from "@/features/wrapped/domain/wrapped-mascot.types";
 
 export type PartnerCard = {
    sharedCount: number;
@@ -12,7 +11,8 @@ export type StoryPayload = {
    edition: EditionConfig;
    revision: number;
    ownerName: string;
-   mascot: WrappedMascotVariant;
+   ownerImage?: string | null;
+   portrait?: string;
    facts: FrozenFacts & { partners: PartnerCard[] };
    community: CommunityV1 | null;
 };

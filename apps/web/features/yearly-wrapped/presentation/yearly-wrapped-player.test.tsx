@@ -197,11 +197,15 @@ it("shields a paused scene with accessible status and close until the owner is v
    );
    launch();
    await screen.findByText("Play");
+   const controls = screen.getByRole("group", { name: "Story controls" });
+   controls.focus();
    fireEvent.focus(window);
    await screen.findByText("Checking access…");
    expect(art()?.closest("[hidden]")).toBeTruthy();
+   controls.blur();
    expect(screen.getByRole("button", { name: "Close Wrapped" })).toBeTruthy();
    await act(async () => pending.resolve(Date.now() + 60000));
    expect(art()?.closest("[hidden]")).toBeNull();
+   expect(document.activeElement).toBe(controls);
    expect(screen.getByText("Play")).toBeTruthy();
 });

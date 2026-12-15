@@ -81,6 +81,17 @@ for (const width of [1366, 360]) {
             await page.emulateMedia({ reducedMotion: "reduce" });
             const full = storyFixture("full");
             if (full.kind !== "ready") throw Error();
+            full.data.ownerImage =
+               "https://cdn.discordapp.com/avatars/123/abcdef.png";
+            const photo = await page.evaluate(() => {
+               const canvas = document.createElement("canvas");
+               canvas.width = canvas.height = 64;
+               const ctx = canvas.getContext("2d")!;
+               ctx.fillStyle = "#00ddaa";
+               ctx.fillRect(0, 0, 64, 64);
+               return canvas.toDataURL().split(",")[1];
+            });
+
             full.data.facts.unpardonedCount = 1;
             full.data.facts.verifiedTasksDone = 4;
             full.data.facts.events.forEach(
@@ -88,7 +99,7 @@ for (const width of [1366, 360]) {
             );
             const list = composeStory(full);
             if (list.kind !== "ready") throw Error();
-            expect(list.data).toHaveLength(15);
+            expect(list.data).toHaveLength(14);
             const downloads: string[] = [];
             const writes: string[] = [];
             page.on("download", (d) => downloads.push(d.suggestedFilename()));
@@ -99,6 +110,13 @@ for (const width of [1366, 360]) {
                page,
                () => full,
                () => Date.now() + 60000
+            );
+            await page.route("https://cdn.discordapp.com/avatars/**", (route) =>
+               route.fulfill({
+                  contentType: "image/png",
+                  headers: { "access-control-allow-origin": "*" },
+                  body: Buffer.from(photo, "base64"),
+               })
             );
             await open(page);
             for (const [index, scene] of list.data.entries()) {
@@ -114,6 +132,10 @@ for (const width of [1366, 360]) {
                      ).toContainText("Sky");
                      full.data.facts.partners.forEach((p) => delete p.name);
                   }
+                  if (["opening", "personality", "finale"].includes(scene.id))
+                     await expect(
+                        page.locator("svg[data-scene] image")
+                     ).toHaveAttribute("href", /^data:image\/png/);
                   const file = await save(page);
                   if (scene.id === "teammates")
                      await expect(
@@ -138,6 +160,32 @@ for (const width of [1366, 360]) {
       );
    });
 }
+test("keyboard navigation resumes after a window focus check", async ({
+   page,
+}) => {
+   let pending = false;
+   let release!: (value: number) => void;
+   const session = new Promise<number>((resolve) => {
+      release = resolve;
+   });
+   function check() {
+      return pending ? session : Date.now() + 60000;
+   }
+   await mount(page, () => storyFixture("full"), check);
+   await open(page);
+   const controls = page.getByRole("group", { name: "Story controls" });
+   await controls.focus();
+   pending = true;
+   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+   await expect(page.getByText("Checking access…")).toBeVisible();
+   release(Date.now() + 60000);
+   await expect(controls).toBeFocused();
+   await page.keyboard.press("ArrowRight");
+   await expect(page.locator("svg[data-scene]")).toHaveAttribute(
+      "data-scene",
+      "time"
+   );
+});
 test("encoding failure, retry and half-size fallback preserve filtered position", async ({
    page,
 }) => {

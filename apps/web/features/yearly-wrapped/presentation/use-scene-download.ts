@@ -6,7 +6,7 @@ import type { Scene } from "../domain/scene.types";
 import { composeStory } from "../domain/story";
 import { downloadScene, renderPng } from "./download-scene";
 
-export type Edition = Pick<StoryPayload, "revision" | "mascot"> & {
+export type Edition = Pick<StoryPayload, "revision" | "portrait"> & {
    scenes: Scene[];
 };
 export type ExportAccess = {
@@ -62,7 +62,7 @@ export function useSceneDownload(
          }
          const fresh = composeStory({
             kind: "ready",
-            data: { ...result.data, mascot: edition.mascot },
+            data: { ...result.data, portrait: edition.portrait },
          });
          if (
             fresh.kind !== "ready" ||

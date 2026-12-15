@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { storyFixture } from "../test/edition-fixtures";
-import { composeStory } from "./story";
+import { composeStory, studyShare } from "./story";
 import { personality } from "./personality";
 import { calendar } from "./calendar";
 import type { StoryPayload } from "./replay";
@@ -16,7 +16,7 @@ function scenes(data: StoryPayload) {
    return story.data;
 }
 describe("v1 scene selection", () => {
-   it("only pads the partial month and distinguishes leave, no log and the best date", () => {
+   it("only pads the partial month and treats leave as no log and marks the best date", () => {
       const months = calendar(
          [
             { date: "2026-12-09", state: "leave", seconds: 0 },
@@ -28,7 +28,7 @@ describe("v1 scene selection", () => {
       expect(months.map((m) => m.label)).toEqual(["Dec"]);
       expect(months[0].cells.slice(7, 12).map((c) => c.level)).toEqual([
          "outside",
-         "leave",
+         0,
          0,
          4,
          "outside",
@@ -65,13 +65,12 @@ describe("v1 scene selection", () => {
          "comeback",
          "teammates",
          "team",
-         "roast",
          "growth",
          "personality",
          "together",
          "finale",
       ]);
-      expect(list.reduce((t, s) => t + s.duration, 0)).toBe(74000);
+      expect(list.reduce((t, s) => t + s.duration, 0)).toBe(70000);
       expect(list.at(-1)).toMatchObject({
          duration: 0,
          caption: "Recorded on HoldMeToIt through Dec 11, 2026",
@@ -169,6 +168,7 @@ it("selects the first matching personality at every boundary", () => {
    });
    const title = () => personality(f)?.title;
    expect(title()).toBe("First Chapter");
+   f.days = [f.bestDay!];
    f.activeDays = 7;
    expect(title()).toBe("Comeback Kid");
    f.recoveryCount = 1;
@@ -184,4 +184,71 @@ it("selects the first matching personality at every boundary", () => {
    expect(title()).toBe("Pathfinder");
    f.activeDays = 0;
    expect(title()).toBeUndefined();
+});
+
+it("uses exact UTC weekend weights and resolves overlapping tags deterministically", () => {
+   const f = fixture().facts;
+   const days = ["2026-10-03", "2026-11-01", "2026-12-07", "2026-12-08"].map(
+      (date, i) => ({
+         date,
+         seconds: [35, 25, 24, 16][i],
+         state: "credited" as const,
+      })
+   );
+   Object.assign(f, {
+      days,
+      totalSeconds: 100,
+      activeDays: 4,
+      bestDay: days[0],
+      longestRun: 2,
+      recoveryCount: 0,
+      targetsMet: 0,
+      partners: [],
+   });
+   expect(personality(f)?.title).toBe("Weekend Warrior");
+   days[1].seconds--;
+   days[3].seconds++;
+   expect(personality(f)?.title).toBe("Three-Month Regular");
+   days[2].seconds = 35;
+   days[3].seconds = 6;
+   expect(personality(f)?.title).toBe("Double Take");
+   expect(personality({ ...f, days: [...days].reverse() })).toEqual(
+      personality(f)
+   );
+   days[2].seconds = 34;
+   days[3].seconds = 7;
+   days[0].date = "2026-11-07";
+   expect(personality(f)?.title).toBe("Pathfinder");
+   days.pop();
+   f.activeDays = 3;
+   f.totalSeconds = 93;
+   expect(personality(f)?.title).toBe("Pathfinder");
+});
+it("speaks the unrounded proportion using the same labels as the saved scene", () => {
+   const data = fixture();
+   data.facts.totalSeconds = 7200;
+   data.community = { activeMembers: 4, totalSeconds: 288000 };
+   const together = () => scenes(data).find((s) => s.id === "together")!;
+   expect(together().community?.ratio).toBe(0.025);
+   for (const phrase of [
+      "You contributed 2.50% of all study time.",
+      "02:00:00",
+      "80:00:00",
+      "4 active members",
+   ])
+      expect(together().summary).toContain(phrase);
+   expect(studyShare(1, 10001).share).toContain("<0.01%");
+   expect(studyShare(1, 10000).share).toContain("0.01%");
+   data.community.activeMembers = 2;
+   expect(together().community).toBeNull();
+   data.community = { activeMembers: 3, totalSeconds: 0 };
+   expect(together().summary).not.toContain("%");
+});
+it("keeps the one-day finale concise and never serializes the remote image into scenes", () => {
+   const data = fixture("sparse");
+   data.ownerImage = "https://cdn.discordapp.com/avatars/123/abc.png";
+   const list = scenes(data);
+   expect(JSON.stringify(list)).not.toContain("discordapp");
+   expect(list.at(-1)?.summary).not.toMatch(/streak|days? logged|best day/i);
+   expect(list.at(-1)).toMatchObject({ streak: "" });
 });

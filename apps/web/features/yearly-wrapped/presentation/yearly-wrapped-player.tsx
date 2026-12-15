@@ -4,6 +4,8 @@ import { StoryDialog } from "./story-dialog";
 import Link from "next/link";
 import {
    useState,
+   useRef,
+   useLayoutEffect,
    useEffect,
    useSyncExternalStore,
    type KeyboardEvent,
@@ -19,7 +21,7 @@ import {
    RotateCcw,
    X,
 } from "lucide-react";
-import { getWrappedMascotPreference } from "@/features/wrapped/presentation/wrapped-storage";
+import { loadPortrait } from "./portrait";
 import type { StoryPayload, ReadResult } from "../domain/replay";
 import { composeStory } from "../domain/story";
 import type { useWrappedAudio } from "./use-wrapped-audio";
@@ -74,6 +76,19 @@ export function PrivateStory({
    const [attempt, retry] = useState(0);
    const [result, setResult] = useState<ReadResult<Edition> | null>(null);
    const [shield, setShield] = useState(false);
+   const playback = useRef<HTMLDivElement>(null);
+   const restoreFocus = useRef<HTMLElement | null>(null);
+   useLayoutEffect(() => {
+      if (shield) return;
+      const previous = restoreFocus.current;
+      restoreFocus.current = null;
+      if (!previous || !playback.current) return;
+      const target =
+         playback.current.contains(previous) && !previous.matches(":disabled")
+            ? previous
+            : playback.current.querySelector<HTMLElement>('[role="group"]');
+      target?.focus({ preventScroll: true });
+   }, [shield]);
    useEffect(() => {
       let active = true,
          sequence = 0,
@@ -112,10 +127,11 @@ export function PrivateStory({
             setShield(true);
             await check();
             if (!active) return;
-            const mascot = getWrappedMascotPreference();
+            const portrait = await loadPortrait(response.data.ownerImage);
+            if (!active) return;
             const story = composeStory({
                kind: "ready",
-               data: { ...response.data, mascot },
+               data: { ...response.data, portrait },
             });
             setResult(
                story.kind === "ready"
@@ -124,7 +140,7 @@ export function PrivateStory({
                        data: {
                           scenes: story.data,
                           revision: response.data.revision,
-                          mascot,
+                          portrait,
                        },
                     }
                   : story
@@ -135,6 +151,14 @@ export function PrivateStory({
       }
       function guard() {
          if (!active) return;
+         // Hiding the player blurs its active control. Repeated checks may
+         // arrive while hidden, before the original focus can be restored.
+         const focused = document.activeElement;
+         if (
+            focused instanceof HTMLElement &&
+            playback.current?.contains(focused)
+         )
+            restoreFocus.current = focused;
          setShield(true);
          if (!document.hidden) void check();
       }
@@ -170,7 +194,7 @@ export function PrivateStory({
                   <Close />
                </div>
             )}
-            <div hidden={shield}>
+            <div ref={playback} hidden={shield}>
                <Playback
                   edition={result.data}
                   access={{
@@ -371,13 +395,8 @@ function Playback({
                {label}
             </button>
             {!finished ? (
-               <button
-                  onClick={next}
-                  aria-label={
-                     scene.id === "roast" ? "Skip roast" : "Next scene"
-                  }
-               >
-                  {scene.id === "roast" ? "Skip" : "Next"}
+               <button onClick={next} aria-label={"Next scene"}>
+                  Next
                   <ArrowRight size={20} />
                </button>
             ) : (

@@ -5,7 +5,6 @@ import {
    Heading,
    Text,
    Star,
-   Mascot,
    gold,
    muted,
    line,
@@ -243,64 +242,42 @@ export function Team({ s, m, t }: Frame<"team">) {
       </>
    );
 }
-export function Roast({ s, m, t }: Frame<"roast">) {
-   const c = m ? 200 : 600;
-   const r = m ? 72 : 112;
-   return (
-      <>
-         <circle
-            cx={c}
-            cy={m ? 170 : 242}
-            r={r}
-            fill="none"
-            stroke={line}
-            strokeWidth={5}
-         />
-         <g opacity={progress(t, 100, 400)}>
-            <Mascot
-               x={c + r * 0.24}
-               y={(m ? 174 : 248) + r * (1 - progress(t, 100, 400))}
-               w={r * 1.6}
-               mood="shy"
-               variant={s.mascot}
-            />
-         </g>
-         <Text
-            x={c}
-            y={m ? 326 : 460}
-            max={m ? 341 : 1090}
-            lines={2}
-            size={m ? 27 : 48}
-         >
-            {s.title}
-         </Text>
-         <Text x={c} y={m ? 408 : 554} size={m ? 20 : 32} fill={gold}>
-            {s.count}
-         </Text>
-      </>
-   );
-}
 export function Together({ s, m, t }: Frame<"together">) {
    const c = m ? 200 : 600;
    return (
       <>
          <Heading m={m}>{s.title}</Heading>
          {s.community && (
-            <g
-               transform={`translate(${c} ${m ? 184 : 270}) scale(${m ? 0.43 : 1})`}
-            >
-               {Array.from({ length: 155 }, (_, i) => (
-                  <circle
-                     key={i}
-                     cx={((i % 31) - 15) * 24}
-                     cy={(Math.floor(i / 31) - 2) * 24}
-                     r={i === 77 ? 10 : 5}
-                     fill={i === 77 && t >= 2000 ? gold : ink}
-                     opacity={
-                        0.1 + 0.9 * progress(t, ((i * 67) % 155) * 10, 420)
-                     }
-                  />
-               ))}
+            <g>
+               <Text
+                  x={c}
+                  y={m ? 159 : 246}
+                  size={m ? 17 : 34}
+                  max={m ? 355 : 1060}
+                  lines={2}
+                  fill={gold}
+               >
+                  {s.community.share}
+               </Text>
+               <rect
+                  x={m ? 40 : 200}
+                  y={m ? 198 : 302}
+                  width={m ? 320 : 800}
+                  height={m ? 12 : 20}
+                  fill={ink}
+                  opacity={0.16}
+               />
+               <rect
+                  x={m ? 40 : 200}
+                  y={m ? 198 : 302}
+                  width={
+                     (m ? 320 : 800) *
+                     s.community.ratio *
+                     progress(t, 300, 1500)
+                  }
+                  height={m ? 12 : 20}
+                  fill={gold}
+               />
             </g>
          )}
          {[

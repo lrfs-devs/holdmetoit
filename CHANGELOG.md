@@ -7,6 +7,14 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-15
 
+### Retry a challenge snapshot [user]
+
+If a challenge fails to load in Profile → History, you can retry it without refreshing the page. Selecting it again also retries the request.
+
+### Yearly Wrapped story and keepsake update [internal]
+
+The gated player now uses the owner’s portrait, adds three personality tags and shows personal study time as a share of eligible community totals. The finale includes a dated best day, streak and miniature calendar. Playback and PNGs omit leave labels and the punishment scene. The soundtrack now builds through milestones and resolves on the final card. Keyboard navigation resumes after an access check.
+
 ### Yearly Wrapped review fixes [internal]
 
 The private player checks the original account on every read and export, pauses during access checks and supports retry after interruptions. Browser navigation restores the selected challenge. Verification now checks peak weeks against daily records and omits scores when coverage is incomplete. Operator commands use the selected database without loading application credentials.

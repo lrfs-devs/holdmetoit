@@ -12,10 +12,22 @@ const count = (n: number, unit: string) =>
 const describe = (tiles: Tile[]) =>
    tiles.map((t) => t.value + " " + t.label).join(". ");
 
+export function studyShare(own: number, total: number) {
+   const ratio = own / total;
+   const percent = (own * 100) / total;
+   return {
+      ratio,
+      share:
+         "You contributed " +
+         (percent < 0.01 ? "<0.01" : percent.toFixed(2)) +
+         "% of all study time.",
+   };
+}
+
 function v1({
    edition: { year, through },
    ownerName,
-   mascot,
+   portrait,
    facts: f,
    community,
 }: StoryPayload): Scene[] {
@@ -58,7 +70,7 @@ function v1({
       ]),
       ...cover,
       month,
-      mascot,
+      portrait,
    });
    list.push({
       id: "time",
@@ -100,9 +112,7 @@ function v1({
          [spotlight, run].filter(Boolean).join(". "),
          7,
          ["tick", 400],
-         ["tick", 1200],
-         ["tick", 2000],
-         ["tick", 2800],
+         ["tap", 1450],
          ["spotlight", 3500],
          ["run", 4100]
       ),
@@ -285,18 +295,6 @@ function v1({
          event,
       });
    }
-   if (f.unpardonedCount) {
-      const times = count(f.unpardonedCount, "time");
-      list.push({
-         id: "roast",
-         ...frame("Your Discord PFP had a little side quest", times, 4, [
-            "peek",
-            500,
-         ]),
-         count: times,
-         mascot,
-      });
-   }
    const g = f.growth;
    if (
       g &&
@@ -329,12 +327,16 @@ function v1({
          ["reason", 3000]
       ),
       badge,
-      mascot,
+      name,
+      portrait,
    });
    const group =
-      community && community.activeMembers >= 3
+      community &&
+      community.activeMembers >= 3 &&
+      community.totalSeconds >= f.totalSeconds
          ? {
-              members: count(community.activeMembers, "member"),
+              ...studyShare(f.totalSeconds, community.totalSeconds),
+              members: count(community.activeMembers, "active member"),
               clock: clock(community.totalSeconds),
            }
          : null;
@@ -342,7 +344,14 @@ function v1({
       id: "together",
       ...frame(
          group ? "Together on HoldMeToIt" : "Thanks for studying with us",
-         (group ? group.members + " logged " + group.clock + ". " : "") +
+         (group
+            ? group.members +
+              " logged " +
+              group.clock +
+              ". " +
+              group.share +
+              " "
+            : "") +
             "Your part · " +
             total,
          5,
@@ -351,16 +360,31 @@ function v1({
       community: group,
       own: total,
    });
-   const highlight =
-      f.activeDays <= 2
-         ? "First log · " + short(f.days.find((d) => d.seconds)!.date)
-         : run || "Best day · " + short(f.bestDay.date);
+   const highlight = single
+      ? date(f.bestDay.date)
+      : "Best day · " +
+        short(f.bestDay.date) +
+        " · " +
+        clock(f.bestDay.seconds);
+   const streak = single
+      ? ""
+      : "Longest streak · " + count(f.longestRun, "day");
    list.push({
       id: "finale",
       ...frame(
          (name || "You") + " · " + year + " on HoldMeToIt",
-         [total, active, badge.title, highlight, cover.caption].join(". "),
+         [
+            total,
+            single ? "" : active + " logged",
+            streak,
+            badge.title,
+            highlight,
+            cover.caption,
+         ]
+            .filter(Boolean)
+            .join(". "),
          0,
+         ["resolve", 210],
          ["settle", 1800]
       ),
       ...cover,
@@ -369,6 +393,8 @@ function v1({
       months,
       personality: badge.title,
       highlight,
+      streak,
+      portrait,
    });
    return list;
 }

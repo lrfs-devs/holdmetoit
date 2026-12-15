@@ -93,7 +93,16 @@ export async function renderPng(
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
    );
    signal.throwIfAborted();
-   if (!svg.isConnected || svg.querySelector("image,foreignObject,script"))
+   if (
+      !svg.isConnected ||
+      svg.querySelector("foreignObject,script") ||
+      Array.from(svg.querySelectorAll("image")).some(
+         (image) =>
+            !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(
+               image.getAttribute("href") ?? ""
+            ) || image.hasAttributeNS("http://www.w3.org/1999/xlink", "href")
+      )
+   )
       throw Error();
    const copy = svg.cloneNode(true) as SVGSVGElement;
    copy.removeAttribute("aria-label");

@@ -197,6 +197,7 @@ export function GlobalProfileView({
    };
 
    const handleChallengeChange = (newChallengeId: string) => {
+      if (loaded?.error) setLoaded(undefined);
       setLastChallenge(newChallengeId);
       const url = new URL(window.location.href);
       url.searchParams.set("challengeId", newChallengeId);
@@ -613,7 +614,14 @@ export function GlobalProfileView({
                         <CockpitSkeleton />
                      ) : snapshotError ? (
                         <div className="rounded-2xl border border-feedback-error/30 bg-feedback-error-bg/30 p-6 text-center text-xs text-feedback-error-text">
-                           {snapshotError}
+                           <p role="alert">{snapshotError}</p>
+                           <button
+                              type="button"
+                              className="mt-2 min-h-11 px-4 font-semibold underline underline-offset-4"
+                              onClick={() => setLoaded(undefined)}
+                           >
+                              Retry snapshot
+                           </button>
                         </div>
                      ) : currentSnapshot ? (
                         <ChallengeSnapshot

@@ -199,6 +199,21 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
       expect(await dismissMyWrappedPromotion(2026)).toEqual(unavailable);
       vi.setSystemTime(launch);
       expect(await getMyWrapped(2026)).toEqual(storyFixture("full"));
+      const image = "https://cdn.discordapp.com/avatars/123/abc.png";
+      await db.user.update({ where: { id: "A" }, data: { image } });
+      try {
+         const replay = await getMyWrapped(2026);
+         expect(replay).toMatchObject({
+            kind: "ready",
+            data: { ownerImage: image },
+         });
+         const row = await db.yearlyWrappedSnapshot.findFirstOrThrow({
+            where: { userId: "A" },
+         });
+         expect(JSON.stringify(row.facts)).not.toContain(image);
+      } finally {
+         await db.user.update({ where: { id: "A" }, data: { image: null } });
+      }
       for (const [id, role] of [
          ["host", "ADMIN"],
          ["operator", "DEV"],

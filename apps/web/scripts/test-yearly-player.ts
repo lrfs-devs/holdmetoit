@@ -59,17 +59,14 @@ async function run() {
       };
       const list = composeStory(full);
       assert(list.kind === "ready");
-      for (const [width, height, mascot] of [
-         [1366, 768, "CAT"],
-         [1920, 1080, "DOG"],
-         [360, 640, "BUNNY"],
-         [683, 384, "GOOGLY_EYES"],
+      for (const [width, height] of [
+         [1366, 768],
+         [1920, 1080],
+         [360, 640],
+         [683, 384],
       ] as const) {
          await page.setViewportSize({ width, height });
-         await page.evaluate(
-            (m) => localStorage.setItem("hmt:wrapped:mascot_preference", m),
-            mascot
-         );
+
          await open();
          await page.evaluate(() => document.fonts.ready);
          await key("Shift+Tab");
@@ -163,7 +160,12 @@ async function run() {
          await expect(art).toHaveAttribute("data-scene", "opening");
          await close();
          console.log(
-            width + "×" + height + " · all 15 scenes, replay and canvas passed"
+            width +
+               "×" +
+               height +
+               " · all " +
+               list.data.length +
+               " scenes, replay and canvas passed"
          );
       }
       await page.setViewportSize({ width: 360, height: 740 });

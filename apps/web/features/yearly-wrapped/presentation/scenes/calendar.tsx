@@ -8,7 +8,6 @@ import {
    gold,
    ink,
    progress,
-   dark,
 } from "./primitives";
 
 const Cell = memo(function Cell({
@@ -27,14 +26,7 @@ const Cell = memo(function Cell({
    focus: boolean;
 }) {
    const level = cell.level;
-   const color =
-      level === "leave"
-         ? ink
-         : level === "outside"
-           ? line
-           : level
-             ? gold
-             : line;
+   const color = typeof level === "number" && level ? gold : line;
    return (
       <g transform={`translate(${x} ${y})`}>
          <title>{cell.description}</title>
@@ -55,13 +47,6 @@ const Cell = memo(function Cell({
             stroke={focus ? ink : "none"}
             strokeWidth={Math.min(size * 0.25, 2)}
          />
-         {level === "leave" && (
-            <path
-               d={`M0 ${size} L${size} 0`}
-               stroke={dark}
-               strokeWidth={size * 0.28}
-            />
-         )}
       </g>
    );
 });
@@ -169,7 +154,7 @@ export function Heatmap({ s, m, t }: Frame<"heatmap">) {
             h={m ? 250 : 350}
          />
          <g
-            transform={`translate(${center} ${m ? 448 : 535}) scale(${m ? 0.64 : 1})`}
+            transform={`translate(${center + (m ? 45 : 70)} ${m ? 448 : 535}) scale(${m ? 0.64 : 1})`}
          >
             <Text x={-212} y={0} size={21}>
                Less
@@ -192,10 +177,6 @@ export function Heatmap({ s, m, t }: Frame<"heatmap">) {
             <rect x={3} y={-9} width={18} height={18} rx={4} fill={line} />
             <Text x={62} y={0} size={21}>
                No log
-            </Text>
-            <path d="M110 9l18 -18" stroke={ink} strokeWidth={5} />
-            <Text x={164} y={0} size={21}>
-               Leave
             </Text>
          </g>
          <Text x={center} y={m ? 474 : 575} size={m ? 13 : 18} fill={muted}>

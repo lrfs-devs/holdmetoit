@@ -1,9 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { WrappedMascot } from "@/features/wrapped/presentation/wrapped-mascot";
-import type {
-   WrappedMascotVariant,
-   WrappedMascotMood,
-} from "@/features/wrapped/domain/wrapped-mascot.types";
+
 import type { Scene, SceneId } from "../../domain/scene.types";
 
 export const ink = "var(--color-text-primary)",
@@ -119,35 +115,49 @@ export function Star({
       />
    );
 }
-export function Mascot({
-   variant,
-   mood,
+export function Portrait({
+   s,
    x,
    y,
    w,
 }: {
-   variant: WrappedMascotVariant;
-   mood: WrappedMascotMood;
+   s: { name: string; portrait?: string };
    x: number;
    y: number;
    w: number;
 }) {
+   const initial =
+      new Intl.Segmenter().segment(s.name.trim())[Symbol.iterator]().next()
+         .value?.segment ?? "Y";
    return (
-      <svg
-         x={x - w / 2}
-         y={y - w * 0.425}
-         width={w}
-         height={w * 0.85}
-         overflow="visible"
-      >
-         <WrappedMascot
-            variant={variant}
-            mood={mood}
-            trackingDisabled
-            forceReducedMotion
-            svgOnly
+      <g>
+         <circle cx={x} cy={y} r={w * 0.59} fill={gold} fillOpacity={0.1} />
+         <circle
+            cx={x}
+            cy={y}
+            r={w * 0.53}
+            fill={dark}
+            stroke={gold}
+            strokeWidth={w * 0.021}
          />
-      </svg>
+         {s.portrait ? (
+            <image
+               href={s.portrait}
+               x={x - w / 2}
+               y={y - w / 2}
+               width={w}
+               height={w}
+               style={{
+                  clipPath: "circle(50% at center)",
+                  transformBox: "fill-box",
+               }}
+            />
+         ) : (
+            <Text x={x} y={y} size={w * 0.47} fill={gold}>
+               {initial}
+            </Text>
+         )}
+      </g>
    );
 }
 export function Heading({ children, m }: { children: string; m: boolean }) {

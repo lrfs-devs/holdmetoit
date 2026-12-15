@@ -58,7 +58,7 @@ export function storyFixture(
          edition: config,
          revision: 1,
          ownerName: ownerProfile.displayName,
-         mascot: "GOOGLY_EYES",
+         ownerImage: ownerProfile.image,
          community: visibleCommunity(report.community),
          facts: displayFacts(
             facts,

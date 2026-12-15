@@ -24,16 +24,12 @@ export function calendar(days: Day[], bestDate: string): Month[] {
             const day = dated.get(key);
             const level = !day
                ? "outside"
-               : day.state === "leave"
-                 ? "leave"
-                 : getHeatmapIntensityLevel(day.seconds);
+               : getHeatmapIntensityLevel(day.seconds);
             const label = !day
                ? "Outside coverage"
-               : day.state === "leave"
-                 ? "Leave"
-                 : day.seconds
-                   ? formatSecondsToClock(day.seconds)
-                   : "No log";
+               : day.seconds
+                 ? formatSecondsToClock(day.seconds)
+                 : "No log";
             return {
                day: i + 1,
                column: Math.floor((first.getUTCDay() + i) / 7),

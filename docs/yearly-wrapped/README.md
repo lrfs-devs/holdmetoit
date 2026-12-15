@@ -155,7 +155,7 @@ const dismissed = await dismissMyWrappedPromotion(2026, owner);
 
 Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. The launcher passes its expected account as a guard on reads, exports and dismissal. A mismatch denies the operation. Only the session selects the owner. There is no role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-23 18:30 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
 
-Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the verified shared count survives. Event keys are remapped locally, peer URLs are omitted and small communities return null. The server supplies the default mascot because the preference lives in browser storage.
+Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the verified shared count survives. Event keys are remapped locally, peer URLs are omitted and small communities return null. The owner’s current profile image travels in the replay response only. No URL is stored in the frozen facts.
 
 LogRocket filters Next action requests and Flight responses across the application because actions share page URLs. The player dialog also carries `data-private` and LogRocket hides the entire `[data-yearly-wrapped]` subtree. Keep facts out of analytics, client storage and shared caches.
 
@@ -177,25 +177,27 @@ if (story.kind === "ready") {
 }
 ```
 
-The viewer ID keys the client instance and checks the current session. It never selects whose story to read. The signed-in owner comes from the server session. The launcher reads the existing local mascot preference without writing it. A session check runs before showing the story, on focus, on a return to the tab and on NextAuth broadcasts. Expiry, a changed session or failure removes the artwork and its accessible summary. Closing unmounts the dialog, cancels callbacks and restores focus.
+The viewer ID keys the client instance and checks the current session. It never selects whose story to read. The signed-in owner comes from the server session. The launcher leaves Challenge Wrapped preferences untouched. A session check runs before showing the story, on focus, on a return to the tab and on NextAuth broadcasts. Expiry, a changed session or failure removes the artwork and its accessible summary. If a session check temporarily hides the player while a control has focus, a successful check restores keyboard focus to that control. Closing unmounts the dialog, cancels callbacks and restores focus.
 
 | State or input              | Behavior                                                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Closed → Play               | Show a skeleton. Read again on each open. Ignore late responses after unmount.                                                     |
 | Empty, unavailable or retry | Offer a link to Home for an empty archive. Denied, unsupported or failed reads show a retry without previous facts.                |
-| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 15-scene story takes 74 seconds before the finale. |
+| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 14-scene story takes 70 seconds before the finale. |
 | Space or Pause              | Keep the current frame. Space on a button activates that button. Hiding a tab pauses until explicit resume.                        |
-| Arrows, Back, Next or Skip  | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                           |
+| Arrows, Back or Next        | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                           |
 | Reduced motion              | Start in manual mode with complete frames. Play opts into timed transitions with motion still suppressed.                          |
 | Finale, Replay or Escape    | Hold the finale after two seconds. Replay starts the same edition at scene one. Escape closes.                                     |
 
 ### Story rules and reuse
 
-`domain/story.ts` selects the v1 template and emits a discriminated union with only the inputs each scene needs. Preserve that renderer for old editions. The calendar keeps the member's covered months, distinguishes outside coverage, leave and missing logs, and uses the existing intensity thresholds. The peak chart uses seven calendar days. Record tiles add the exact best clock and dated run when both are available. Recovery requires a matching settled event, a positive gap and a credited finish at or above target. Tied partners share the spotlight, with at most three names or neutral icons. Only a confirmed unpardoned count permits the private joke.
+`domain/story.ts` selects the v1 template and emits a discriminated union with only the inputs each scene needs. Preserve that renderer for old editions. The calendar keeps the member's covered months, dims dates outside coverage, labels all covered zero-credit dates No log, and uses the existing intensity thresholds. The peak chart uses seven calendar days. Record tiles add the exact best clock and dated run when both are available. Recovery requires a matching settled event, a positive gap and a credited finish at or above target. Tied partners share the spotlight, with at most three names or neutral icons. Punishment counts never generate a scene.
 
-`domain/personality.ts` takes the first match in this order. One or two days gives First Chapter, two recoveries gives Comeback Kid, a seven-day run gives Steady Spark, three targets gives Goal Getter, three events with one teammate gives Study Buddy, and remaining positive histories get Pathfinder. Zero activity bypasses selection. The finale excludes peer names and punishment details.
+`domain/personality.ts` takes the first match in this order. One or two days gives First Chapter, two recoveries gives Comeback Kid, four or more days with at least 60% of credited seconds on UTC weekends gives Weekend Warrior, a tied positive daily maximum gives Double Take, activity in three months gives Three-Month Regular, a seven-day run gives Steady Spark, three targets gives Goal Getter, three events with one teammate gives Study Buddy, and remaining positive histories get Pathfinder. Zero activity bypasses selection. The finale excludes peer names and punishment details.
 
-`SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The shared mascot's optional `svgOnly` mode disables tracking and independent animation. The player uses local vectors and measured text, with no external images.
+`SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The opening, badge and finale use a common portrait. The client requests a static 512px image from the Discord avatar CDN with anonymous CORS and no referrer. It re-encodes the decoded image as a PNG in memory. Unsupported sources, failed decoding, timeout and tainted canvas fall back to a framed monogram. Replay resolves the profile again.
+
+The community scene requires at least three active members and a valid positive total. Its bar uses the exact personal fraction. The spoken and printed percentage uses two decimal places or <0.01% for smaller positive shares. The finale shows the study clock, logged days, longest streak, dated best clock and miniature calendar. A single active day gets one clock and date. The light sweep ends before the static hold.
 
 ### Sound and local downloads
 
@@ -203,13 +205,13 @@ The player owns a single Web Audio controller. Opening the dialog initializes it
 
 Both eight-second loops in `apps/web/public/yearly-wrapped/v1/` are original HoldMeToIt music created for use and redistribution with the app. The generator uses pure oscillators and contains the entire score. There are no third-party samples. To reproduce both files, run `npx tsx scripts/generate-wrapped-music.ts` from `apps/web`. The effects in `audio-cues.ts` use Web Audio oscillators. Audition the mix on speakers and headphones before rollout.
 
-| Playback event        | Effect                                                                                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry or seek         | Cancel old voices, start a new visit and select the destination mix. The warm and bright loops stay synchronized across cards.                        |
-| Play or resume        | Resume the clock from the recorded position. Crossfade over 600 ms for recovery and team cards. Lower the warm loop for roast and growth.             |
-| Milestone             | Fire each registered mark once per visit, including the four timed heatmap ticks. Effects use gain 0.3 and backing uses 0.08 through a shared master. |
-| Pause or hidden tab   | Silence the master, cancel voices and suspend the context. Resume explicitly.                                                                         |
-| Finale, mute or close | Fade both loops to silence in two seconds on the finale. Mute and close immediately stop sources, abort loading and close the context.                |
+| Playback event        | Effect                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Entry or seek         | Cancel old voices, start a new visit and select the destination mix. The warm and bright loops stay synchronized across cards.                         |
+| Play or resume        | Resume the clock from the recorded position. Blend in the rhythm over 600 ms at milestones. Pull back for growth and the badge.                        |
+| Milestone             | Fire each registered mark once per visit, including the two pitched calendar taps. Effects use gain 0.3 and backing uses 0.08 through a shared master. |
+| Pause or hidden tab   | Silence the master, cancel voices and suspend the context. Resume explicitly.                                                                          |
+| Finale, mute or close | Resolve the opening motif over a two-second fade. Mute and close immediately stop sources, abort loading and close the context.                        |
 
 Use the existing private launcher to supply the production reads. The browser gallery substitutes synthetic responses.
 
@@ -222,9 +224,9 @@ Use the existing private launcher to supply the production reads. The browser ga
 />
 ```
 
-`checkSession` must return an unexpired timestamp only for the original owner. Save PNG pauses on the complete frame, including for the private roast. The hook captures the current edition, revision, scene, visit, filtered position and layout. It refreshes owner-only data and checks the session before drawing and again after encoding. A redaction updates the displayed card. If a change arrives during encoding, the encoded file is discarded and Retry uses the revised frame. An unavailable edition, changed sequence or lost session removes the story. Navigating, closing, hiding or switching layouts cancels a pending save.
+`checkSession` must return an unexpired timestamp only for the original owner. Save PNG pauses on the complete frame. The hook captures the current edition, revision, scene, visit, filtered position and layout. It refreshes owner-only data and checks the session before drawing and again after encoding. A redaction updates the displayed card. If a change arrives during encoding, the encoded file is discarded and Retry uses the revised frame. An unavailable edition, changed sequence or lost session removes the story. Navigating, closing, hiding or switching layouts cancels a pending save.
 
-`download-scene.ts` copies only the visible SVG, removes measurement probes and descriptions, resolves theme colors and embeds local Outfit faces. The v1 artwork uses vector stand-ins for avatars. External images and HTML are rejected. A wide card produces 1920×1080 and a narrow card produces 1080×1350. A failed rasterization gets one half-size attempt. The browser downloads a local Blob such as `holdmetoit-2026-08-comeback.png`. Object URLs are revoked. There is no upload, share endpoint, download history, migration or role override. Play resumes from the paused position. Local copies already saved remain with the member after revocation.
+`download-scene.ts` copies only the visible SVG, removes measurement probes and descriptions, resolves theme colors and embeds local Outfit faces. Only inline PNG data is allowed for portraits. External images and HTML are rejected. A wide card produces 1920×1080 and a narrow card produces 1080×1350. A failed rasterization gets one half-size attempt. The browser downloads a local Blob such as `holdmetoit-2026-08-comeback.png`. Object URLs are revoked. There is no upload, share endpoint, download history, migration or role override. Play resumes from the paused position. Local copies already saved remain with the member after revocation.
 
 ### Browser verification with synthetic facts
 
@@ -240,7 +242,7 @@ npx playwright test -c playwright.wrapped.config.ts
 Pop-Location
 ```
 
-Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gallery. The full variant adds a confirmed roast count, tasks and long event titles in the harness. Sparse, anonymous, unavailable and empty cases are exercised by browser or component tests. A preceding production build supplies the local Outfit font. The browser test checks nonblank canvas readback for the calendar, recovery and badge. The standalone Playwright config compares real downloads to the rendered SVG at desktop and 360px widths, exercises save failures and privacy changes, and checks audio lifecycle and silent fallback. It skips the release server and database setup.
+Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gallery. The full variant adds a nonzero punishment count to verify scene omission, tasks and long event titles in the harness. Sparse, anonymous, unavailable and empty cases are exercised by browser or component tests. A preceding production build supplies the local Outfit font. The browser test checks nonblank canvas readback for the calendar, recovery and badge. The standalone Playwright config compares real downloads to the rendered SVG at desktop and 360px widths, exercises save failures and privacy changes, and checks audio lifecycle and silent fallback. It skips the release server and database setup.
 
 ## Home and Profile
 

@@ -9,7 +9,6 @@ import {
    Tiles,
    Team,
    Teammates,
-   Roast,
    Together,
 } from "./scenes/moments";
 import { Text, Star, muted, dark, gold, progress } from "./scenes/primitives";
@@ -36,8 +35,6 @@ function renderV1(s: Scene, m: boolean, t: number) {
          return <Teammates s={s} {...props} />;
       case "team":
          return <Team s={s} {...props} />;
-      case "roast":
-         return <Roast s={s} {...props} />;
       case "growth":
          return <Growth s={s} {...props} />;
       case "personality":

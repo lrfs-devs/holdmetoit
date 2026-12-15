@@ -1,10 +1,20 @@
-import { BookOpen, Flame, Compass, Users, Target, Zap } from "lucide-react";
+import {
+   Sun,
+   CalendarDays,
+   Copy,
+   BookOpen,
+   Flame,
+   Compass,
+   Users,
+   Target,
+   Zap,
+} from "lucide-react";
 import { Calendar } from "./calendar";
 import {
    type Frame,
    Text,
    Star,
-   Mascot,
+   Portrait,
    gold,
    muted,
    mint,
@@ -36,13 +46,7 @@ export function Opening({ s, m, t }: Frame<"opening">) {
                {String(s.year)}
             </Text>
          </g>
-         <Mascot
-            x={center}
-            y={m ? 231 : 188}
-            w={m ? 89 : 146}
-            variant={s.mascot}
-            mood="shy"
-         />
+         <Portrait s={s} x={center} y={m ? 231 : 188} w={m ? 78 : 138} />
          <Text
             x={center}
             y={m ? 313 : 321}
@@ -81,6 +85,9 @@ function Footer({ m, t, caption }: { m: boolean; t: number; caption: string }) {
 }
 
 const badges = {
+   "Weekend Warrior": [Sun, "#ffb278"],
+   "Double Take": [Copy, "#ec9ac2"],
+   "Three-Month Regular": [CalendarDays, "#bdb1ff"],
    "First Chapter": [BookOpen, blue],
    "Comeback Kid": [Zap, gold],
    "Steady Spark": [Flame, "var(--color-feedback-warning-text)"],
@@ -108,13 +115,7 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             />
             <circle r={162} fill={color} fillOpacity={0.13} />
             <g opacity={0.08 + 0.92 * reveal}>
-               <Mascot
-                  variant={s.mascot}
-                  mood={badge.mood}
-                  x={0}
-                  y={-15}
-                  w={202}
-               />
+               <Portrait s={s} x={0} y={-15} w={196} />
                <Star x={-154} y={-89} r={22} color={color} />
                <Star x={130} y={-140} r={12} color={color} />
                <circle cy={145} r={47} fill={color} />
@@ -125,7 +126,15 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             <Text
                x={x}
                y={m ? 319 : 283}
-               size={m ? 37 : 68}
+               size={
+                  badge.title === "Three-Month Regular"
+                     ? m
+                        ? 28
+                        : 51
+                     : m
+                       ? 37
+                       : 68
+               }
                fill={color}
                max={m ? 355 : 646}
                weight={750}
@@ -153,51 +162,71 @@ export function Personality({ s, m, t }: Frame<"personality">) {
 }
 
 export function Finale({ s, m, t }: Frame<"finale">) {
-   const c = m ? 200 : 366,
-      r = m ? 200 : 926;
+   const c = m ? 200 : 600;
+   const sweep = progress(t, 650, 1050);
+   const label = m ? 245 : 690;
    return (
       <>
+         <Portrait s={s} x={m ? 67 : 320} y={m ? 109 : 168} w={m ? 71 : 135} />
          <Text
-            x={m ? 200 : 600}
-            y={m ? 92 : 142}
-            max={m ? 343 : 1010}
-            size={m ? 24 : 44}
-            lines={2}
+            x={label}
+            y={m ? 92 : 139}
+            max={m ? 250 : 555}
+            size={m ? 23 : 42}
+            weight={750}
          >
             {s.name || "Your year"}
          </Text>
-         <g opacity={progress(t, 150, 550)}>
+         <Text x={label} y={m ? 127 : 199} size={m ? 18 : 32} fill={gold}>
+            {s.personality}
+         </Text>
+         <g opacity={progress(t, 100, 450)}>
             <Text
                x={c}
-               y={m ? 166 : 298}
-               size={Math.min(m ? 51 : 106, (m ? 535 : 1000) / s.clock.length)}
-               weight={750}
+               y={m ? 198 : 311}
+               size={Math.min(m ? 52 : 90, (m ? 535 : 1080) / s.clock.length)}
                fill={gold}
+               weight={800}
             >
                {s.clock}
             </Text>
+            {s.streak && (
+               <Text x={c} y={m ? 254 : 398} size={m ? 17 : 29}>
+                  {s.active + " logged   ·   " + s.streak}
+               </Text>
+            )}
+            <Text
+               x={c}
+               y={m ? (s.streak ? 288 : 265) : s.streak ? 444 : 414}
+               size={m ? 17 : 27}
+               fill={muted}
+            >
+               {s.highlight}
+            </Text>
+         </g>
+         <g opacity={progress(t, 450, 470)}>
             <Calendar
                mini
                x={c}
-               y={m ? 248 : 450}
-               w={m ? 332 : 551}
-               h={m ? 91 : 153}
+               y={m ? 365 : 521}
+               w={m ? 332 : 590}
+               h={m ? 100 : 112}
                months={s.months}
                t={Infinity}
             />
          </g>
-         <g opacity={progress(t, 850, 900)}>
-            <Star x={r} y={m ? 314 : 240} r={m ? 11 : 24} />
-            <Text x={r} y={m ? 348 : 318} size={m ? 30 : 49}>
-               {s.personality}
-            </Text>
-            <Text x={r} y={m ? 387 : 396} size={m ? 18 : 30}>
-               {s.active + " logged"}
-            </Text>
-            <Text x={r} y={m ? 414 : 445} size={m ? 17 : 27} fill={muted}>
-               {s.highlight}
-            </Text>
-         </g>
+         {sweep > 0 && sweep < 1 && (
+            <g opacity={0.12 * Math.sin(Math.PI * sweep)}>
+               <path
+                  d={
+                     "M" +
+                     (sweep * c * 2.6 - c * 0.3) +
+                     " 0 l-160 680 h65 l160 -680Z"
+                  }
+                  fill={gold}
+               />
+            </g>
+         )}
          <Footer m={m} caption={s.caption} t={t} />
       </>
    );

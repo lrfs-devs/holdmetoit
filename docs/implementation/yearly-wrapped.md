@@ -16,11 +16,29 @@ Follow the five feature phases below in dependency order. This file supersedes t
 | 4     | Sound design and PNG downloads               | Synchronized audio and faithful local downloads for every scene   |
 | 5     | Home promotion, Profile archive and rollout  | Members discover, replay and retain access to the correct edition |
 
-**Next step.** Complete peer review and CI on PR #343. Before rollout, recheck aggregate evidence using the [operator guide](../yearly-wrapped/README.md). Production migration, publication and enablement remain separate.
+**Next step.** Listen on headphones and phone speakers, confirm CI and finish peer review on PR #343. Before rollout, recheck aggregate evidence using the [operator guide](../yearly-wrapped/README.md). Production migration, publication and enablement remain separate.
 
 **At each handoff.** Check off only verified items. Record the tests run, unresolved risks and next unchecked task in `HANDOFF.md`. Keep the player behind the existing feature flag system. Proposed paths below are relative to `apps/web/features/yearly-wrapped/` unless a repository path is shown. Do not change the existing Challenge Wrapped lifecycle.
 
-### How to resume a phase in a fresh session
+## Pre-merge improvements for PR #343
+
+**2026-12-15 · Implemented after localhost review.** Physical listening checks remain open. The seven changes take precedence over the original Phase 3–5 checklists, which record the first implementation. Keep the December 11 cutoff, frozen scoring rules, owner-only access and Challenge Wrapped unchanged.
+
+- [x] **1. Simplify the heatmap.** Remove the Leave key, slash, tooltip and spoken category from the player, finale and PNGs. Render covered dates without credited time as No log. Preserve intensity for positive days and dim dates outside coverage. Keep leave exclusions in the underlying calculations.
+- [x] **2. Put the member in the story.** Prefer the signed-in owner’s current Discord profile picture wherever the mascot represented them, including the greeting, personality reveal and finale. Resolve it at replay time. Use a framed monogram if unavailable or unsafe to embed. Test failed loads and PNG export without exposing an avatar URL in frozen facts.
+- [x] **3. Retire the punishment PFP slide.** Remove the side-quest joke for everyone, including members with recorded punishments. Remove its cue, skip control and export path. Verify contiguous progress, navigation and download numbering with a previously eligible fixture.
+- [x] **4. Show the member’s share of study time.** Compute 100 × personal credited seconds / community credited seconds in the domain layer. Show both clocks, active member count and a labeled proportional bar. For example, 2h out of 80h reads “You contributed 2.50% of all study time.” Round only for display, show <0.01% for tiny positive shares and omit the comparison for zero or privacy-suppressed totals. Make the settled PNG and spoken summary equally informative.
+- [x] **5. Make the finale worth saving.** Frame the portrait in a gold halo beside the name, year and earned tag. Lead with the study clock, then show active days, longest streak and best day with date and duration above a miniature heatmap. For a single day, feature that date once and omit redundant stats. Finish with a short light sweep, settle to a static card and hold. Keep the cutoff legible and controls outside the PNG.
+- [ ] **6. Give the soundtrack a stronger arc.** Start with a warm melodic loop, build a rhythmic layer through milestones and resolve the opening melody in a short finale chord. Try soft pitched calendar taps, a rising comeback cue and a distinct tag reveal. Crossfade cleanly, keep cues audible above the music and avoid repetitive ticks. Listen on headphones and phone speakers. Verify mute, pause, back, replay, tab hiding and silent fallback.
+- [x] **7. Broaden personality tags.** Evaluate specific patterns before broad streak and fallback rules. Try Weekend Warrior (at least 4 active days and 60% of credited seconds on weekends), Three-Month Regular (activity in all three covered months) and Double Take (two distinct best days tied on positive seconds). Give each a distinct icon, accent, line and supporting stat. Preserve a meaningful short-history tag. Compare anonymous tag counts before and after across eligible histories, check for unreachable tags and tune overlapping rules if one label dominates. Lock deterministic tie-breaks and test threshold boundaries and replay consistency.
+
+**Verification.** Edge passed both Home and Profile journeys and 28 playback-to-PNG comparisons at 1366px and 360px. Audio controls and silent fallback passed. A full 360px run found signal in every scene, including through a 300–3400 Hz filter, with no sampled clipping. The context suspended on the finale. Headphones and phone speakers still need a listening pass.
+
+On the read-only December 11 restore, 49 positive histories qualified. Steady Spark moved from 41 to 16. Double Take matched 14 and Three-Month Regular matched 11. Pathfinder stayed at 7 and First Chapter at 1. No history met the Weekend Warrior, Comeback Kid, Goal Getter or Study Buddy thresholds, even before priority filtering. Synthetic tests exercise all nine tags.
+
+**Review follow-up.** A successful access check restores focus to the previously focused player control. A failed Profile History snapshot can be retried in place or by reselecting the challenge. Regression tests cover both cases. See the handoff for the latest verification results.
+
+## How to resume a phase in a fresh session
 
 1. Read the repository instructions, current handoff, release agreement and the chosen phase. Check Git status and inspect existing files before editing. A proposed path here is a starting point. Reuse an equivalent implementation if one has landed.
 2. Compare the prior phase’s actual types, tests and outputs to the inputs below. Resolve a missing dependency with a focused fix or synthetic fixture. Do not invent historical data or mark an unverified dependency complete.
@@ -76,7 +94,7 @@ Keep the new slice in `apps/web/features/yearly-wrapped/{domain,data,api,present
 | Goals and tasks       | Count positive declared targets met under settled scoring rules. Use challenge-linked weekly tasks only where the task set and completion at lock are verifiable. Omit a percentage for an empty denominator. Do not conflate an hours target with a saved verdict.                                                                                                                                                                                                                                                          |
 | Comeback              | For each fully evidenced locked event with a reached target, build daily credited totals under that event’s rules. Compare cumulative credit to proportional target pace at each eligible day end before finish. Reuse the challenge day and leave rules. Compute gap as max(0, floor(target seconds × elapsed eligible days / total eligible days) − cumulative credit). Choose the largest positive recovered gap, then earliest finish, then stable event ID. Label it “behind pace”, separate from total remaining time. |
 | Teammates             | Group distinct shared locked events by other active member on the same valid team. Exclude self, solo, unassigned and deleted teams. Prefer a shared highlight for ties. Show names/avatars only if the viewer may see that shared roster. Never expose a peer’s private study history.                                                                                                                                                                                                                                      |
-| Team and roast        | Use final standings and `PunishmentRecord` as of cutoff. Tied leaders share first place. No team defeat for solo or unassigned participants. Skip uncertain, excused or pardoned results. No punishment joke for users without a confirmed case.                                                                                                                                                                                                                                                                             |
+| Team and outcomes     | Use final standings and `PunishmentRecord` as of cutoff. Tied leaders share first place. No team defeat for solo or unassigned participants. Skip uncertain, excused or pardoned results. Keep punishment counts out of the story.                                                                                                                                                                                                                                                                                           |
 | Growth                | Require two non-overlapping cohorts of three comparable completed events. Compare seconds per eligible challenge day across first and latest cohorts. Omit percentage growth for a zero baseline. Use a real milestone if the comparison adds little.                                                                                                                                                                                                                                                                        |
 | Community             | Sum the member-day series once per member. Count distinct contributing members. Suppress any tiny breakdown that could disclose another person’s data. Show only whole-community totals and the viewer’s own time.                                                                                                                                                                                                                                                                                                           |
 
@@ -169,7 +187,7 @@ Keep the following cases independent unless explicitly combined. Assert exact va
 | Overlap and cap    | A has 3h and 5h on Dec 8, 16h on Dec 9 with a 14h cap, leave Dec 10 and 1 second Dec 11. B logs 2h and C logs 1h. | A has 68,401s, 3 days, longest run 2, best Dec 9. Community 79,201s across 3 members. A sees 19:00:01.                                    |
 | Boundary           | One second dated Dec 11, 4h dated Dec 12, an edit after cutoff to an earlier row                                  | Only the original cutoff value and the one eligible second count. Never infer an earlier value from the edit alone.                       |
 | Recovery           | The four-day 12h example above                                                                                    | Cumulative hours [1,3,7,12], pace [3,6,9,12], gap 10,800s on day two, one recovery. Replace final 5h with 4h and the recovery disappears. |
-| Ties               | Two teams finish at 10h each. A solo has no team. A pardon exists.                                                | Both teams share first, solo has no team result, pardon adds zero to roast count.                                                         |
+| Ties               | Two teams finish at 10h each. A solo has no team. A pardon exists.                                                | Both teams share first, solo has no team result, pardon adds zero to the unpardoned count.                                                |
 | Growth             | Three two-day events totaling 18h and three two-day events totaling 24h                                           | Daily values 10,800s and 14,400s. With only five events the comparison is null.                                                           |
 | Sparse history     | One 17-minute day, no locked event                                                                                | 1,020s, one active day, one-day run, no weekly peak or outcome claims.                                                                    |
 | Empty and ordering | Zero eligible activity, then a shuffled copy of the overlap fixture                                               | Empty state for the former. Identical ordered facts and community totals for the latter.                                                  |
@@ -281,7 +299,7 @@ type StoryPayload = {
    edition: EditionConfig;
    revision: number;
    ownerName: string;
-   mascot: "GOOGLY_EYES" | "CAT" | "DOG" | "BUNNY";
+   ownerImage?: string | null; // Current profile, resolved for this replay only.
    facts: Omit<MemberFactsV1, "partners"> & { partners: PartnerCard[] };
    community: CommunityV1 | null;
 };
@@ -319,16 +337,16 @@ type YearEntry = { year: number; through: DayKey; revision: number };
 
 In `domain/story.ts`, map owner-safe facts to an ordered list of typed scenes. Give each scene a stable ID, title, visible copy, formatted values, chart or illustration inputs, accessible summary, duration and named animation cues. Derive the list from the edition’s versioned rules. No random copy, client-side refetches for calculations or hard-coded example statistics. Keep presentation components free of scoring math.
 
-Aim for 12–15 scenes and about 60–90 seconds for a full story. Let the evidence determine the length. **Prioritize the animated heatmap, comeback, teammates, personality and finale.** The examples below describe behavior. All displayed numbers must come from the viewer’s edition.
+Aim for 12–14 scenes and about 60–90 seconds for a full story. Let the evidence determine the length. **Prioritize the animated heatmap, comeback, teammates, personality and finale.** The examples below describe behavior. All displayed numbers must come from the viewer’s edition.
 
 #### 01 · Opening · `opening` · 4s
 
 - **Intent and inputs** — Welcome. Use ownerName, year, first covered month and through date.
 - **Example** — “{name}, here’s what we recorded together.”
-- **Layout** — Large year left, greeting and simple mascot right. Stack year above greeting on narrow screens.
+- **Layout** — Large year left, greeting and owner portrait right. Stack year above greeting on narrow screens.
 - **Motion and sound** — Fade in the year, then draw the coverage underline at 0.8s. Soft opening tone.
 - **Fallback** — Use “Your 2026 Wrapped” if the name is absent. Always include the cutoff caption.
-- **PNG** — Year, greeting, mascot and full coverage caption.
+- **PNG** — Year, greeting, owner portrait and full coverage caption.
 
 #### 02 · Time logged · `time` · 5s
 
@@ -353,8 +371,8 @@ Aim for 12–15 scenes and about 60–90 seconds for a full story. Let the evide
 - **Intent and inputs** — Make repeated effort visible. Use days, bestDay, activeDays and longestRun.
 - **Example** — “{n} days with study time recorded.”
 - **Layout** — Use a wide calendar with a right-hand summary and labeled intensity legend. On mobile wrap month blocks into rows with the summary above. Never require horizontal scrolling.
-- **Motion and sound** — Sweep across chronological weeks from 0.4–3s, settle on the best date at 3.5s, then reveal the run. Use at most four spaced ticks.
-- **Fallback** — Dim outside-coverage cells. Use separate leave and no-log symbols. For one recorded day spotlight its date and duration without a streak comparison.
+- **Motion and sound** — Sweep across chronological weeks from 0.4–3s, settle on the best date at 3.5s, then reveal the run. Use two soft pitched taps.
+- **Fallback** — Dim outside-coverage cells. Use one No log style for all covered days without credit. For one recorded day spotlight its date and duration without a streak comparison.
 - **PNG** — Fully lit grid, legend, active count and dated highlight. No reliance on hover.
 
 #### 05 · Peak stretch · `peak` · 5s
@@ -411,14 +429,7 @@ Aim for 12–15 scenes and about 60–90 seconds for a full story. Let the evide
 - **Fallback** — Describe outright wins separately. Skip other, uncertain or unassigned results.
 - **PNG** — Exact event title and win or draw wording.
 
-#### 11 · Private roast · `roast` · 4s
-
-- **Intent and inputs** — Offer a gentle inside joke. Use positive confirmed unpardonedCount.
-- **Example** — “Your Discord PFP had a little side quest.”
-- **Layout** — Use a small mascot peeking around a mock avatar frame with the count below. Keep Skip outside the artwork and always reachable.
-- **Motion and sound** — Quick peek, then still. No alarm, negative sting or increase in volume.
-- **Fallback** — Exclude excused, uncertain and pardoned cases. Omit for zero. Never include reasons, administrator names or punishment photos.
-- **PNG** — Only the joke, visible count and mascot. Save solely on explicit Download PNG.
+<!-- Scene 11 retired. Keep remaining scene IDs stable and number visible slides dynamically. -->
 
 #### 12 · Growth · `growth` · 5s
 
@@ -433,40 +444,40 @@ Aim for 12–15 scenes and about 60–90 seconds for a full story. Let the evide
 
 - **Intent and inputs** — Give the member a recognizable keepsake. Use first matching personality and one supporting fact.
 - **Example** — “{title}” plus the line and evidence defined below
-- **Layout** — Place a minimal mascot badge left of the title and evidence. Put the badge above text on mobile.
+- **Layout** — Place a framed owner portrait left of the title and evidence. Put the badge above text on mobile.
 - **Motion and sound** — Reveal the silhouette at 0.5s, resolve the badge at 2s and show the reason at 3s. One brief chord.
-- **Fallback** — Use First Chapter or Pathfinder where appropriate. A missing mascot falls back to a simple icon.
+- **Fallback** — Use First Chapter or Pathfinder where appropriate. Use initials if the portrait fails.
 - **PNG** — Settled badge, title, warm line and one factual reason. No rarity score.
 
 #### 14 · Community moment · `together` · 5s
 
 - **Intent and inputs** — Connect individual effort to the group. Use community.totalSeconds, community.activeMembers and own totalSeconds.
-- **Example** — “Together we logged {communityClock}. Your part was {ownClock}.”
-- **Layout** — Use a wide anonymous field of dots and two labeled totals. Stack the totals for mobile.
-- **Motion and sound** — Light the group gradually, then highlight one accent at 2s. Lower the backing loop.
+- **Example** — “Together we logged {communityClock}. You contributed {ownClock} ({share}%).”
+- **Layout** — Show the percentage above a proportional bar and two labeled totals. Stack the totals for mobile.
+- **Motion and sound** — Fill the bar to the exact share over 1.5s. Lower the backing loop.
 - **Fallback** — For a suppressed cohort show “Thanks for studying with us” and own time only. No participant names or ranks.
-- **PNG** — Community and personal totals plus active count when allowed. Never include other people’s identities.
+- **PNG** — Community and personal totals, share and active count when allowed. Never include other people’s identities.
 
 #### 15 · Final keepsake · `finale` · hold
 
-- **Intent and inputs** — Leave the viewer with something worth saving. Use year, ownerName, totalSeconds, activeDays, personality, days, through and one supported highlight.
+- **Intent and inputs** — Leave the viewer with something worth saving. Use year, ownerName, totalSeconds, activeDays, personality, days, through, longestRun and bestDay.
 - **Example** — “{name} · {year} on HoldMeToIt”
-- **Layout** — Echo the opening. Place the clock above a miniature heatmap with personality and one highlight alongside. Stack and simplify the grid on mobile.
+- **Layout** — Frame the portrait beside the name and tag. Stack the clock, active days, longest streak and dated best clock above a miniature heatmap.
 - **Motion and sound** — Settle all content within 2s, fade the backing to silence and hold indefinitely. No automatic restart.
-- **Fallback** — Use the first credited date when records are sparse. Exclude roast, punishment details and peer names.
+- **Fallback** — Show just the date and clock for a single day. Exclude punishment details and peer names.
 - **PNG** — All final facts, display name, year and cutoff caption. Replay, close and download remain outside the artwork.
 
 ### 3.2 Build the five signature moments
 
 Implement the five priority scenes first. Then compose the rest from the story table. Use deterministic selectors and copy templates. Always recalculate progress after filtering. Avoid consecutive scenes repeating the same fact.
 
-| Highlight   | Direction                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Heatmap     | Sweep across the actual recorded months. End on a static grid with dates, legend and a readable summary.                                          |
-| Comeback    | Draw the pace line and actual line. Pause at the gap, then reveal the finish. Use labels and line styles as well as color.                        |
-| Teammates   | Bring minimal avatar circles together around the shared count. Use initials or an anonymous group icon when appropriate.                          |
-| Personality | Reuse `wrapped/presentation/wrapped-mascot.tsx` where practical. Vary one icon, accent and expression per badge. No generated artwork per member. |
-| Finale      | Echo the opening motif. Let the big time figure settle over a miniature heatmap. Keep the card on screen until replay or close.                   |
+| Highlight   | Direction                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Heatmap     | Sweep across the actual recorded months. End on a static grid with dates, legend and a readable summary.                        |
+| Comeback    | Draw the pace line and actual line. Pause at the gap, then reveal the finish. Use labels and line styles as well as color.      |
+| Teammates   | Bring minimal avatar circles together around the shared count. Use initials or an anonymous group icon when appropriate.        |
+| Personality | Frame the owner portrait with a distinct icon and accent per tag. No generated artwork per member.                              |
+| Finale      | Echo the opening motif. Let the big time figure settle over a miniature heatmap. Keep the card on screen until replay or close. |
 
 For one logged day, try greeting → credited time → first day highlight → First Chapter → community → finale. For a solo history, remove teammate and team moments. If a skip leaves only one meaningful fact, combine scenes. No filler, zero-filled annual calendar, or implication that life outside the platform was idle.
 
@@ -480,21 +491,24 @@ For one logged day, try greeting → credited time → first day highlight → F
 
 - Keep `presentation/yearly-wrapped-player.tsx` responsible for controls and focus. Put individual scene renderers under `presentation/scenes/`. Separate the artwork from the surrounding control bar so it can be rendered as a still.
 - Model loading, empty, error, playing, paused, finished and closed states. Previous and next cancel old timers, clamp navigation to valid indices and reset the new scene’s elapsed time. Replay starts at the beginning. Close cancels callbacks and clears session-specific data.
-- Use arrow keys, Space, Escape, labeled buttons and touch controls. Give the dialog an accessible name, confine keyboard focus while open, and announce the current scene once. Avoid announcing each counter tick. Under reduced motion, show the settled frame and allow manual advance. The roast can be skipped immediately.
+- Use arrow keys, Space, Escape, labeled buttons and touch controls. Give the dialog an accessible name, confine keyboard focus while open, and announce the current scene once. Avoid announcing each counter tick. Under reduced motion, show the settled frame and allow manual advance.
 - Expose scene-entry, milestone, pause, seek, exit and settled-frame hooks for Phase 4. Never wait for an audio asset to start a scene.
 
 ### 3.4 Personality selector and eligibility tests
 
-Use the first matching rule in order, with no random tie-breaker. Treat each recovery as one distinct qualifying challenge. Use the member’s existing mascot variant with the mood below. Never change the user’s saved preference. For the still frame use `trackingDisabled` and `forceReducedMotion` on `WrappedMascot`.
+Use the first matching rule in order, with no random tie-breaker. Treat each recovery as one distinct qualifying challenge. Keep saved mascot preferences untouched.
 
-| Priority | Condition                                   | Title and sample line                              | Evidence and mood                  |
-| -------- | ------------------------------------------- | -------------------------------------------------- | ---------------------------------- |
-| 1        | 1–2 active days                             | First Chapter · “This is where your story starts.” | First logged date, shy             |
-| 2        | At least 2 recoveries                       | Comeback Kid · “You found a way back on pace.”     | Number of recovered events, hyped  |
-| 3        | Run of at least 7 days                      | Steady Spark · “One day at a time adds up.”        | Longest run, proud                 |
-| 4        | At least 3 verified targets met             | Goal Getter · “You followed through.”              | Targets reached, proud             |
-| 5        | Same teammate in at least 3 verified events | Study Buddy · “You made it a team effort.”         | Shared count only, hover           |
-| 6        | Remaining positive-time histories           | Pathfinder · “You found your own rhythm.”          | Best recorded date and clock, idle |
+| Priority | Condition                                       | Title and sample line                              | Evidence                     |
+| -------- | ----------------------------------------------- | -------------------------------------------------- | ---------------------------- |
+| 1        | 1–2 active days                                 | First Chapter · “This is where your story starts.” | First logged date            |
+| 2        | At least 2 recoveries                           | Comeback Kid · “You found a way back on pace.”     | Number of recovered events   |
+| 3        | At least 4 days and 60% of time on UTC weekends | Weekend Warrior · “You made weekends count.”       | Weekend clock                |
+| 4        | At least two dates tied at the positive maximum | Double Take · “You matched your best day.”         | Count and duration           |
+| 5        | Credited activity in three months               | Three-Month Regular · “You kept coming back.”      | Three active months          |
+| 6        | Run of at least 7 days                          | Steady Spark · “One day at a time adds up.”        | Longest run                  |
+| 7        | At least 3 verified targets met                 | Goal Getter · “You followed through.”              | Targets reached              |
+| 8        | Same teammate in at least 3 verified events     | Study Buddy · “You made it a team effort.”         | Shared count only            |
+| 9        | Remaining positive-time histories               | Pathfinder · “You found your own rhythm.”          | Best recorded date and clock |
 
 Zero activity bypasses personality selection. Assert two versus three days, one versus two recoveries, six versus seven consecutive days, two versus three goals or shared events, and overlapping qualifications. A member with two recoveries and a seven-day run gets Comeback Kid. Changing a peer’s visibility must never change a verified shared count. Cover singular grammar and non-Latin names.
 
@@ -502,9 +516,9 @@ Zero activity bypasses personality selection. Assert two versus three days, one 
 
 - [x] Implement `domain/personality.ts`, `domain/story.ts`, `domain/scene.types.ts`, `presentation/use-story-player.ts`, `presentation/yearly-wrapped-player.tsx` and `presentation/scenes/`. Create one renderer per distinct layout. Share the title, numeric, calendar, chart, badge and footer primitives. Colocate selector, reducer and component tests.
 - [x] Use a discriminated union keyed by the stable scene IDs above. Each scene carries only its required display inputs, timing, accessibility summary and allowed cues. Use a versioned registry keyed by template version. Resolve unsupported versions to a retryable unavailable state, never a redesigned old story.
-- [x] For the full sequence, budget 74 seconds before the finale. Include a 200ms fade-in and a 200ms fade-out within each timed scene. A direction change cancels pending animations before the next frame. Hide controls from exported artwork. If a user pauses halfway, preserve their exact position until resume or explicit download.
+- [x] For the full sequence, budget 70 seconds before the finale. Include a 200ms fade-in and a 200ms fade-out within each timed scene. A direction change cancels pending animations before the next frame. Hide controls from exported artwork. If a user pauses halfway, preserve their exact position until resume or explicit download.
 - [x] Desktop default is a centered 16:9 artwork area with a persistent progress strip above and controls below. Constrain by both available width and viewport height. On narrow layouts below 768px use a 4:5 artboard, with stacked charts and controls wrapping outside it. Use semantic design tokens and high-contrast tabular numerals. Limit visible titles to two lines using a measured safe abbreviation for overflow. Keep full accessible labels.
-- [x] The heatmap uses the existing intensity primitives in `apps/web/features/participant-stats/domain/study-heatmap.ts` only where compatible with the edition window. Do not fill the year with blank months. Distinguish leave, unlogged, outside-coverage and positive intensity with text or pattern. Provide a compact mobile grid for longer editions.
+- [x] The heatmap uses the existing intensity primitives in `apps/web/features/participant-stats/domain/study-heatmap.ts` only where compatible with the edition window. Do not fill the year with blank months. Distinguish unlogged, outside-coverage and positive intensity with text or pattern. Provide a compact mobile grid for longer editions.
 - [x] Before returning the scene list, suppress adjacent duplicate highlights, resolve singular/plural copy, compute progress from emitted scenes, and always retain opening and finale for eligible stories. An owner with one short log can receive opening → time → one-day heatmap → personality → together → finale. Never pad to 12 with empty slides.
 
 | Event                               | Required transition and assertion                                                                                       |
@@ -537,25 +551,25 @@ Zero activity bypasses personality selection. Assert two versus three days, one 
 | Opening, total, journey        | Soft entry and a single counter landing             | Quiet, warm loop                        |
 | Heatmap, peak, records         | A small number of spaced ticks and a soft highlight | Same loop, no restart per card          |
 | Commitments, comeback, teams   | Gentle rise at the recovery point or shared reveal  | Crossfade to a slightly brighter loop   |
-| Roast and reflective moments   | Neutral or silent, never a failure buzzer           | Lower the backing level                 |
+| Growth and reflective moments  | Neutral or silent, never a failure buzzer           | Lower the backing level                 |
 | Personality, community, finale | Short reveal chord, then a clean ending             | Resolve and fade out on the final frame |
 
 In `presentation/use-wrapped-audio.ts`, subscribe to the existing player timeline. Initialize on the Play gesture, cancel scheduled cues on skip or close, suspend on pause, and resume from the correct position without replaying past cues. Persist the mute preference without storing personal facts. Document audio provenance and provide a silent fallback for loading, decoding and autoplay failures.
 
 ### 4.2 Save the visible scene
 
-- **Every displayed slide can be downloaded, including the private roast.** One click saves the current card as a PNG with its visible text and art, excluding playback controls. No card builder, format picker, public links or automatic posting. Keep downloads local.
+- **Every displayed slide can be downloaded.** One click saves the current card as a PNG with its visible text and art, excluding playback controls. No card builder, format picker, public links or automatic posting. Keep downloads local.
 
 - Pair scene entry and milestone events with a small set of reusable effects. Limit repeated ticks, fade between a calm and an upbeat backing loop and keep music quieter than cues. Use original or cleared assets, native browser audio, and lazy loading. Ensure there is no sound overlap on rapid navigation. Silent playback must work if audio is blocked.
 - On download, pause and settle the current scene to its readable end frame. Recheck permission for any shared identities, refresh the visible card if redaction is needed, await fonts and images, then export that same composition at high resolution. Keep its aspect ratio. Suggested filename is `holdmetoit-2026-08-comeback.png`. No hidden text, playback chrome, audio or private metadata.
-- Keep the roast private in-app with the same explicit save button. No upload or link creation. Provide an inline retry for export failure. Test actual browser PNGs, including the roast, charts, long names, missing assets and reduced motion.
+- No upload or link creation. Provide an inline retry for export failure. Test actual browser PNGs, including charts, long names, missing assets and reduced motion.
 
 In `presentation/download-scene.ts`, capture the selected scene ID and edition version before asynchronous work. Prevent duplicate saves while pending. Abort if the viewer, edition or active scene changes. Use the same layout and typography as playback, render to an origin-safe canvas with a bounded high-resolution scale, encode a PNG blob and revoke the object URL after use. If an image cannot load, display the same fallback in the player and PNG. Never export stale cached identities if permission refresh fails. Return to the same scene with a clear resume option.
 
 ### 4.3 Audio timing and asset contract
 
 - [x] Define a small cue registry in `presentation/audio-cues.ts` and a single player-owned audio controller in `presentation/use-wrapped-audio.ts`. Keep original or licensed loops under `apps/web/public/yearly-wrapped/v1/` with source and use rights documented. Prefer native Web Audio for short synthesized ticks, chimes and rises. Do not add an audio service.
-- [x] Use two backing loops at most. Start the warm loop on opening, crossfade over 600ms to the brighter loop at the first eligible comeback or team scene, and return to quiet backing for the roast or reflective scenes. Determine the correct loop directly from the new scene on backward navigation. Start the finale fade immediately and reach silence by 2s.
+- [x] Use two backing loops at most. Start the warm loop on opening, crossfade over 600ms to the brighter loop at the first eligible comeback or team scene, and return to quiet backing for reflective scenes. Determine the correct loop directly from the new scene on backward navigation. Start the finale fade immediately and reach silence by 2s.
 - [x] Use separate master, effects and backing gain controls. Start conservatively with effects at 0.3 and backing at 0.08 of normalized source amplitude. Audition and balance before release. Mute both via one remembered setting. Never override browser or system volume.
 - [x] Key scheduled cues by playback instance, scene and cue ID. On pause remember elapsed time. On resume schedule only remaining cues. On replay get a new instance. Test fake clocks at cue boundaries and verify zero remaining sources after unmount. Silent or missing audio must never change scene duration.
 
@@ -565,7 +579,7 @@ In `presentation/download-scene.ts`, capture the selected scene ID and edition v
 - [x] Default output is 1920×1080 for the wide stage and 1080×1350 for the narrow stage. Choose by the currently displayed layout, never ask the user for a format. Use a fixed viewBox and scale without cropping. If export hits memory limits, retry once at half resolution with the same aspect ratio. Preserve the visible background.
 - [x] Resolve permitted images before rendering. Inline only already-authorized same-origin or CORS-readable image data. Use the same drawn fallback for remote failures on screen and in the still. Inline computed token values and available fonts for serialization. Verify text metrics and glyph fallback in a real browser. No arbitrary remote URL proxy or new dependency.
 - [x] On click, capture year, revision, scene ID, index and layout. Pause, refresh permissions, reconcile the visible frame, serialize a clean artwork copy, decode it and use canvas `toBlob` with `image/png`. Abort on a stale request, lost authorization, changed revision or a removed scene. Remove offscreen resources and object URLs on success, failure and unmount.
-- [x] Use the current position in the filtered sequence for the two-digit filename index. Never use display names or task text in filenames. Announce “Preparing image”, then success or an actionable retry. Keep the roast eligible for this same local action.
+- [x] Use the current position in the filtered sequence for the two-digit filename index. Never use display names or task text in filenames. Announce “Preparing image”, then success or an actionable retry.
 - [x] Add `apps/web/e2e/yearly-wrapped-export.spec.ts` with actual browser downloads. Assert PNG signature, dimensions, nonblank content, a single file per action and visual parity against the settled frame. Use mocked clocks and controlled assets for deterministic screenshots. Unit DOM tests alone cannot verify canvas output.
 
 **Scope limit.** No download history, recording, streaming, public sharing API, social composer or additional card layouts.
@@ -573,7 +587,7 @@ In `presentation/download-scene.ts`, capture the selected scene ID and edition v
 ### Phase 4 completion checks
 
 - [x] Verify silent mode, preference persistence, blocked playback, rapid scene changes and repeated replays. No overlapping cues, ticking after close, or music while the tab is hidden.
-- [x] Compare real browser PNGs against every settled scene, including the roast and redacted teammate card. Check fonts, aspect ratio, chart labels, clipping and missing assets on desktop and mobile.
+- [x] Compare real browser PNGs against every settled scene, including the redacted teammate card. Check fonts, aspect ratio, chart labels, clipping and missing assets on desktop and mobile.
 - [x] Simulate permission changes, session expiry, slow images, failed encoding, repeated clicks and close during export. Confirm retry preserves position and that no upload occurs.
 - [x] Hand Phase 5 a fully interactive story with verified sound, complete silent playback and an export test for each scene type.
 
@@ -635,7 +649,7 @@ For the proposed Asia/Kolkata convention, test exact instants below. Store relea
 - [x] Dec 11 is included and Dec 12 is excluded. Test changes after cutoff, overlapping challenges, leave, overrides, locked settings, pardons, withdrawals, ties and cross-year records.
 - [x] The same facts drive every personal and community time figure. A short history produces an encouraging, nonrepetitive story. A full fixture demonstrates all five priority scenes.
 - [x] Verify desktop at 1366×768 and 1920×1080, plus 360px mobile. All navigation, pause, mute, reduced motion and missing-asset recovery work without clipped controls.
-- [x] Every scene, including the roast, saves a readable PNG matching the visible card. No hidden data or controls appear. A failed download offers retry without losing the scene.
+- [x] Every scene saves a readable PNG matching the visible card. No hidden data or controls appear. A failed download offers retry without losing the scene.
 - [x] Verify signed-out and cross-account denial, teammate redaction, loading, empty and error states. Check that one member cannot see another member’s cached edition.
 - [x] Exercise Dec 23/24 and Jan 6/7 boundaries with a test clock. Replay the 2026 edition after a later edition is published. Confirm the existing Challenge Wrapped flow remains unchanged.
 - [x] Before release, pass web typecheck, unit tests, production build and browser journeys. Update feature docs, handoff and changelog with shipped behavior.

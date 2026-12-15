@@ -77,7 +77,7 @@ it("crossfades without restarting, deduplicates marks per visit, cancels delayed
       expect(voice.value.stop).toHaveBeenLastCalledWith();
    event({ type: "resume", id: "comeback", elapsed: 5000 });
    event(cue);
-   enter("roast");
+   enter("growth");
    event(cue);
    expect(ctx.createOscillator).toHaveBeenCalledTimes(3);
    expect(warm.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.35, 9.6);
