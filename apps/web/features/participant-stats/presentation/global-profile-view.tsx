@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { WrappedArchive } from "@/features/yearly-wrapped/presentation/wrapped-archive";
+import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -54,6 +55,7 @@ export interface GlobalProfileViewProps {
    initialChallengeSnapshot?: ParticipantStatsViewModel | null;
    selectedChallengeId?: string;
    isAuthorizedHistory?: boolean;
+   wrappedEnabled?: boolean;
    isOwnProfile?: boolean;
    viewerRole?: string | null;
    initialYptId?: string | null;
@@ -66,6 +68,7 @@ export function GlobalProfileView({
    initialChallengeSnapshot = null,
    selectedChallengeId,
    isAuthorizedHistory = true,
+   wrappedEnabled = false,
    isOwnProfile = false,
    initialYptId,
    isGlobalLeaderboardEnabled = true,
@@ -103,32 +106,72 @@ export function GlobalProfileView({
       }
    };
 
-   // Active tab state
-   const [activeTab, setActiveTab] = useState<
-      "overview" | "history" | "settings"
-   >(() => {
-      const tabParam = searchParams?.get("tab");
-      if (tabParam === "history") return "history";
-      if (tabParam === "settings" && isOwnProfile) return "settings";
-      if (tabParam === "overview") return "overview";
-      if (selectedChallengeId) return "history";
-      return "overview";
-   });
+   // Next synchronizes useSearchParams with pushState and browser back/forward.
+   type Tab = "overview" | "history" | "settings" | "wrapped";
+   const tab = searchParams?.get("tab");
+   const canReplay = isOwnProfile && wrappedEnabled;
+   const activeTab: Tab =
+      tab === "wrapped" && canReplay
+         ? "wrapped"
+         : tab === "settings" && isOwnProfile
+           ? "settings"
+           : tab === "history" ||
+               (!tab &&
+                  selectedChallengeId &&
+                  searchParams?.get("challengeId") === selectedChallengeId)
+             ? "history"
+             : "overview";
 
    // Challenge selection and snapshot state
    const defaultChallengeId =
       selectedChallengeId || challengeHistory[0]?.challengeId || "";
 
-   const [currentChallengeId, setCurrentChallengeId] =
-      useState<string>(defaultChallengeId);
-   const [currentSnapshot, setCurrentSnapshot] =
-      useState<ParticipantStatsViewModel | null>(initialChallengeSnapshot);
-   const [isPending, startTransition] = useTransition();
-   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+   const requested = searchParams?.get("challengeId");
+   const [lastChallenge, setLastChallenge] = useState(defaultChallengeId);
+   const currentChallengeId =
+      challengeHistory.find((item) => item.challengeId === requested)
+         ?.challengeId ?? lastChallenge;
+   const [loaded, setLoaded] = useState<{
+      userId: string;
+      id: string;
+      data?: ParticipantStatsViewModel;
+      error?: string;
+   }>();
+   const fromServer = currentChallengeId === defaultChallengeId;
+   const match =
+      loaded?.userId === user.id && loaded.id === currentChallengeId
+         ? loaded
+         : undefined;
+   const isPending = Boolean(currentChallengeId && !fromServer && !match);
+   const currentSnapshot = fromServer ? initialChallengeSnapshot : match?.data;
+   const snapshotError = fromServer ? undefined : match?.error;
+   useEffect(() => {
+      if (activeTab !== "history" || !isAuthorizedHistory || !isPending) return;
+      let active = true;
+      const key = { userId: user.id, id: currentChallengeId };
+      const fallback = "Failed to load challenge snapshot.";
+      getChallengeSnapshotAction(user.id, currentChallengeId).then(
+         (res) => {
+            if (active)
+               setLoaded(
+                  res.success && res.data
+                     ? { ...key, data: res.data }
+                     : { ...key, error: res.message || fallback }
+               );
+         },
+         () => {
+            if (active) setLoaded({ ...key, error: fallback });
+         }
+      );
+      return () => {
+         active = false;
+      };
+   }, [activeTab, currentChallengeId, isAuthorizedHistory, isPending, user.id]);
 
-   const handleTabChange = (nextTab: "overview" | "history" | "settings") => {
+   const handleTabChange = (nextTab: Tab) => {
+      if (activeTab === "history") setLastChallenge(currentChallengeId);
       if (nextTab === "settings" && !isOwnProfile) return;
-      setActiveTab(nextTab);
+      if (nextTab === "wrapped" && !canReplay) return;
 
       if (typeof window !== "undefined") {
          const url = new URL(window.location.href);
@@ -140,12 +183,12 @@ export function GlobalProfileView({
             url.searchParams.set("tab", nextTab);
             if (nextTab === "history" && currentChallengeId) {
                url.searchParams.set("challengeId", currentChallengeId);
-            } else if (nextTab === "settings") {
+            } else if (nextTab !== "history") {
                url.searchParams.delete("challengeId");
                url.searchParams.delete("view");
             }
          }
-         window.history.replaceState(
+         window.history.pushState(
             null,
             "",
             `${url.pathname}${url.search}${url.hash}`
@@ -154,26 +197,12 @@ export function GlobalProfileView({
    };
 
    const handleChallengeChange = (newChallengeId: string) => {
-      setCurrentChallengeId(newChallengeId);
-      setSnapshotError(null);
-
-      // Update URL query param cleanly
-      const params = new URLSearchParams(searchParams?.toString() ?? "");
-      params.set("challengeId", newChallengeId);
-      params.set("tab", "history");
-      router.replace(`?${params.toString()}`, { scroll: false });
-
-      // Fetch snapshot via server action
-      startTransition(async () => {
-         const res = await getChallengeSnapshotAction(user.id, newChallengeId);
-         if (res.success && res.data) {
-            setCurrentSnapshot(res.data);
-         } else {
-            setSnapshotError(
-               res.message || "Failed to load challenge snapshot."
-            );
-         }
-      });
+      if (loaded?.error) setLoaded(undefined);
+      setLastChallenge(newChallengeId);
+      const url = new URL(window.location.href);
+      url.searchParams.set("challengeId", newChallengeId);
+      url.searchParams.set("tab", "history");
+      window.history.replaceState(null, "", url);
    };
 
    // Formatted join date
@@ -278,7 +307,7 @@ export function GlobalProfileView({
          </div>
 
          {/* 2. Navigation Tabs */}
-         <div className="flex items-center gap-2 border-b border-border-default pb-2">
+         <div className="flex flex-wrap items-center gap-2 border-b border-border-default pb-2">
             <button
                type="button"
                onClick={() => handleTabChange("overview")}
@@ -312,6 +341,21 @@ export function GlobalProfileView({
                )}
             </button>
 
+            {canReplay && (
+               <button
+                  type="button"
+                  onClick={() => handleTabChange("wrapped")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                     activeTab === "wrapped"
+                        ? "bg-surface-elevated text-white border border-border-strong shadow-md"
+                        : "text-text-tertiary hover:text-text-secondary hover:bg-surface-nested/50"
+                  }`}
+                  data-testid="tab-wrapped"
+               >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Wrapped</span>
+               </button>
+            )}
             {isOwnProfile && (
                <button
                   type="button"
@@ -330,6 +374,9 @@ export function GlobalProfileView({
          </div>
 
          {/* 3. TAB CONTENT */}
+         {activeTab === "wrapped" && canReplay && (
+            <WrappedArchive key={user.id} owner={user.id} />
+         )}
 
          {/* TAB 1: OVERVIEW */}
          {activeTab === "overview" && (
@@ -567,7 +614,14 @@ export function GlobalProfileView({
                         <CockpitSkeleton />
                      ) : snapshotError ? (
                         <div className="rounded-2xl border border-feedback-error/30 bg-feedback-error-bg/30 p-6 text-center text-xs text-feedback-error-text">
-                           {snapshotError}
+                           <p role="alert">{snapshotError}</p>
+                           <button
+                              type="button"
+                              className="mt-2 min-h-11 px-4 font-semibold underline underline-offset-4"
+                              onClick={() => setLoaded(undefined)}
+                           >
+                              Retry snapshot
+                           </button>
                         </div>
                      ) : currentSnapshot ? (
                         <ChallengeSnapshot

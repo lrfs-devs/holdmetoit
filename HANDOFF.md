@@ -1,22 +1,31 @@
 # HANDOFF.md — Engineering Operational Relay & Milestone Tracker
 
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
-> **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
-> **Integration/Deploy Branch:** `dev` (latest `91f86f6`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
+> **Repository:** `github.com/lrfs-devs/holdmetoit`\
+> **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-14 (Session 235 — Member x Preset Matrix in Auto Team Modal)
+> **Last Updated:** 2026-12-15 (Yearly Wrapped review)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
 
 ## 1. Current State at a Glance
 
-| Gate                                                         | Result (2026-10-18 — Session 132 + `dev` merge @ `e257d2d`)                                                                                                                                                                                                                                                                                                            |
-| :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`                                          | ✅ 0 errors                                                                                                                                                                                                                                                                                                                                                            |
-| `npm run lint`                                               | ✅ 0 errors (design-token guard: no hex / no primitive access / no legacy aliases)                                                                                                                                                                                                                                                                                     |
-| `npm test`                                                   | ✅ 211 files green (2079/2079 tests passing)                                                                                                                                                                                                                                                                                                                           |
-| `npm run build`                                              | ✅ 18 routes + Edge Middleware compiled (production build clean including `/leaderboard`, `/admin`, `/wallet`, `/pokemon`, `/pokedex`, `/devboard`, `/changelog`)                                                                                                                                                                                                      |
+Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). All seven December 15 changes and both review fixes passed local checks. Confirm the latest CI run and obtain peer approval. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
+
+| Milestone                           | Status                                                                                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.       |
+| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.       |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented.                                               |
+| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                             |
+| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate.      |
+| Yearly Wrapped pre-merge review     | 14 scenes, current portrait, revised calendar, share bar, finale, music and nine tags verified in automated checks. Physical listening pending. |
+
+Earlier platform milestones follow. See the current session below for verification results.
+
+| Milestone                                                    | Earlier status                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phase 0 feature parity (vs `FEATURES.md`)                    | ✅ **100%** — Solo auto-punishment math, uncapped solo capacity, ⚡ Solo Scholar branding, Host Pardon modal (`FEAT-PUN-04`), Punishment Wall (`FEAT-PUN-02`), Solo lifecycle E2E suite; canonical route redirects + edge guard landed from `dev`                                                                                                                      |
 | Phase 0 Milestone Gate 1 (`ROADMAP.md` §3.4)                 | ❌ Not passed: no live pilot challenge has run; Vercel deployment not recorded in the repo                                                                                                                                                                                                                                                                             |
 | Phase 1 (Economy Foundation)                                 | ✅ 100% Shipped & Verified: Wallets, immutable append-only ledger, study rewards (100 coins/hr with fractional carry), available vs. reserved balance tracking                                                                                                                                                                                                         |
@@ -28,6 +37,8 @@
 | Phase 6 (ypt-js Integration & Automated Study Sync)          | ✅ 100% Shipped & Verified (Session 137 rework): a shared YPT **service account** (`YPT_EMAIL`/`YPT_PASSWORD`/`YPT_GROUP_IDS`) reads the group roster; users pick their own account from the list (no email/password), DEV-only approval, and **no per-user tokens**. Live study-hour sync (1 coin / 36s, fractional carry) now runs through the service account.      |
 
 ### 1.1 Live Routes
+
+The preview route `/wrapped/2026` requires the current owner session and `yearly_wrapped_v1`. The action enforces release time. See the [synthetic browser instructions](docs/yearly-wrapped/README.md#browser-verification-with-synthetic-facts).
 
 | Route                                         | Purpose                                                                                                                                                                            | Access                                                   |
 | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
@@ -154,44 +165,55 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **Current branch:** `cc/auto-team-creation-https-github`.
+> **EXACT NEXT STEP (For Incoming Agent):**
 >
-> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up; the merge with `dev` through `91f86f6` is resolved and validated.
-> **NEXT:** Commit the resolved merge, then push this branch. Keep the broader V1 15-hour cap and host workbench marked as planned unless explicitly brought into scope.
+> Listen to the [revised Wrapped soundtrack](docs/implementation/yearly-wrapped.md#pre-merge-improvements-for-pr-343) on headphones and phone speakers. Check the latest CI run and obtain peer approval on PR #343 before merging into dev. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
+>
+> Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
+>
+> **DS PROGRAM TRACK (separate from the product gate above):**
+> Continue design-system Phase D/E — see `docs/design-system/README.md` §6.1–6.2.
+> Order: ✅ DevBoard `Tabs` · ✅ `Label` (67) → **next:** `Skeleton` (~20) →
+> `ScrollArea` (9) / `Avatar` (31, decide `next/image`) / `Separator` (3) / `Progress` (1)
+> → per-page 9-state coverage → a11y/360px/motion sweeps → DevBoard "Design" styleguide.
+>
+> **TASKER TRACK (Session 163):** register commands in the dev guild
+> (`npm run deploy:tasker-commands -- --guild <id>`), smoke-test `/task`, `/category`, `/help`,
+> `/yapperize`, then review the `TASKER_SOURCE_DATABASE_URL` dry run before applying the
+> legacy task backfill. Archive `~/Projects/tasker` only after parity is confirmed.
 
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-> Retain only the five most recent active sessions below; older history is summarized after them.
+### 2026-12-15 — Final review and verification (#101)
 
-### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets, GH #331)
+- Reproduced both remaining review findings and added regression coverage. Profile History now offers Retry snapshot and clears errors on reselection. Focus returns to the previously focused player control after access revalidation.
+- Applied the Wrapped migration on a clean local database based on dev. Typecheck, production build, 3,224 web tests in 303 files, 23 application journeys and 8 standalone Edge tests passed. Web lint reported 11 existing warnings and zero errors. The local database was stopped.
+- A 360px playback through the full story measured signal in all 14 scenes, including through a 300–3400 Hz filter. No sampled clipping. Audio suspended on the held finale. Headphone and physical speaker checks remain open.
 
-- **Changes:** Weekly target entry accepts decimal values with `.` or `,`, rounds to integer seconds, previews canonical `HH:MM:SS`, and retains server-side bounds validation. Regression tests and docs were updated; no migration.
-- **Verification at the time:** Tests, typecheck, and lint passed; that session could not build because its shell lacked database URL variables. The current Session 233 build is now verified with the local database environment.
+### 2026-12-15 — Yearly Wrapped pre-merge changes (#101)
 
-### Session 231 — 2026-12-09 (Auto Team Creation, GH #160 / KAN-22)
+- Implemented all seven changes. The full sequence now lasts 70 seconds plus the hold. Current owner portraits are re-encoded locally with a monogram fallback. No scoring, cutoff, feature flag or Challenge Wrapped changes.
+- The checksum-verified read-only restore yielded 49 eligible histories. Steady Spark fell from 41 to 16. The plan records all anonymous counts. The temporary snapshot database was dropped and the local server stopped. Automatic review blocked recursive removal of the temporary cluster and ignored E2E copy.
+- Web typecheck, targeted lint, production build, 94 focused tests and all 3,224 tests in 303 files passed after correcting the missing image field in the fixture. Edge passed both Home and Profile journeys at 360px and 1366px using a separate source copy to preserve the running dev server. Seven standalone tests passed, including 28 PNG comparisons, audio lifecycle and silent fallback. Four gallery sizes passed. No production changes.
 
-- **Changes:** Added the pure auto-team planner, admin-gated server actions, transactional roster assignment with stale-plan/capacity checks and audit events, hero entry point, modal, tests, and feature docs. Team vs Team offers up to three presets; Duos pair by the original declared-target ordering; Solos are unsupported.
-- **Commits:** `42591fc` (domain/data/actions) and `ed5b72c` (presentation/docs).
+### 2026-12-15 — Yearly Wrapped follow-up (#101)
 
-### Session 232 — 2026-12-09 (Auto-Team Roster Comparison UI)
+- Addressed 14 review findings on PR #343. Bound actions to the expected session owner, protected playback during focus checks, restored retry and history navigation, and corrected expired dismissal and paused unmute. Shared peak-week computation now verifies replay. Off-window credits suppress uncertain results. The operator CLI writes audits only on the explicit transaction and preserves the original failure.
+- Web typecheck, targeted lint, production build, all 3,220 tests in 302 files (five workers, 30s timeouts, disposable PostgreSQL 16), all eight Wrapped Edge tests and the four-size gallery passed. The production-mode synthetic CLI succeeded without application database URLs. A new test initially assumed a fixed scene count and now checks playback directly. Existing profile metadata and tooling warnings remain. Stopped the disposable server. No production changes.
 
-- **Changes:** Preset cards became horizontally comparable roster columns with participant and team target clocks; dialog sizing and tests/docs/changelog were updated.
-- **Verification:** `npm run typecheck:web`, all 3,043 web tests, build, and lint passed (0 lint errors, 11 existing warnings).
-- **Working state:** UI follow-up was committed as `0ae2eb3`; the earlier note that it remained uncommitted was stale.
+### 2026-12-14 — Yearly Wrapped integration (#101)
 
-### Session 233 — 2026-12-13 (Caliber-Based Auto-Team Balancing)
+- Integrated dev through afe1d63, including the auto-team preset matrix, roster audit improvements and capacity fixes from #342. Preserved both changelog entries. Verified task counts now survive scoring uncertainty from positive leave rows.
+- Reviewed edition writes, access checks, discovery, playback and export. The leave regression failed before the fix and passed after it. Prisma validation and generation passed. Applied the actual migration to a disposable PostgreSQL 16 database using the dev schema as a baseline. No production changes.
+- Web typecheck, production build, lint (11 existing warnings), all 3,212 tests in 302 files (five workers, 30s timeouts, including PostgreSQL), all 29 Edge Playwright tests and the four-size gallery passed. Existing hydration and profile metadata warnings remain. No physical device or live cohort testing. Stopped the temporary database.
 
-- **Changes:** Added pure 60/40 caliber scoring from declared daily targets and the latest three eligible finalized battles; caps, zero-log days, no-history fallback, and a batched filtered history query are covered. The modal shows targets, averages, battle counts, and expandable history without nested interactive elements. Updated tests and docs; no schema migration.
-- **Local seed:** Added 40 synthetic unassigned members with generated names and 7–28h weekly targets to challenge `cmxg2kc1q0000edsb6nf4yh2l` in local `holdmetoit6`; no Discord IDs or history logs.
-- **Verification:** Targeted tests 24 passed; typecheck passed; full web tests 286 files / 3,049 tests passed; build passed; lint 0 errors / 11 existing warnings; `git diff --check` passed.
-- **Working state:** `apps/web/next-env.d.ts` has an unrelated local diff importing `.next/dev` route types and is excluded from this feature commit. `bun.lock` is absent and its original contents are unavailable; no replacement was generated.
+### 2026-12-14 — Yearly Wrapped, Phase 5 (#101)
 
-### Session 235 — 2026-12-14 (Member x Preset Matrix in Auto Team Modal)
+- Preserved uncommitted work on `krish`. Added server-gated Home promotion, optimistic dismissal, private archive, session rechecks and a shared launcher that defers artwork until the user plays a story. No production changes.
+- Edge passed the 360px Home → PNG → dismissal → Profile journey on isolated PostgreSQL 16 with a Los Angeles browser and simulated 2027 launch. Verified second-session dismissal, 2026 replay, browser back, non-owner fallback and rollback with both v1 snapshots retained.
+- On Windows, Playwright now invokes the installed Prisma CLI through Node, skips reset for a newly created database and uses the database package’s compiled modules. The standalone lifecycle test needs the migration’s partial index and bounds check in addition to the Prisma schema.
+- Passed web typecheck, targeted lint, production build, all 3,151 web tests (298 files, five workers, 30s timeout), all 29 Playwright tests in Edge and the four-size gallery. J1–J6 use mocks. An initial unbounded run timed out in a task test and read a stale archive module mid-edit. A later intermittent cue test now waits for playback and advances every frame callback. Five consecutive player runs and 122 focused checks passed afterward. Existing hydration warnings appeared during other browser journeys. No physical device or live cohort test. The temporary database server was stopped.
 
-- **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
-- **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
-- **Working state:** The Session 235 matrix redesign and review fixes are committed and pushed; the merge from `dev` at `91f86f6` is conflict-resolved and validated. The merge commit and push remain.
-
-> Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.
+Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

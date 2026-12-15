@@ -5,11 +5,51 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-15
+
+### Retry a challenge snapshot [user]
+
+If a challenge fails to load in Profile → History, you can retry it without refreshing the page. Selecting it again also retries the request.
+
+### Yearly Wrapped story and keepsake update [internal]
+
+The gated player now uses the owner’s portrait, adds three personality tags and shows personal study time as a share of eligible community totals. The finale includes a dated best day, streak and miniature calendar. Playback and PNGs omit leave labels and the punishment scene. The soundtrack now builds through milestones and resolves on the final card. Keyboard navigation resumes after an access check.
+
+### Yearly Wrapped review fixes [internal]
+
+The private player checks the original account on every read and export, pauses during access checks and supports retry after interruptions. Browser navigation restores the selected challenge. Verification now checks peak weeks against daily records and omits scores when coverage is incomplete. Operator commands use the selected database without loading application credentials.
+
 ## 2026-12-14
+
+### Your Yearly Wrapped archive [user]
+
+When your edition is available, play it from Home or **Profile → Wrapped**. Save any card as a PNG. Dismissing the Home invitation keeps your story in your private archive.
+
+### Yearly Wrapped sound and PNG downloads [internal]
+
+The private preview now plays optional music and scene cues, remembers mute and saves the current card locally. Downloads recheck access and teammate visibility. The feature remains disabled by default.
+
+### Yearly Wrapped player preview [internal]
+
+Added a private story player with up to 15 scenes, keyboard and touch controls, reduced-motion playback and a replayable final card. The existing feature flag and release date still gate access. No edition has been released.
 
 ### Auto-Team Planning and Roster Audit Improvements [internal]
 
 Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
+
+### Yearly Wrapped verified task counts [internal]
+
+Verified weekly tasks still count when a leave entry makes competitive scores unavailable. Withdrawn participants and events outside the eligible lock window remain excluded.
+
+## 2026-12-13
+
+### Private Yearly Wrapped editions [internal]
+
+Added versioned snapshots, audited generation and publication, and owner-only replay, export refresh and promotion dismissal. Teammate names require current shared roster access. The new flag defaults to disabled. No edition has been released.
+
+### Yearly Wrapped statistics and cutoff verification [internal]
+
+Added an offline calculation and verification tool for the 2026 edition through December 11 UTC. It reconciles member and community time across overlapping challenges and checks settled outcomes separately. The verifier rejects re-enrollments that obscure earlier activity and withholds claims when leave, roster or target evidence is uncertain. Member playback remains unpublished.
 
 ## 2026-12-11
 

@@ -391,12 +391,14 @@ describe("HomeCockpitView", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
             user: { id: "user-1", displayName: "Afnan" },
+            promotionYear: 2026,
             wrappedChallenge: mockChallenge,
          })
       );
 
       expect(html).toContain('data-testid="dashboard-wrapped"');
       expect(html).toContain('data-challenge-id="chal-wrapped-1"');
+      expect(html).toContain("Play your 2026 Wrapped");
    });
 
    it("passes personal planning props to CockpitTasksSection when challengeStatus is COMPLETED", () => {

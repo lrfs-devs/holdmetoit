@@ -304,6 +304,10 @@ All features are strictly tagged with their planned deployment phase:
 
 ---
 
+### §8.7 Yearly Wrapped [P1] — gated
+
+Eligible members can start a private annual story from Home during the promotion or from **Profile → Wrapped** after release. The 2026 edition covers recorded activity through December 11 UTC. Home runs December 24 through January 6 inclusive in Asia/Kolkata. Dismissal applies to one account and year across devices. The archive keeps released years newest first with the coverage date, replay and local PNG downloads. Only the owner can view it, including when the viewer is a host. Opening, closing and dismissing Yearly Wrapped leave Challenge Wrapped and feedback untouched. See the [operator guide](docs/yearly-wrapped/README.md).
+
 ## 9. Module Specifications: Discord Broadcaster & Bot
 
 ### §9.1 1-Click Formatted Markdown Summary Copy `[P0]` (Removed)
