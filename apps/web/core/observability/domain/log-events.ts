@@ -71,6 +71,10 @@ export const logEvents = {
    feedbackJiraDispatchFailed: "feedback.jira_dispatch_failed",
    feedbackJiraDispatchSkipped: "feedback.jira_dispatch_skipped",
 
+   friendNotificationSkipped: "friends.notification_skipped",
+   friendNotificationFailed: "friends.notification_failed",
+   friendNotificationTimedOut: "friends.notification_timed_out",
+
    storageUploadFailed: "storage.upload_failed",
    storageCleanupSkipped: "storage.cleanup_skipped",
 

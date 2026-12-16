@@ -46,6 +46,10 @@ vi.mock("next/navigation", () => ({
    useSearchParams: () => mockSearchParams,
 }));
 
+vi.mock("@/features/friends/presentation/friend-button", () => ({
+   FriendButton: () => null,
+}));
+
 vi.mock("../api/global-profile.actions", () => ({
    getChallengeSnapshotAction: vi.fn(),
 }));
@@ -258,8 +262,11 @@ describe("GlobalProfileView", () => {
          <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
       );
 
-      // In overview tab, career cards are still visible
-      expect(html).toContain("Lifetime Career Statistics");
+      // Only the public surface remains (#145)
+      expect(html).toContain("Only friends can see the rest");
+      expect(html).toContain("Challenges completed");
+      expect(html).not.toContain("Lifetime Career Statistics");
+      expect(html).not.toContain("Latest Challenge Participation");
    });
 
    it("renders Share Profile button in header card", () => {

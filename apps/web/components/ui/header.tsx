@@ -250,6 +250,16 @@ export function AppHeader({
                   )}
                </Link>
 
+               {user && (
+                  <Link
+                     href="/friends"
+                     data-testid="friends-nav-link"
+                     className="text-xs sm:text-sm font-medium text-nav-text hover:text-nav-active transition-colors border-l border-border-default pl-2 sm:pl-3 shrink-0"
+                  >
+                     Friends
+                  </Link>
+               )}
+
                {showWalletNav && (
                   <Link
                      href="/wallet"

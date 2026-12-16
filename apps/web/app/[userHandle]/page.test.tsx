@@ -28,9 +28,13 @@ vi.mock("@/features/participant-stats/data/global-profile.repository", () => ({
    getChallengeSnapshotForUser: vi.fn(),
 }));
 
-vi.mock("@/features/participant-stats/domain/profile-privacy", () => ({
-   canViewFullProfileHistory: vi.fn(),
-}));
+vi.mock(
+   "@/features/participant-stats/domain/profile-privacy",
+   async (importOriginal) => ({
+      ...(await importOriginal<typeof privacyDomain>()),
+      canViewFullProfileHistory: vi.fn(),
+   })
+);
 
 vi.mock("@/features/participant-stats/data/profile-privacy.repository", () => ({
    checkAreAcceptedFriends: vi.fn(),
@@ -129,10 +133,7 @@ describe("ScholarProfilePage (/@[userHandle])", () => {
          });
 
          expect(metadata.title).toBe("@speedy | HoldMeToIt Profile");
-         expect(metadata.description).toContain("20h study");
-         expect(metadata.description).toContain("2-day streak");
-         expect(metadata.description).not.toContain("tasks");
-         expect(metadata.description).not.toContain("Recruit");
+         expect(metadata.description).toBe("⚔️ 1 challenge completed");
          expect(metadata.themeColor).toBe("#f59e0b"); // Gold Scholar
          expect(metadata.openGraph?.title).toBe("@speedy | HoldMeToIt Profile");
          expect((metadata.twitter as any)?.card).toBe("summary");
@@ -140,6 +141,31 @@ describe("ScholarProfilePage (/@[userHandle])", () => {
    });
 
    describe("Page Component", () => {
+      it("never sends private data to a non-friend (#145)", async () => {
+         vi.mocked(auth).mockResolvedValue({
+            user: { id: "usr_viewer", role: "PARTICIPANT" },
+         } as any);
+         vi.mocked(globalProfileRepo.getGlobalUserProfile).mockResolvedValue(
+            mockProfileData as any
+         );
+         vi.mocked(privacyDomain.canViewFullProfileHistory).mockReturnValue(
+            false
+         );
+
+         const element = (await ScholarProfilePage({
+            params: Promise.resolve({ userHandle: "@speedy" }),
+            searchParams: Promise.resolve({ challengeId: "chal_1" }),
+         })) as any;
+
+         expect(element.props.profile.challengeHistory).toEqual([]);
+         expect(element.props.profile.careerStats.pokedexCount).toBe(0);
+         expect(element.props.profile.careerStats.lifetimeStudySeconds).toBe(0);
+         expect(element.props.selectedChallengeId).toBeUndefined();
+         expect(
+            globalProfileRepo.getChallengeSnapshotForUser
+         ).not.toHaveBeenCalled();
+      });
+
       it("calls notFound when handle does not start with @", async () => {
          await ScholarProfilePage({
             params: Promise.resolve({ userHandle: "invalid-route" }),

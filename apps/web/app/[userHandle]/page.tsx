@@ -6,7 +6,10 @@ import {
    getGlobalUserProfile,
    getChallengeSnapshotForUser,
 } from "@/features/participant-stats/data/global-profile.repository";
-import { canViewFullProfileHistory } from "@/features/participant-stats/domain/profile-privacy";
+import {
+   canViewFullProfileHistory,
+   toPublicProfile,
+} from "@/features/participant-stats/domain/profile-privacy";
 import { checkAreAcceptedFriends } from "@/features/participant-stats/data/profile-privacy.repository";
 import { GlobalProfileView } from "@/features/participant-stats/presentation/global-profile-view";
 import type { ParticipantStatsViewModel } from "@/features/participant-stats/domain/participant-stats.types";
@@ -143,15 +146,20 @@ export default async function ScholarProfilePage({
       isAcceptedFriend,
    });
 
+   // Server-side privacy boundary (#145): private fields never reach the client.
+   const visibleProfile = isAuthorizedHistory
+      ? profile
+      : toPublicProfile(profile);
+
    let initialSnapshot: ParticipantStatsViewModel | null = null;
    const requestedChallengeMatch = query.challengeId
-      ? profile.challengeHistory.find(
+      ? visibleProfile.challengeHistory.find(
            (c) => c.challengeId === query.challengeId
         )
       : undefined;
    const selectedChallengeId = requestedChallengeMatch?.challengeId;
    const snapshotChallengeId =
-      selectedChallengeId ?? profile.challengeHistory[0]?.challengeId;
+      selectedChallengeId ?? visibleProfile.challengeHistory[0]?.challengeId;
 
    if (isAuthorizedHistory && snapshotChallengeId) {
       initialSnapshot = await getChallengeSnapshotForUser(
@@ -171,7 +179,9 @@ export default async function ScholarProfilePage({
 
    return (
       <GlobalProfileView
-         profile={profile}
+         // Remount when access changes (e.g. after accepting a request).
+         key={`${targetUserId}:${isAuthorizedHistory}`}
+         profile={visibleProfile}
          initialChallengeSnapshot={initialSnapshot}
          selectedChallengeId={selectedChallengeId}
          isAuthorizedHistory={isAuthorizedHistory}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canViewFullProfileHistory } from "./profile-privacy";
+import { canViewFullProfileHistory, toPublicProfile } from "./profile-privacy";
 
 describe("canViewFullProfileHistory", () => {
    const targetUserId = "user_scholar_1";
@@ -95,5 +95,36 @@ describe("canViewFullProfileHistory", () => {
             isAcceptedFriend: false,
          })
       ).toBe(false);
+   });
+});
+
+describe("toPublicProfile (#145)", () => {
+   const full = {
+      user: { id: "u1", displayName: "A", yptId: "ypt-1", sickModeNote: "flu" },
+      careerStats: {
+         lifetimeStudySeconds: 100,
+         currentStreak: 4,
+         pokedexCount: 9,
+         challengesCompleted: 2,
+         trophyRank: "Gold",
+      },
+      challengeHistory: [{ challengeId: "c1", loggedHours: 5 }],
+      studyActivity: [{ date: "2026-12-01", durationSeconds: 100 }],
+   } as unknown as Parameters<typeof toPublicProfile>[0];
+
+   it("removes private data and keeps the public surface", () => {
+      const result = toPublicProfile(full);
+      expect(result.studyActivity).toEqual([]);
+      expect(result.challengeHistory).toEqual([]);
+      expect(result.careerStats).toMatchObject({
+         lifetimeStudySeconds: 0,
+         currentStreak: 0,
+         pokedexCount: 0,
+         challengesCompleted: 2,
+         trophyRank: "Gold",
+      });
+      expect(result.user.yptId).toBeUndefined();
+      expect(result.user.sickModeNote).toBeUndefined();
+      expect(full.challengeHistory).toHaveLength(1);
    });
 });

@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-16
+
+### Friends and friends-only profile details [user]
+
+You can now add friends from their profile and manage requests, friends and blocks on the new **Friends** page, with a Discord DM for new and accepted requests. Study activity, career stats, Pokémon collection counts and challenge results on a profile are now visible only to you, your friends, and hosts or admins. Others see name, avatar, trophy rank and challenges completed, and shared profile links no longer preview study time or streaks.
+
 ## 2026-12-14
 
 ### Auto-Team Planning and Roster Audit Improvements [internal]

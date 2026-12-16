@@ -74,6 +74,8 @@ model User {
   yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
   platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
   platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
+  friendshipsSent             Friendship[]          @relation("SentFriendships")
+  friendshipsReceived         Friendship[]          @relation("ReceivedFriendships")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -1243,4 +1245,31 @@ model TrophyTransaction {
   @@index([type])
   @@index([sourceType, sourceId])
   @@index([groupId])
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+/// One row per user pair (enforced by Friendship_pair_key, see the migration SQL).
+/// Direction is meaningful: for PENDING/DECLINED, senderId is the requester; for BLOCKED, senderId is the blocker.
+model Friendship {
+  id         String           @id @default(cuid())
+  senderId   String
+  receiverId String
+  status     FriendshipStatus @default(PENDING)
+  /// Set when the receiver declines; drives the 7-day re-request cooldown. Cleared on re-request.
+  declinedAt DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  sender   User @relation("SentFriendships", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedFriendships", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status])
+  @@index([senderId, status])
 }
