@@ -5,14 +5,13 @@ import { z } from "zod";
 import { toClientError } from "@/core/errors";
 import { requireSessionUser } from "@/features/auth/api/require-session";
 import {
-   countPendingOutgoingRequests,
    findFriendshipBetween,
    listAcceptedFriends,
    listBlockedUsers,
    listIncomingRequests,
    listOutgoingRequests,
    userExists,
-   type FriendshipListItem,
+   type FriendshipPage,
 } from "../data/friendship.repository";
 import { performFriendshipAction } from "../data/friendship.service";
 import {
@@ -54,19 +53,38 @@ export type FriendActionResult =
    | { ok: true; outcome: FriendshipOutcome }
    | { ok: false; code: string; message: string; availableAt?: Date };
 
-export interface FriendsOverview {
-   friends: FriendshipListItem[];
-   incoming: FriendshipListItem[];
-   outgoing: FriendshipListItem[];
-   blocked: FriendshipListItem[];
-}
+/** The four lists on the friends page. */
+export type FriendsListKey = "friends" | "incoming" | "outgoing" | "blocked";
+
+/** First page of each list; `nextCursor` says whether more rows exist. */
+export type FriendsOverview = Record<FriendsListKey, FriendshipPage>;
+
+const EMPTY_PAGE: FriendshipPage = { items: [], nextCursor: null };
 
 const EMPTY_OVERVIEW: FriendsOverview = {
-   friends: [],
-   incoming: [],
-   outgoing: [],
-   blocked: [],
+   friends: EMPTY_PAGE,
+   incoming: EMPTY_PAGE,
+   outgoing: EMPTY_PAGE,
+   blocked: EMPTY_PAGE,
 };
+
+const LIST_READERS: Record<
+   FriendsListKey,
+   (
+      userId: string,
+      options?: { cursor?: string | null }
+   ) => Promise<FriendshipPage>
+> = {
+   friends: listAcceptedFriends,
+   incoming: listIncomingRequests,
+   outgoing: listOutgoingRequests,
+   blocked: listBlockedUsers,
+};
+
+const loadMoreSchema = z.object({
+   list: z.enum(["friends", "incoming", "outgoing", "blocked"]),
+   cursor: z.string().min(1).max(128),
+});
 
 const INVALID_INPUT = {
    ok: false,
@@ -160,21 +178,21 @@ export async function sendFriendRequestAction(
       "friends.send",
       input,
       { requireTargetExists: true },
-      async ({ actorId, targetId, now }) => {
-         const pendingOutgoingCount =
-            await countPendingOutgoingRequests(actorId);
-         return performFriendshipAction(
+      ({ actorId, targetId, now }) =>
+         // The pending-request cap is counted inside the transaction (fresh on
+         // every retry) so simultaneous sends cannot all pass at the limit.
+         performFriendshipAction(
             { userId: actorId, otherUserId: targetId },
-            (existing) =>
+            (existing, { pendingOutgoingCount }) =>
                decideSendRequest({
                   requesterId: actorId,
                   targetId,
                   existing,
                   now,
                   pendingOutgoingCount,
-               })
-         );
-      }
+               }),
+            { countPendingOutgoing: true }
+         )
    );
 }
 
@@ -250,15 +268,19 @@ export async function blockUserAction(
 export async function unblockUserAction(
    input: unknown
 ): Promise<FriendActionResult> {
-   return runMutation("friends.unblock", input, {}, ({ actorId, targetId }) =>
-      performFriendshipAction(
-         { userId: actorId, otherUserId: targetId },
-         (existing) => decideUnblock({ actorId, existing })
-      )
+   return runMutation(
+      "friends.unblock",
+      input,
+      {},
+      ({ actorId, targetId, now }) =>
+         performFriendshipAction(
+            { userId: actorId, otherUserId: targetId },
+            (existing) => decideUnblock({ actorId, existing, now })
+         )
    );
 }
 
-/** Everything the friends page needs: friends, incoming, outgoing, blocked. */
+/** Everything the friends page needs: the first page of each list. */
 export async function getFriendsOverviewAction(): Promise<
    | { ok: true; data: FriendsOverview }
    | { ok: false; code: string; message: string; data: FriendsOverview }
@@ -266,14 +288,35 @@ export async function getFriendsOverviewAction(): Promise<
    try {
       const user = await requireSessionUser();
       const [friends, incoming, outgoing, blocked] = await Promise.all([
-         listAcceptedFriends(user.id),
-         listIncomingRequests(user.id),
-         listOutgoingRequests(user.id),
-         listBlockedUsers(user.id),
+         LIST_READERS.friends(user.id),
+         LIST_READERS.incoming(user.id),
+         LIST_READERS.outgoing(user.id),
+         LIST_READERS.blocked(user.id),
       ]);
       return { ok: true, data: { friends, incoming, outgoing, blocked } };
    } catch (error) {
       return { ...toFailure(error, "friends.overview"), data: EMPTY_OVERVIEW };
+   }
+}
+
+/** The next page of one friends-page list, after the `cursor` of the last one. */
+export async function loadMoreFriendsAction(
+   input: unknown
+): Promise<
+   | { ok: true; data: FriendshipPage }
+   | { ok: false; code: string; message: string }
+> {
+   try {
+      const user = await requireSessionUser();
+      const parsed = loadMoreSchema.safeParse(input);
+      if (!parsed.success) return INVALID_INPUT;
+
+      const data = await LIST_READERS[parsed.data.list](user.id, {
+         cursor: parsed.data.cursor,
+      });
+      return { ok: true, data };
+   } catch (error) {
+      return toFailure(error, "friends.loadMore");
    }
 }
 

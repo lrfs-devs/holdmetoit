@@ -12,7 +12,11 @@ import {
    getCooldownEndsAt,
    isAcceptedFriendship,
 } from "./friendship";
-import type { FriendshipRecord, FriendshipStatus } from "./friendship.types";
+import type {
+   FriendshipDecision,
+   FriendshipRecord,
+   FriendshipStatus,
+} from "./friendship.types";
 
 const ALICE = "user_alice";
 const BOB = "user_bob";
@@ -23,9 +27,43 @@ function record(
    status: FriendshipStatus,
    senderId = ALICE,
    receiverId = BOB,
-   declinedAt: Date | null = null
+   declinedAt: Date | null = null,
+   extra: Partial<FriendshipRecord> = {}
 ): FriendshipRecord {
-   return { senderId, receiverId, status, declinedAt };
+   return { senderId, receiverId, status, declinedAt, ...extra };
+}
+
+/** Applies a decision's mutation to an in-memory row, like the repository would. */
+function applyDecision(
+   existing: FriendshipRecord | null,
+   decision: FriendshipDecision
+): FriendshipRecord | null {
+   if (!decision.ok) throw new Error(`denied: ${decision.reason}`);
+   const { mutation } = decision;
+   switch (mutation.type) {
+      case "CREATE":
+         return {
+            senderId: mutation.senderId,
+            receiverId: mutation.receiverId,
+            status: mutation.status,
+            declinedAt: null,
+            reciprocalBlock: false,
+            declinedRequesterId: null,
+         };
+      case "UPDATE":
+         return {
+            senderId: mutation.senderId,
+            receiverId: mutation.receiverId,
+            status: mutation.status,
+            declinedAt: mutation.declinedAt,
+            reciprocalBlock: mutation.reciprocalBlock,
+            declinedRequesterId: mutation.declinedRequesterId,
+         };
+      case "DELETE":
+         return null;
+      case "NOOP":
+         return existing;
+   }
 }
 
 function daysAgo(days: number): Date {
@@ -103,6 +141,8 @@ describe("decideSendRequest", () => {
             receiverId: ALICE,
             status: "ACCEPTED",
             declinedAt: null,
+            reciprocalBlock: false,
+            declinedRequesterId: null,
          },
       });
    });
@@ -165,6 +205,8 @@ describe("decideSendRequest", () => {
                receiverId: BOB,
                status: "PENDING",
                declinedAt: null,
+               reciprocalBlock: false,
+               declinedRequesterId: null,
             },
          });
       });
@@ -196,6 +238,8 @@ describe("decideSendRequest", () => {
                receiverId: ALICE,
                status: "PENDING",
                declinedAt: null,
+               reciprocalBlock: false,
+               declinedRequesterId: null,
             },
          });
       });
@@ -302,6 +346,8 @@ describe("decideAcceptRequest", () => {
             receiverId: BOB,
             status: "ACCEPTED",
             declinedAt: null,
+            reciprocalBlock: false,
+            declinedRequesterId: null,
          },
       });
    });
@@ -355,6 +401,8 @@ describe("decideDeclineRequest", () => {
             receiverId: BOB,
             status: "DECLINED",
             declinedAt: NOW,
+            reciprocalBlock: false,
+            declinedRequesterId: ALICE,
          },
       });
    });
@@ -472,7 +520,6 @@ describe("decideBlock", () => {
       ["a pending request they sent", record("PENDING", ALICE, BOB)],
       ["a pending request they received", record("PENDING", BOB, ALICE)],
       ["an accepted friendship", record("ACCEPTED", BOB, ALICE)],
-      ["a declined request", record("DECLINED", BOB, ALICE, daysAgo(1))],
    ])("rewrites %s so the actor becomes the blocker", (_label, existing) => {
       expect(block(existing)).toEqual({
          ok: true,
@@ -483,6 +530,39 @@ describe("decideBlock", () => {
             receiverId: BOB,
             status: "BLOCKED",
             declinedAt: null,
+            reciprocalBlock: false,
+            declinedRequesterId: null,
+         },
+      });
+   });
+
+   it("keeps the decline deadline when blocking a declined request", () => {
+      // Bob's request was declined by Alice; Alice blocks Bob.
+      const declinedAt = daysAgo(1);
+      expect(block(record("DECLINED", BOB, ALICE, declinedAt))).toEqual({
+         ok: true,
+         outcome: "BLOCKED",
+         mutation: {
+            type: "UPDATE",
+            senderId: ALICE,
+            receiverId: BOB,
+            status: "BLOCKED",
+            declinedAt,
+            reciprocalBlock: false,
+            declinedRequesterId: BOB,
+         },
+      });
+   });
+
+   it("keeps the decline deadline when the declined requester blocks", () => {
+      const declinedAt = daysAgo(1);
+      expect(block(record("DECLINED", ALICE, BOB, declinedAt))).toMatchObject({
+         ok: true,
+         mutation: {
+            senderId: ALICE,
+            status: "BLOCKED",
+            declinedAt,
+            declinedRequesterId: ALICE,
          },
       });
    });
@@ -492,22 +572,39 @@ describe("decideBlock", () => {
          ok: false,
          reason: "ALREADY_BLOCKED",
       });
+      expect(
+         block(
+            record("BLOCKED", BOB, ALICE, null, { reciprocalBlock: true }),
+            ALICE
+         )
+      ).toEqual({ ok: false, reason: "ALREADY_BLOCKED" });
    });
 
-   it("is a silent no-op when the target already blocked the actor", () => {
+   it("stores the second user's block instead of dropping it", () => {
       expect(block(record("BLOCKED", BOB, ALICE))).toEqual({
          ok: true,
-         outcome: "NO_CHANGE",
-         mutation: { type: "NOOP" },
+         outcome: "BLOCKED",
+         mutation: {
+            type: "UPDATE",
+            senderId: BOB,
+            receiverId: ALICE,
+            status: "BLOCKED",
+            declinedAt: null,
+            reciprocalBlock: true,
+            declinedRequesterId: null,
+         },
       });
    });
 });
 
 describe("decideUnblock", () => {
-   const unblock = (existing: FriendshipRecord | null, actorId = ALICE) =>
-      decideUnblock({ actorId, existing });
+   const unblock = (
+      existing: FriendshipRecord | null,
+      actorId = ALICE,
+      now = NOW
+   ) => decideUnblock({ actorId, existing, now });
 
-   it("lets only the blocker unblock (row deleted)", () => {
+   it("lets only a blocker unblock (row deleted when nothing else applies)", () => {
       expect(unblock(record("BLOCKED", ALICE, BOB))).toEqual({
          ok: true,
          outcome: "UNBLOCKED",
@@ -533,6 +630,205 @@ describe("decideUnblock", () => {
          reason: "INVALID_USER",
       });
    });
+
+   describe("when both users blocked each other", () => {
+      const mutual = record("BLOCKED", ALICE, BOB, null, {
+         reciprocalBlock: true,
+      });
+
+      it("the first blocker's unblock leaves only the other user's block", () => {
+         expect(unblock(mutual, ALICE)).toEqual({
+            ok: true,
+            outcome: "UNBLOCKED",
+            mutation: {
+               type: "UPDATE",
+               senderId: BOB,
+               receiverId: ALICE,
+               status: "BLOCKED",
+               declinedAt: null,
+               reciprocalBlock: false,
+               declinedRequesterId: null,
+            },
+         });
+      });
+
+      it("the second blocker's unblock leaves only the first user's block", () => {
+         expect(unblock(mutual, BOB)).toEqual({
+            ok: true,
+            outcome: "UNBLOCKED",
+            mutation: {
+               type: "UPDATE",
+               senderId: ALICE,
+               receiverId: BOB,
+               status: "BLOCKED",
+               declinedAt: null,
+               reciprocalBlock: false,
+               declinedRequesterId: null,
+            },
+         });
+      });
+
+      it("keeps both users restricted until each has unblocked", () => {
+         const afterAlice = applyDecision(mutual, unblock(mutual, ALICE));
+         expect(afterAlice).not.toBeNull();
+         // Alice no longer blocks Bob, but Bob still blocks Alice.
+         expect(unblock(afterAlice, ALICE)).toEqual({
+            ok: false,
+            reason: "NOT_BLOCKED",
+         });
+         expect(
+            decideSendRequest({
+               requesterId: ALICE,
+               targetId: BOB,
+               existing: afterAlice,
+               now: NOW,
+            })
+         ).toEqual({ ok: false, reason: "REQUEST_UNAVAILABLE" });
+         expect(
+            decideSendRequest({
+               requesterId: BOB,
+               targetId: ALICE,
+               existing: afterAlice,
+               now: NOW,
+            })
+         ).toEqual({ ok: false, reason: "BLOCKED_BY_YOU" });
+         expect(applyDecision(afterAlice, unblock(afterAlice, BOB))).toBeNull();
+      });
+   });
+
+   describe("with a running decline cooldown", () => {
+      it("returns the row to DECLINED for the declined requester", () => {
+         // Bob's request was declined; Alice blocked Bob a day later.
+         const declinedAt = daysAgo(2);
+         const blocked = record("BLOCKED", ALICE, BOB, declinedAt, {
+            declinedRequesterId: BOB,
+         });
+         expect(unblock(blocked, ALICE)).toEqual({
+            ok: true,
+            outcome: "UNBLOCKED",
+            mutation: {
+               type: "UPDATE",
+               senderId: BOB,
+               receiverId: ALICE,
+               status: "DECLINED",
+               declinedAt,
+               reciprocalBlock: false,
+               declinedRequesterId: BOB,
+            },
+         });
+      });
+
+      it("deletes the row once the cooldown has passed", () => {
+         const blocked = record("BLOCKED", ALICE, BOB, daysAgo(7), {
+            declinedRequesterId: BOB,
+         });
+         expect(unblock(blocked, ALICE)).toMatchObject({
+            ok: true,
+            mutation: { type: "DELETE" },
+         });
+      });
+   });
+});
+
+describe("decline cooldown across block and unblock", () => {
+   const send = (
+      requesterId: string,
+      targetId: string,
+      existing: FriendshipRecord | null,
+      now = NOW
+   ) => decideSendRequest({ requesterId, targetId, existing, now });
+
+   it("cannot be skipped by blocking and unblocking the decliner", () => {
+      // Bob declines Alice's request.
+      let row = applyDecision(
+         null,
+         decideSendRequest({
+            requesterId: ALICE,
+            targetId: BOB,
+            existing: null,
+            now: NOW,
+         })
+      );
+      row = applyDecision(
+         row,
+         decideDeclineRequest({ actorId: BOB, existing: row, now: NOW })
+      );
+      expect(send(ALICE, BOB, row)).toMatchObject({
+         ok: false,
+         reason: "COOLDOWN_ACTIVE",
+      });
+
+      // Alice blocks Bob, then unblocks him a minute later.
+      row = applyDecision(
+         row,
+         decideBlock({ actorId: ALICE, targetId: BOB, existing: row })
+      );
+      const later = new Date(NOW.getTime() + 60 * 1000);
+      row = applyDecision(
+         row,
+         decideUnblock({ actorId: ALICE, existing: row, now: later })
+      );
+
+      expect(row).not.toBeNull();
+      expect(send(ALICE, BOB, row, later)).toMatchObject({
+         ok: false,
+         reason: "COOLDOWN_ACTIVE",
+         availableAt: getCooldownEndsAt(NOW),
+      });
+   });
+
+   it("still binds the requester when the decliner blocks and unblocks", () => {
+      let row: FriendshipRecord | null = record("DECLINED", ALICE, BOB, NOW, {
+         declinedRequesterId: ALICE,
+      });
+      row = applyDecision(
+         row,
+         decideBlock({ actorId: BOB, targetId: ALICE, existing: row })
+      );
+      row = applyDecision(
+         row,
+         decideUnblock({ actorId: BOB, existing: row, now: NOW })
+      );
+      expect(send(ALICE, BOB, row)).toMatchObject({
+         ok: false,
+         reason: "COOLDOWN_ACTIVE",
+      });
+   });
+
+   it("lets the decliner ask right away, and the requester after expiry", () => {
+      let row: FriendshipRecord | null = record("DECLINED", ALICE, BOB, NOW, {
+         declinedRequesterId: ALICE,
+      });
+      row = applyDecision(
+         row,
+         decideBlock({ actorId: ALICE, targetId: BOB, existing: row })
+      );
+      row = applyDecision(
+         row,
+         decideUnblock({ actorId: ALICE, existing: row, now: NOW })
+      );
+
+      expect(send(BOB, ALICE, row)).toMatchObject({
+         ok: true,
+         outcome: "REQUEST_RESENT",
+      });
+      expect(
+         send(ALICE, BOB, row, new Date(NOW.getTime() + 7 * DAY_MS))
+      ).toMatchObject({ ok: true, outcome: "REQUEST_RESENT" });
+   });
+
+   it("is cleared by a resend, so the next decline starts a fresh wait", () => {
+      const row = record("DECLINED", ALICE, BOB, NOW, {
+         declinedRequesterId: ALICE,
+      });
+      const resent = applyDecision(row, send(BOB, ALICE, row));
+      expect(resent).toMatchObject({
+         status: "PENDING",
+         senderId: BOB,
+         declinedAt: null,
+         declinedRequesterId: null,
+      });
+   });
 });
 
 describe("full lifecycle", () => {
@@ -547,6 +843,7 @@ describe("full lifecycle", () => {
       const unblocked = decideUnblock({
          actorId: ALICE,
          existing: record("BLOCKED", ALICE, BOB),
+         now: NOW,
       });
       expect(unblocked).toMatchObject({
          ok: true,

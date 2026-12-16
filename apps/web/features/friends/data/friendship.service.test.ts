@@ -53,8 +53,20 @@ describe("performFriendshipAction", () => {
       const result = await performFriendshipAction(pair, decide);
 
       expect(result).toBe(allowed);
-      expect(runFriendshipAction).toHaveBeenCalledWith(pair, decide);
+      expect(runFriendshipAction).toHaveBeenCalledWith(pair, decide, undefined);
       expect(notifyFriendshipDecision).toHaveBeenCalledWith(allowed);
+   });
+
+   it("passes the in-transaction read options through to the repository", async () => {
+      vi.mocked(runFriendshipAction).mockResolvedValue(allowed);
+
+      await performFriendshipAction(pair, decide, {
+         countPendingOutgoing: true,
+      });
+
+      expect(runFriendshipAction).toHaveBeenCalledWith(pair, decide, {
+         countPendingOutgoing: true,
+      });
    });
 
    it("notifies only after the transaction has committed", async () => {

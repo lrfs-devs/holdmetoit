@@ -44,6 +44,8 @@ function row(overrides: Partial<FriendshipRow> = {}): FriendshipRow {
       receiverId: BOB,
       status: "PENDING",
       declinedAt: null,
+      declinedRequesterId: null,
+      reciprocalBlock: false,
       createdAt: NOW,
       updatedAt: NOW,
       ...overrides,
@@ -157,6 +159,8 @@ describe("Friendship repository", () => {
             receiverId: ALICE,
             status: "BLOCKED",
             declinedAt: null,
+            reciprocalBlock: true,
+            declinedRequesterId: ALICE,
          });
 
          expect(prisma.friendship.update).toHaveBeenCalledWith({
@@ -166,6 +170,8 @@ describe("Friendship repository", () => {
                receiverId: ALICE,
                status: "BLOCKED",
                declinedAt: null,
+               reciprocalBlock: true,
+               declinedRequesterId: ALICE,
             },
          });
       });
@@ -197,6 +203,8 @@ describe("Friendship repository", () => {
                receiverId: BOB,
                status: "ACCEPTED",
                declinedAt: null,
+               reciprocalBlock: false,
+               declinedRequesterId: null,
             })
          ).rejects.toThrow(/does not exist/);
       });
@@ -212,7 +220,8 @@ describe("Friendship repository", () => {
          const result = await runFriendshipAction(pair, decide);
 
          expect(result).toEqual(allowCreate);
-         expect(decide).toHaveBeenCalledWith(null);
+         expect(decide).toHaveBeenCalledWith(null, { pendingOutgoingCount: 0 });
+         expect(prisma.friendship.count).not.toHaveBeenCalled();
          expect(prisma.friendship.create).toHaveBeenCalledTimes(1);
          expect(prisma.$transaction).toHaveBeenCalledWith(
             expect.any(Function),
@@ -232,11 +241,50 @@ describe("Friendship repository", () => {
          await runFriendshipAction(pair, decide);
 
          expect(decide).toHaveBeenCalledWith(
-            expect.objectContaining({ senderId: ALICE, status: "ACCEPTED" })
+            expect.objectContaining({ senderId: ALICE, status: "ACCEPTED" }),
+            { pendingOutgoingCount: 0 }
          );
          expect(prisma.friendship.deleteMany).toHaveBeenCalledWith({
             where: { id: "fr_1" },
          });
+      });
+
+      it("counts pending requests inside the transaction, fresh on every attempt", async () => {
+         // Attempt 1 sees 24 pending and loses a race (P2034); by attempt 2 the
+         // competing send has committed, so the count is 25.
+         vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
+         vi.mocked(prisma.friendship.count)
+            .mockResolvedValueOnce(24)
+            .mockResolvedValueOnce(25);
+         vi.mocked(prisma.friendship.create).mockRejectedValueOnce(
+            knownError("P2034")
+         );
+         const decide = vi.fn(
+            (
+               _existing: FriendshipRecord | null,
+               { pendingOutgoingCount }: { pendingOutgoingCount: number }
+            ): FriendshipDecision =>
+               pendingOutgoingCount >= 25
+                  ? { ok: false, reason: "TOO_MANY_PENDING" }
+                  : allowCreate
+         );
+
+         const result = await runFriendshipAction(pair, decide, {
+            countPendingOutgoing: true,
+         });
+
+         expect(result).toEqual({ ok: false, reason: "TOO_MANY_PENDING" });
+         expect(decide).toHaveBeenNthCalledWith(1, null, {
+            pendingOutgoingCount: 24,
+         });
+         expect(decide).toHaveBeenNthCalledWith(2, null, {
+            pendingOutgoingCount: 25,
+         });
+         expect(prisma.friendship.count).toHaveBeenCalledTimes(2);
+         expect(prisma.friendship.count).toHaveBeenCalledWith({
+            where: { senderId: ALICE, status: "PENDING" },
+         });
+         expect(prisma.friendship.create).toHaveBeenCalledTimes(1);
       });
 
       it("returns denials without writing anything", async () => {
@@ -262,7 +310,7 @@ describe("Friendship repository", () => {
          );
 
          expect(prisma.friendship.findFirst).not.toHaveBeenCalled();
-         expect(decide).toHaveBeenCalledWith(null);
+         expect(decide).toHaveBeenCalledWith(null, { pendingOutgoingCount: 0 });
       });
 
       it("retries on a unique violation and decides against fresh state", async () => {
@@ -285,6 +333,8 @@ describe("Friendship repository", () => {
                        receiverId: ALICE,
                        status: "ACCEPTED",
                        declinedAt: null,
+                       reciprocalBlock: false,
+                       declinedRequesterId: null,
                     },
                  } satisfies FriendshipDecision)
                : allowCreate
@@ -293,7 +343,9 @@ describe("Friendship repository", () => {
          const result = await runFriendshipAction(pair, decide);
 
          expect(decide).toHaveBeenCalledTimes(2);
-         expect(decide).toHaveBeenNthCalledWith(1, null);
+         expect(decide).toHaveBeenNthCalledWith(1, null, {
+            pendingOutgoingCount: 0,
+         });
          expect(result).toMatchObject({ ok: true, outcome: "AUTO_ACCEPTED" });
          expect(prisma.friendship.update).toHaveBeenCalledTimes(1);
       });
@@ -344,21 +396,23 @@ describe("Friendship repository", () => {
       };
       const bob = { id: BOB, username: "bob", displayName: "Bob", image: null };
 
-      function listRow(senderId: string) {
+      function listRow(senderId: string, id = "fr_1", updatedAt = NOW) {
          return {
-            id: "fr_1",
+            id,
             senderId,
-            updatedAt: NOW,
+            updatedAt,
             sender: senderId === ALICE ? alice : bob,
             receiver: senderId === ALICE ? bob : alice,
          };
       }
 
-      it("returns [] without querying for a blank user id", async () => {
-         expect(await listAcceptedFriends("")).toEqual([]);
-         expect(await listIncomingRequests("")).toEqual([]);
-         expect(await listOutgoingRequests("")).toEqual([]);
-         expect(await listBlockedUsers("")).toEqual([]);
+      const emptyPage = { items: [], nextCursor: null };
+
+      it("returns an empty page without querying for a blank user id", async () => {
+         expect(await listAcceptedFriends("")).toEqual(emptyPage);
+         expect(await listIncomingRequests("")).toEqual(emptyPage);
+         expect(await listOutgoingRequests("")).toEqual(emptyPage);
+         expect(await listBlockedUsers("")).toEqual(emptyPage);
          expect(prisma.friendship.findMany).not.toHaveBeenCalled();
       });
 
@@ -371,23 +425,28 @@ describe("Friendship repository", () => {
          };
          vi.mocked(prisma.friendship.findMany).mockResolvedValue([
             listRow(ALICE), // Alice sent to Bob
-            { ...listRow("user_carol"), sender: carol, receiver: alice }, // Carol sent to Alice
+            {
+               ...listRow("user_carol", "fr_2"),
+               sender: carol,
+               receiver: alice,
+            }, // Carol sent to Alice
          ] as never);
 
          const result = await listAcceptedFriends(ALICE);
 
-         expect(result.map((item) => item.user.id)).toEqual([
+         expect(result.items.map((item) => item.user.id)).toEqual([
             BOB,
             "user_carol",
          ]);
+         expect(result.nextCursor).toBeNull();
          expect(prisma.friendship.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
                where: {
                   status: "ACCEPTED",
                   OR: [{ senderId: ALICE }, { receiverId: ALICE }],
                },
-               orderBy: { updatedAt: "desc" },
-               take: 100,
+               orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+               take: 101,
             })
          );
       });
@@ -399,7 +458,7 @@ describe("Friendship repository", () => {
 
          const result = await listIncomingRequests(ALICE);
 
-         expect(result).toEqual([
+         expect(result.items).toEqual([
             { friendshipId: "fr_1", updatedAt: NOW, user: bob },
          ]);
          expect(prisma.friendship.findMany).toHaveBeenCalledWith(
@@ -416,7 +475,7 @@ describe("Friendship repository", () => {
 
          const result = await listOutgoingRequests(ALICE);
 
-         expect(result[0]?.user).toEqual(bob);
+         expect(result.items[0]?.user).toEqual(bob);
          expect(prisma.friendship.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
                where: { status: "PENDING", senderId: ALICE },
@@ -424,20 +483,114 @@ describe("Friendship repository", () => {
          );
       });
 
-      it("listBlockedUsers only lists blocks the user created", async () => {
+      it("listBlockedUsers lists each block the user holds, as first or second blocker", async () => {
          vi.mocked(prisma.friendship.findMany).mockResolvedValue([
             listRow(ALICE),
+            listRow(BOB, "fr_2"), // Bob blocked first; Alice blocked back
          ] as never);
 
-         const result = await listBlockedUsers(ALICE, 10);
+         const result = await listBlockedUsers(ALICE, { limit: 10 });
 
-         expect(result[0]?.user).toEqual(bob);
+         expect(result.items.map((item) => item.user.id)).toEqual([BOB, BOB]);
          expect(prisma.friendship.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
-               where: { status: "BLOCKED", senderId: ALICE },
-               take: 10,
+               where: {
+                  status: "BLOCKED",
+                  OR: [
+                     { senderId: ALICE },
+                     { receiverId: ALICE, reciprocalBlock: true },
+                  ],
+               },
+               take: 11,
             })
          );
+      });
+
+      describe("pagination", () => {
+         const t1 = new Date("2026-12-16T11:00:00.000Z");
+         const t2 = new Date("2026-12-16T10:00:00.000Z");
+
+         it("keeps the query bounded and reports the next cursor when more rows exist", async () => {
+            // limit 2 -> asks for 3; a third row means another page exists.
+            vi.mocked(prisma.friendship.findMany).mockResolvedValue([
+               listRow(BOB, "fr_3", NOW),
+               listRow(BOB, "fr_2", t1),
+               listRow(BOB, "fr_1", t2),
+            ] as never);
+
+            const page = await listIncomingRequests(ALICE, { limit: 2 });
+
+            expect(prisma.friendship.findMany).toHaveBeenCalledWith(
+               expect.objectContaining({ take: 3 })
+            );
+            expect(page.items.map((item) => item.friendshipId)).toEqual([
+               "fr_3",
+               "fr_2",
+            ]);
+            expect(page.nextCursor).toBe(`${t1.toISOString()}|fr_2`);
+         });
+
+         it("has no next cursor on the last page", async () => {
+            vi.mocked(prisma.friendship.findMany).mockResolvedValue([
+               listRow(BOB, "fr_1", t2),
+            ] as never);
+
+            const page = await listIncomingRequests(ALICE, { limit: 2 });
+
+            expect(page.nextCursor).toBeNull();
+         });
+
+         it("continues after the cursor with a keyset filter, so deleted rows do not break it", async () => {
+            vi.mocked(prisma.friendship.findMany).mockResolvedValue(
+               [] as never
+            );
+
+            await listIncomingRequests(ALICE, {
+               cursor: `${t1.toISOString()}|fr_2`,
+            });
+
+            expect(prisma.friendship.findMany).toHaveBeenCalledWith(
+               expect.objectContaining({
+                  where: {
+                     AND: [
+                        { status: "PENDING", receiverId: ALICE },
+                        {
+                           OR: [
+                              { updatedAt: { lt: t1 } },
+                              { updatedAt: t1, id: { lt: "fr_2" } },
+                           ],
+                        },
+                     ],
+                  },
+               })
+            );
+         });
+
+         it("ignores a malformed cursor and starts from the top", async () => {
+            vi.mocked(prisma.friendship.findMany).mockResolvedValue(
+               [] as never
+            );
+
+            await listIncomingRequests(ALICE, { cursor: "garbage" });
+
+            expect(prisma.friendship.findMany).toHaveBeenCalledWith(
+               expect.objectContaining({
+                  where: { status: "PENDING", receiverId: ALICE },
+               })
+            );
+         });
+
+         it("caps the page size", async () => {
+            vi.mocked(prisma.friendship.findMany).mockResolvedValue(
+               [] as never
+            );
+
+            await listIncomingRequests(ALICE, { limit: 100000 });
+
+            expect(prisma.friendship.findMany).toHaveBeenCalledWith(
+               expect.objectContaining({ take: 201 })
+            );
+         });
       });
    });
 });

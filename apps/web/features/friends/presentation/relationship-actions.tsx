@@ -141,7 +141,12 @@ export function RelationshipActions({
                </>
             );
          case "REQUEST_SENT":
-            return button("Cancel request", cancelFriendRequestAction);
+            return (
+               <>
+                  {button("Cancel request", cancelFriendRequestAction)}
+                  {block()}
+               </>
+            );
          case "REQUEST_RECEIVED":
             return (
                <>
@@ -166,14 +171,17 @@ export function RelationshipActions({
             return button("Unblock", unblockUserAction);
          case "COOLDOWN":
             return (
-               <p className="text-xs text-text-tertiary">
-                  You can send another request after{" "}
-                  {new Date(relationship.availableAt).toLocaleDateString(
-                     "en-US",
-                     { month: "short", day: "numeric" }
-                  )}
-                  .
-               </p>
+               <>
+                  <p className="text-xs text-text-tertiary">
+                     You can send another request after{" "}
+                     {new Date(relationship.availableAt).toLocaleDateString(
+                        "en-US",
+                        { month: "short", day: "numeric" }
+                     )}
+                     .
+                  </p>
+                  {block()}
+               </>
             );
       }
    };

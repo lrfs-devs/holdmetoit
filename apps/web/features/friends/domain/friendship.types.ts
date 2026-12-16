@@ -18,13 +18,23 @@ export type FriendshipStatus = (typeof FRIENDSHIP_STATUSES)[number];
  * Direction is meaningful:
  * - PENDING / DECLINED: `senderId` is the requester.
  * - ACCEPTED: direction is irrelevant (it records who asked first).
- * - BLOCKED: `senderId` is the blocker, `receiverId` is the blocked user.
+ * - BLOCKED: `senderId` is the first blocker. When `reciprocalBlock` is true
+ *   `receiverId` has blocked `senderId` too, so each user's block is stored
+ *   (and removed) independently inside the one row.
+ *
+ * `declinedAt` + `declinedRequesterId` hold the decline cooldown. They survive
+ * a block or unblock so the wait cannot be skipped that way; the requester is
+ * stored separately because a block rewrites `senderId`.
  */
 export interface FriendshipRecord {
    senderId: string;
    receiverId: string;
    status: FriendshipStatus;
    declinedAt: Date | null;
+   /** BLOCKED only: `receiverId` also blocks `senderId`. Absent means false. */
+   reciprocalBlock?: boolean;
+   /** Who the decline cooldown binds. Absent means `senderId`. */
+   declinedRequesterId?: string | null;
 }
 
 /** What the data layer should do to the pair's row. */
@@ -41,6 +51,8 @@ export type FriendshipMutation =
         receiverId: string;
         status: FriendshipStatus;
         declinedAt: Date | null;
+        reciprocalBlock: boolean;
+        declinedRequesterId: string | null;
      }
    | { type: "DELETE" }
    | { type: "NOOP" };

@@ -8,12 +8,12 @@ import {
    declineFriendRequestAction,
    getFriendsOverviewAction,
    getFriendshipStateAction,
+   loadMoreFriendsAction,
    removeFriendAction,
    sendFriendRequestAction,
    unblockUserAction,
 } from "./friendship.actions";
 import {
-   countPendingOutgoingRequests,
    findFriendshipBetween,
    listAcceptedFriends,
    listBlockedUsers,
@@ -37,7 +37,6 @@ vi.mock("../data/friendship.service", () => ({
    performFriendshipAction: vi.fn(),
 }));
 vi.mock("../data/friendship.repository", () => ({
-   countPendingOutgoingRequests: vi.fn(),
    findFriendshipBetween: vi.fn(),
    listAcceptedFriends: vi.fn(),
    listBlockedUsers: vi.fn(),
@@ -65,7 +64,10 @@ const allowed = (outcome = "REQUEST_SENT"): FriendshipDecision =>
       mutation: { type: "NOOP" },
    }) as FriendshipDecision;
 
-type Decide = (existing: FriendshipRecord | null) => FriendshipDecision;
+type Decide = (
+   existing: FriendshipRecord | null,
+   context?: { pendingOutgoingCount: number }
+) => FriendshipDecision;
 
 /** The decider an action handed to performFriendshipAction. */
 function capturedDecider(): Decide {
@@ -78,7 +80,6 @@ describe("friendship actions", () => {
       vi.mocked(requireSessionUser).mockResolvedValue({ id: ALICE } as never);
       vi.mocked(performFriendshipAction).mockResolvedValue(allowed());
       vi.mocked(userExists).mockResolvedValue(true);
-      vi.mocked(countPendingOutgoingRequests).mockResolvedValue(0);
    });
 
    const mutations = [
@@ -98,7 +99,8 @@ describe("friendship actions", () => {
          expect(result).toEqual({ ok: true, outcome: "REQUEST_SENT" });
          expect(performFriendshipAction).toHaveBeenCalledWith(
             { userId: ALICE, otherUserId: BOB },
-            expect.any(Function)
+            expect.any(Function),
+            ...(_name === "send" ? [{ countPendingOutgoing: true }] : [])
          );
          expect(revalidatePath).toHaveBeenCalledWith("/friends");
       });
@@ -108,7 +110,8 @@ describe("friendship actions", () => {
 
          expect(performFriendshipAction).toHaveBeenCalledWith(
             { userId: ALICE, otherUserId: BOB },
-            expect.any(Function)
+            expect.any(Function),
+            ...(_name === "send" ? [{ countPendingOutgoing: true }] : [])
          );
       });
 
@@ -177,35 +180,32 @@ describe("friendship actions", () => {
    });
 
    describe("domain wiring (the decider each action passes)", () => {
-      it("send: creates a request, and respects the pending cap", async () => {
+      it("send: asks for the pending count inside the transaction, and respects the cap", async () => {
          await sendFriendRequestAction({ userId: BOB });
-         expect(countPendingOutgoingRequests).toHaveBeenCalledWith(ALICE);
-         expect(capturedDecider()(null)).toMatchObject({
+         // The count comes from the transaction's context, not a separate read.
+         expect(
+            capturedDecider()(null, { pendingOutgoingCount: 0 })
+         ).toMatchObject({
             ok: true,
             outcome: "REQUEST_SENT",
          });
-
-         vi.clearAllMocks();
-         vi.mocked(requireSessionUser).mockResolvedValue({
-            id: ALICE,
-         } as never);
-         vi.mocked(performFriendshipAction).mockResolvedValue(allowed());
-         vi.mocked(userExists).mockResolvedValue(true);
-         vi.mocked(countPendingOutgoingRequests).mockResolvedValue(
-            MAX_PENDING_OUTGOING_REQUESTS
-         );
-         await sendFriendRequestAction({ userId: BOB });
-         expect(capturedDecider()(null)).toEqual({
-            ok: false,
-            reason: "TOO_MANY_PENDING",
-         });
+         expect(
+            capturedDecider()(null, {
+               pendingOutgoingCount: MAX_PENDING_OUTGOING_REQUESTS - 1,
+            })
+         ).toMatchObject({ ok: true, outcome: "REQUEST_SENT" });
+         expect(
+            capturedDecider()(null, {
+               pendingOutgoingCount: MAX_PENDING_OUTGOING_REQUESTS,
+            })
+         ).toEqual({ ok: false, reason: "TOO_MANY_PENDING" });
       });
 
       it("send: rejects a request to yourself via the domain", async () => {
          await sendFriendRequestAction({ userId: ALICE });
 
          expect(userExists).not.toHaveBeenCalled();
-         expect(capturedDecider()(null)).toEqual({
+         expect(capturedDecider()(null, { pendingOutgoingCount: 0 })).toEqual({
             ok: false,
             reason: "SELF_ACTION",
          });
@@ -284,6 +284,21 @@ describe("friendship actions", () => {
             reason: "NOT_BLOCKED",
          });
       });
+
+      it("unblock: keeps a running decline cooldown (uses the action's clock)", async () => {
+         await unblockUserAction({ userId: BOB });
+         const justDeclined = new Date(Date.now() - 60 * 1000);
+         const blocked: FriendshipRecord = {
+            ...record("BLOCKED", ALICE, BOB, justDeclined),
+            declinedRequesterId: ALICE,
+         };
+
+         expect(capturedDecider()(blocked)).toMatchObject({
+            ok: true,
+            outcome: "UNBLOCKED",
+            mutation: { type: "UPDATE", status: "DECLINED", senderId: ALICE },
+         });
+      });
    });
 
    describe("target existence", () => {
@@ -326,28 +341,43 @@ describe("friendship actions", () => {
    });
 
    describe("getFriendsOverviewAction", () => {
-      it("loads all four lists for the session user only", async () => {
-         const item = (id: string) => ({
-            friendshipId: `fr_${id}`,
-            updatedAt: new Date(),
-            user: { id, username: id, displayName: id, image: null },
-         });
-         vi.mocked(listAcceptedFriends).mockResolvedValue([item("f")]);
-         vi.mocked(listIncomingRequests).mockResolvedValue([item("i")]);
-         vi.mocked(listOutgoingRequests).mockResolvedValue([item("o")]);
-         vi.mocked(listBlockedUsers).mockResolvedValue([item("b")]);
+      const item = (id: string) => ({
+         friendshipId: `fr_${id}`,
+         updatedAt: new Date(),
+         user: { id, username: id, displayName: id, image: null },
+      });
+      const page = (id: string, nextCursor: string | null = null) => ({
+         items: [item(id)],
+         nextCursor,
+      });
+
+      it("loads the first page of all four lists for the session user only", async () => {
+         vi.mocked(listAcceptedFriends).mockResolvedValue(
+            page("f", "cursor_f")
+         );
+         vi.mocked(listIncomingRequests).mockResolvedValue(page("i"));
+         vi.mocked(listOutgoingRequests).mockResolvedValue(page("o"));
+         vi.mocked(listBlockedUsers).mockResolvedValue(page("b"));
 
          const result = await getFriendsOverviewAction();
 
          expect(result).toMatchObject({
             ok: true,
             data: {
-               friends: [item("f")].map((i) =>
-                  expect.objectContaining({ friendshipId: i.friendshipId })
-               ),
-               incoming: [expect.objectContaining({ friendshipId: "fr_i" })],
-               outgoing: [expect.objectContaining({ friendshipId: "fr_o" })],
-               blocked: [expect.objectContaining({ friendshipId: "fr_b" })],
+               friends: {
+                  items: [expect.objectContaining({ friendshipId: "fr_f" })],
+                  nextCursor: "cursor_f",
+               },
+               incoming: {
+                  items: [expect.objectContaining({ friendshipId: "fr_i" })],
+                  nextCursor: null,
+               },
+               outgoing: {
+                  items: [expect.objectContaining({ friendshipId: "fr_o" })],
+               },
+               blocked: {
+                  items: [expect.objectContaining({ friendshipId: "fr_b" })],
+               },
             },
          });
          for (const fn of [
@@ -371,7 +401,12 @@ describe("friendship actions", () => {
             ok: false,
             code: "UNAUTHORIZED",
             message: "You must sign in to continue.",
-            data: { friends: [], incoming: [], outgoing: [], blocked: [] },
+            data: {
+               friends: { items: [], nextCursor: null },
+               incoming: { items: [], nextCursor: null },
+               outgoing: { items: [], nextCursor: null },
+               blocked: { items: [], nextCursor: null },
+            },
          });
 
          vi.mocked(requireSessionUser).mockResolvedValue({
@@ -382,6 +417,88 @@ describe("friendship actions", () => {
          );
 
          const failed = await getFriendsOverviewAction();
+         expect(failed).toMatchObject({
+            ok: false,
+            code: "FRIEND_ACTION_FAILED",
+         });
+         expect(JSON.stringify(failed)).not.toContain("db secret");
+      });
+   });
+
+   describe("loadMoreFriendsAction", () => {
+      const nextPage = {
+         items: [
+            {
+               friendshipId: "fr_101",
+               updatedAt: new Date(),
+               user: {
+                  id: "u101",
+                  username: "u",
+                  displayName: "U",
+                  image: null,
+               },
+            },
+         ],
+         nextCursor: null,
+      };
+
+      it.each([
+         ["friends", listAcceptedFriends],
+         ["incoming", listIncomingRequests],
+         ["outgoing", listOutgoingRequests],
+         ["blocked", listBlockedUsers],
+      ] as const)(
+         "reads the next %s page for the session user",
+         async (list, reader) => {
+            vi.mocked(reader).mockResolvedValue(nextPage);
+
+            const result = await loadMoreFriendsAction({
+               list,
+               cursor: "2026-12-16T10:00:00.000Z|fr_100",
+               userId: "evil",
+            });
+
+            expect(result).toEqual({ ok: true, data: nextPage });
+            expect(reader).toHaveBeenCalledWith(ALICE, {
+               cursor: "2026-12-16T10:00:00.000Z|fr_100",
+            });
+         }
+      );
+
+      it.each([
+         ["null", null],
+         ["an unknown list", { list: "everyone", cursor: "x" }],
+         ["a missing cursor", { list: "friends" }],
+         ["an empty cursor", { list: "friends", cursor: "" }],
+         ["an oversized cursor", { list: "friends", cursor: "x".repeat(129) }],
+      ])("rejects %s without reading anything", async (_label, input) => {
+         expect(await loadMoreFriendsAction(input)).toMatchObject({
+            ok: false,
+            code: "INVALID_INPUT",
+         });
+         expect(listAcceptedFriends).not.toHaveBeenCalled();
+      });
+
+      it("returns a safe error when signed out or failing", async () => {
+         vi.mocked(requireSessionUser).mockRejectedValue(
+            Object.assign(new Error("You must sign in to continue."), {
+               name: "AuthError",
+            })
+         );
+         expect(
+            await loadMoreFriendsAction({ list: "friends", cursor: "x" })
+         ).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
+
+         vi.mocked(requireSessionUser).mockResolvedValue({
+            id: ALICE,
+         } as never);
+         vi.mocked(listAcceptedFriends).mockRejectedValue(
+            new Error("db secret")
+         );
+         const failed = await loadMoreFriendsAction({
+            list: "friends",
+            cursor: "x",
+         });
          expect(failed).toMatchObject({
             ok: false,
             code: "FRIEND_ACTION_FAILED",

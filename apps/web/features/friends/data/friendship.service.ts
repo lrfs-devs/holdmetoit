@@ -4,7 +4,10 @@ import type {
    FriendshipRecord,
 } from "../domain/friendship.types";
 import { notifyFriendshipDecision } from "./friendship-notifier";
-import { runFriendshipAction } from "./friendship.repository";
+import {
+   runFriendshipAction,
+   type FriendshipActionContext,
+} from "./friendship.repository";
 
 const logger = createLogger("friends");
 
@@ -43,9 +46,13 @@ async function deliverNotification(decision: FriendshipDecision) {
  */
 export async function performFriendshipAction(
    pair: { userId: string; otherUserId: string },
-   decide: (existing: FriendshipRecord | null) => FriendshipDecision
+   decide: (
+      existing: FriendshipRecord | null,
+      context: FriendshipActionContext
+   ) => FriendshipDecision,
+   options?: { countPendingOutgoing?: boolean }
 ): Promise<FriendshipDecision> {
-   const decision = await runFriendshipAction(pair, decide);
+   const decision = await runFriendshipAction(pair, decide, options);
    if (decision.ok) {
       await deliverNotification(decision);
    }

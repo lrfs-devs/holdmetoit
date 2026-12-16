@@ -41,23 +41,26 @@ stateDiagram-v2
     DECLINED --> BLOCKED: block
     [*] --> BLOCKED: block
     BLOCKED --> [*]: unblock (blocker only)
+    BLOCKED --> DECLINED: unblock while a decline cooldown is still running
 ```
 
 Invariants, all in pure functions under `features/friends/domain/` (Law L7):
 
-- A declined requester waits 7 days; the person who declined can ask at any time.
-- At most 25 outgoing pending requests.
+- A declined requester waits 7 days; the person who declined can ask at any time. The wait survives block and unblock: blocking keeps the decline time, and unblocking while it runs returns the row to `DECLINED` instead of deleting it.
+- At most 25 outgoing pending requests. The count is read inside the same serializable transaction as the write, on every retry, so simultaneous sends cannot exceed the cap.
+- Each user's block is stored independently. If both users block each other, unblocking removes only the acting user's block.
 - A block is never revealed to the blocked person.
 - Declines, cancels, removals and blocks send no notification.
 
 ## 3. Database Persistence Models
 
-`Friendship` (migration `20261216000000_add_friendship`): `id`, `senderId`, `receiverId`, `status` (`PENDING` | `ACCEPTED` | `DECLINED` | `BLOCKED`), `declinedAt`, `createdAt`, `updatedAt`.
+`Friendship` (migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown`): `id`, `senderId`, `receiverId`, `status` (`PENDING` | `ACCEPTED` | `DECLINED` | `BLOCKED`), `declinedAt`, `declinedRequesterId`, `reciprocalBlock`, `createdAt`, `updatedAt`.
 
-- `senderId` is the requester, or the blocker on `BLOCKED` rows.
+- `senderId` is the requester, or the first blocker on `BLOCKED` rows. `reciprocalBlock` is true when `receiverId` has blocked `senderId` too.
+- `declinedAt` and `declinedRequesterId` hold the decline cooldown and who it binds. They are kept through a block, because a block rewrites `senderId`.
 - Both foreign keys cascade on user delete.
 - Unique `(senderId, receiverId)`; indexes `(receiverId, status)` and `(senderId, status)`.
-- SQL-only: a unique index on the unordered pair and a no-self-friend `CHECK`. Prisma cannot express either, so `prisma db push` will not create them.
+- SQL-only: a unique index on the unordered pair, a no-self-friend `CHECK`, and `CHECK`s that `declinedRequesterId` is one of the pair and `reciprocalBlock` is only set on `BLOCKED` rows. Prisma cannot express either, so `prisma db push` will not create them.
 
 ## 4. Developer & Operator Usage Guide
 
@@ -90,6 +93,8 @@ const result = await sendFriendRequestAction({ userId });
 if (!result.ok) toast.error(result.message);
 ```
 
+Lists on `/friends` load 100 rows at a time (newest first). `getFriendsOverviewAction` returns the first page of each list with a `nextCursor`, and `loadMoreFriendsAction({ list, cursor })` returns the next one. The cursor is a keyset on `(updatedAt, id)`, so it stays valid if a row is deleted between pages.
+
 The feature adds no Route Handlers. A new one must call the same server-side privacy check. DMs need `DISCORD_BOT_TOKEN`; `AUTH_URL` supplies the link. A missing token or closed DMs never fails the action.
 
 ## 5. Security & Authorization Rules
@@ -97,12 +102,12 @@ The feature adds no Route Handlers. A new one must call the same server-side pri
 - The actor always comes from the session; input is validated with Zod.
 - Mutations run in a serializable transaction with retry.
 - `canViewFullProfileHistory` allows self, `hasAdminPrivileges` (`ADMIN` / `DEV`), `HOST` and accepted friends.
-- `toPublicProfile` is an allow-list: a new profile field stays private until it is added there.
+- `toPublicProfile` is an allow-list: a new profile field stays private until it is added there. It applies the 7-day sick-mode auto-expiry before it drops the private timestamp, so non-friends never see an expired badge.
 - `getChallengeSnapshotAction` repeats the check on the server.
 - `/friends` requires sign-in.
 
 ## 6. Feature Lifecycle & Decommissioning
 
-Ships directly to **Global GA**, with no feature flag, so there is no Dormant Deploy or Targeted Beta stage. Apply the migration before deploying the code.
+Ships directly to **Global GA**, with no feature flag, so there is no Dormant Deploy or Targeted Beta stage. Apply both migrations before deploying the code.
 
-To decommission: remove `/friends`, the header link and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.
+To decommission: remove `/friends`, the header link, the own-profile `Friends` link in `global-profile-view.tsx` (rendered when `isOwnProfile`) and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.

@@ -1,4 +1,4 @@
-import { getCooldownEndsAt } from "./friendship";
+import { getActiveCooldownEndsAt, isBlockedBy } from "./friendship";
 import type { FriendshipRecord } from "./friendship.types";
 
 /**
@@ -39,18 +39,15 @@ export function getRelationshipState({
             : { state: "REQUEST_RECEIVED" };
 
       case "BLOCKED":
-         return existing.senderId === viewerId
+         return isBlockedBy(existing, viewerId)
             ? { state: "BLOCKED_BY_ME" }
             : { state: "NONE" };
 
       case "DECLINED": {
-         if (existing.senderId === viewerId && existing.declinedAt) {
-            const availableAt = getCooldownEndsAt(existing.declinedAt);
-            if (now.getTime() < availableAt.getTime()) {
-               return { state: "COOLDOWN", availableAt };
-            }
-         }
-         return { state: "NONE" };
+         const availableAt = getActiveCooldownEndsAt(existing, viewerId, now);
+         return availableAt
+            ? { state: "COOLDOWN", availableAt }
+            : { state: "NONE" };
       }
 
       default: {

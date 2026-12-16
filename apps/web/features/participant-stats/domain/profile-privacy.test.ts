@@ -127,4 +127,42 @@ describe("toPublicProfile (#145)", () => {
       expect(result.user.sickModeNote).toBeUndefined();
       expect(full.challengeHistory).toHaveLength(1);
    });
+
+   describe("sick badge", () => {
+      const now = new Date("2026-12-16T12:00:00.000Z");
+      const withSick = (isSick: boolean | undefined, activatedAt?: string) =>
+         ({
+            ...full,
+            user: {
+               ...full.user,
+               isSick,
+               sickModeActivatedAt: activatedAt ?? null,
+            },
+         }) as unknown as Parameters<typeof toPublicProfile>[0];
+
+      it("keeps an active badge and still hides the timestamp", () => {
+         const result = toPublicProfile(
+            withSick(true, "2026-12-14T12:00:00.000Z"),
+            now
+         );
+         expect(result.user.isSick).toBe(true);
+         expect(result.user.sickModeActivatedAt).toBeUndefined();
+      });
+
+      it("drops a badge past the 7-day auto-expiry even though the flag is stale", () => {
+         const result = toPublicProfile(
+            withSick(true, "2026-12-08T11:59:00.000Z"),
+            now
+         );
+         expect(result.user.isSick).toBe(false);
+         expect(result.user.sickModeActivatedAt).toBeUndefined();
+      });
+
+      it("never shows a badge when the user is not sick", () => {
+         expect(toPublicProfile(withSick(false), now).user.isSick).toBe(false);
+         expect(toPublicProfile(withSick(undefined), now).user.isSick).toBe(
+            false
+         );
+      });
+   });
 });

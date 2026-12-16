@@ -1261,8 +1261,13 @@ model Friendship {
   senderId   String
   receiverId String
   status     FriendshipStatus @default(PENDING)
-  /// Set when the receiver declines; drives the 7-day re-request cooldown. Cleared on re-request.
+  /// Set when the receiver declines; drives the 7-day re-request cooldown. Cleared on re-request or accept.
+  /// Kept while the pair is blocked or unblocked so blocking cannot be used to skip the wait.
   declinedAt DateTime?
+  /// Who sent the declined request, i.e. who the cooldown binds. Needed because a block rewrites senderId.
+  declinedRequesterId String?
+  /// BLOCKED rows only: receiverId has also blocked senderId (senderId is the first blocker).
+  reciprocalBlock Boolean @default(false)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 

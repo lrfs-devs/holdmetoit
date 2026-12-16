@@ -49,6 +49,8 @@ const accepted: FriendshipDecision = {
       receiverId: "bob",
       status: "ACCEPTED",
       declinedAt: null,
+      reciprocalBlock: false,
+      declinedRequesterId: null,
    },
 };
 
@@ -138,6 +140,8 @@ describe("notifyFriendshipDecision", () => {
                receiverId: "bob",
                status: "DECLINED",
                declinedAt: new Date(),
+               reciprocalBlock: false,
+               declinedRequesterId: null,
             },
          }),
          notifyFriendshipDecision({

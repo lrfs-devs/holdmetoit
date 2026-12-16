@@ -91,4 +91,37 @@ describe("getRelationshipState", () => {
          });
       });
    });
+
+   describe("reciprocal blocks", () => {
+      const mutual: FriendshipRecord = {
+         ...record("BLOCKED", ALICE, BOB),
+         reciprocalBlock: true,
+      };
+
+      it("shows BLOCKED_BY_ME to both users who blocked", () => {
+         expect(stateFor(mutual, ALICE)).toEqual({ state: "BLOCKED_BY_ME" });
+         expect(stateFor(mutual, BOB)).toEqual({ state: "BLOCKED_BY_ME" });
+      });
+
+      it("still hides a one-sided block from the blocked user", () => {
+         expect(stateFor(record("BLOCKED", ALICE, BOB), BOB)).toEqual({
+            state: "NONE",
+         });
+      });
+   });
+
+   describe("cooldown kept through a block", () => {
+      it("binds the declined requester stored on the row, not the sender", () => {
+         // Bob's declined request, row now owned by Alice after Alice's unblock path.
+         const row: FriendshipRecord = {
+            ...record("DECLINED", ALICE, BOB, NOW),
+            declinedRequesterId: BOB,
+         };
+         expect(stateFor(row, BOB)).toEqual({
+            state: "COOLDOWN",
+            availableAt: getCooldownEndsAt(NOW),
+         });
+         expect(stateFor(row, ALICE)).toEqual({ state: "NONE" });
+      });
+   });
 });

@@ -2,6 +2,7 @@ import {
    hasAdminPrivileges,
    type UserRoleType,
 } from "@/features/auth/domain/auth-roles";
+import { isSickModeAutoExpired } from "@/features/participant-status/domain/sick-mode";
 import type { GlobalUserProfile } from "./global-profile.types";
 
 export interface ProfilePrivacyParams {
@@ -57,9 +58,23 @@ export function canViewFullProfileHistory({
  * Apply this on the server BEFORE the profile is passed to a Client Component;
  * hiding fields in JSX alone would still ship them in the page payload.
  * Built as an allow-list so that new fields are private unless added here.
+ *
+ * The sick badge needs its activation time to notice the 7-day auto-expiry, and
+ * that time is private. So the expiry is applied here, before the time is
+ * dropped: `isSick` in the result is the effective status. (The stored flag can
+ * stay true after expiry until the owner's next status fetch clears it.)
  */
-export function toPublicProfile(profile: GlobalUserProfile): GlobalUserProfile {
+export function toPublicProfile(
+   profile: GlobalUserProfile,
+   now: Date = new Date()
+): GlobalUserProfile {
    const { user, careerStats } = profile;
+   const isSick =
+      user.isSick === true &&
+      !isSickModeAutoExpired(
+         { isSick: true, activatedAt: user.sickModeActivatedAt },
+         now
+      );
    return {
       user: {
          id: user.id,
@@ -69,7 +84,7 @@ export function toPublicProfile(profile: GlobalUserProfile): GlobalUserProfile {
          role: user.role,
          joinedAt: user.joinedAt,
          trophyBalance: user.trophyBalance,
-         isSick: user.isSick,
+         isSick,
       },
       careerStats: {
          lifetimeStudyHours: 0,

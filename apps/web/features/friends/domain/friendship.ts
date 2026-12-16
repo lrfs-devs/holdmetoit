@@ -44,6 +44,58 @@ function isBlank(value: string | null | undefined): boolean {
    return !value || value.trim().length === 0;
 }
 
+type UpdateMutation = Extract<FriendshipMutation, { type: "UPDATE" }>;
+
+/**
+ * Builds an UPDATE that starts from the existing row, so any field a decision
+ * does not mention (decline deadline, reciprocal block) is carried over
+ * instead of silently reset.
+ */
+function updateFrom(
+   existing: FriendshipRecord,
+   changes: Partial<Omit<UpdateMutation, "type">>
+): UpdateMutation {
+   return {
+      type: "UPDATE",
+      senderId: existing.senderId,
+      receiverId: existing.receiverId,
+      status: existing.status,
+      declinedAt: existing.declinedAt,
+      reciprocalBlock: existing.reciprocalBlock ?? false,
+      declinedRequesterId: getDeclinedRequesterId(existing),
+      ...changes,
+   };
+}
+
+/** Who a stored decline cooldown binds (the person whose request was declined). */
+export function getDeclinedRequesterId(
+   record: FriendshipRecord
+): string | null {
+   if (!record.declinedAt) return null;
+   return record.declinedRequesterId ?? record.senderId;
+}
+
+/** True when `userId` holds a block on this BLOCKED row (either side can). */
+export function isBlockedBy(record: FriendshipRecord, userId: string): boolean {
+   if (record.status !== "BLOCKED") return false;
+   return (
+      record.senderId === userId ||
+      (record.receiverId === userId && record.reciprocalBlock === true)
+   );
+}
+
+/** The end of the cooldown `userId` is still bound by on this row, if any. */
+export function getActiveCooldownEndsAt(
+   record: FriendshipRecord,
+   userId: string,
+   now: Date
+): Date | null {
+   if (!record.declinedAt) return null;
+   if (getDeclinedRequesterId(record) !== userId) return null;
+   const availableAt = getCooldownEndsAt(record.declinedAt);
+   return now.getTime() < availableAt.getTime() ? availableAt : null;
+}
+
 /** When a decline made at `declinedAt` stops blocking re-requests. */
 export function getCooldownEndsAt(
    declinedAt: Date,
@@ -70,6 +122,8 @@ export function isAcceptedFriendship(
  *   pending request (auto-accepting someone who asked first is still fine).
  * - BLOCKED: always rejected. The blocked person gets a neutral reason so the
  *   block is not revealed; the blocker is told to unblock first.
+ * - DECLINED: the 7-day cooldown binds the declined requester only, even if a
+ *   block and unblock happened since (see `FriendshipRecord`).
  */
 export function decideSendRequest({
    requesterId,
@@ -106,7 +160,7 @@ export function decideSendRequest({
 
    switch (existing.status) {
       case "BLOCKED":
-         return existing.senderId === requesterId
+         return isBlockedBy(existing, requesterId)
             ? deny("BLOCKED_BY_YOU")
             : deny("REQUEST_UNAVAILABLE");
 
@@ -117,30 +171,33 @@ export function decideSendRequest({
          if (existing.senderId === requesterId) {
             return deny("ALREADY_PENDING");
          }
-         return allow("AUTO_ACCEPTED", {
-            type: "UPDATE",
-            senderId: existing.senderId,
-            receiverId: existing.receiverId,
-            status: "ACCEPTED",
-            declinedAt: null,
-         });
+         return allow(
+            "AUTO_ACCEPTED",
+            updateFrom(existing, {
+               status: "ACCEPTED",
+               declinedAt: null,
+               declinedRequesterId: null,
+            })
+         );
 
       case "DECLINED": {
-         const isDeclinedParty = existing.senderId === requesterId;
-         if (isDeclinedParty && existing.declinedAt) {
-            const availableAt = getCooldownEndsAt(existing.declinedAt);
-            if (now.getTime() < availableAt.getTime()) {
-               return deny("COOLDOWN_ACTIVE", availableAt);
-            }
-         }
+         const cooldownEndsAt = getActiveCooldownEndsAt(
+            existing,
+            requesterId,
+            now
+         );
+         if (cooldownEndsAt) return deny("COOLDOWN_ACTIVE", cooldownEndsAt);
          if (atPendingLimit) return deny("TOO_MANY_PENDING");
-         return allow("REQUEST_RESENT", {
-            type: "UPDATE",
-            senderId: requesterId,
-            receiverId: targetId,
-            status: "PENDING",
-            declinedAt: null,
-         });
+         return allow(
+            "REQUEST_RESENT",
+            updateFrom(existing, {
+               senderId: requesterId,
+               receiverId: targetId,
+               status: "PENDING",
+               declinedAt: null,
+               declinedRequesterId: null,
+            })
+         );
       }
 
       default: {
@@ -180,13 +237,14 @@ export function decideAcceptRequest({
    const record = existing as FriendshipRecord;
    if (record.receiverId !== actorId) return deny("NOT_RECEIVER");
 
-   return allow("ACCEPTED", {
-      type: "UPDATE",
-      senderId: record.senderId,
-      receiverId: record.receiverId,
-      status: "ACCEPTED",
-      declinedAt: null,
-   });
+   return allow(
+      "ACCEPTED",
+      updateFrom(record, {
+         status: "ACCEPTED",
+         declinedAt: null,
+         declinedRequesterId: null,
+      })
+   );
 }
 
 /** The receiver declines a pending request; starts the re-request cooldown. */
@@ -205,13 +263,14 @@ export function decideDeclineRequest({
    const record = existing as FriendshipRecord;
    if (record.receiverId !== actorId) return deny("NOT_RECEIVER");
 
-   return allow("DECLINED", {
-      type: "UPDATE",
-      senderId: record.senderId,
-      receiverId: record.receiverId,
-      status: "DECLINED",
-      declinedAt: now,
-   });
+   return allow(
+      "DECLINED",
+      updateFrom(record, {
+         status: "DECLINED",
+         declinedAt: now,
+         declinedRequesterId: record.senderId,
+      })
+   );
 }
 
 /** The sender withdraws their own pending request (row is removed). */
@@ -255,12 +314,14 @@ export function decideUnfriend({
 
 /**
  * `actorId` blocks `targetId`. Works from any prior state and ends any
- * friendship or pending request. The row is rewritten so `actorId` is the
- * sender (blocker).
+ * friendship or pending request.
  *
- * One row cannot hold two blocks. If the target already blocked the actor the
- * two already cannot interact, so this is a silent no-op (it must not reveal
- * the existing block).
+ * Each user's block is stored independently: the first blocker becomes the
+ * row's sender, and a block by the other user sets `reciprocalBlock` instead of
+ * being dropped. The response is the same plain success either way, so it never
+ * reveals an existing block by the other person.
+ *
+ * A decline cooldown is kept across the block (see `FriendshipRecord`).
  */
 export function decideBlock({
    actorId,
@@ -288,38 +349,82 @@ export function decideBlock({
    }
 
    if (existing.status === "BLOCKED") {
-      return existing.senderId === actorId
-         ? deny("ALREADY_BLOCKED")
-         : allow("NO_CHANGE", { type: "NOOP" });
+      if (isBlockedBy(existing, actorId)) return deny("ALREADY_BLOCKED");
+      return allow("BLOCKED", updateFrom(existing, { reciprocalBlock: true }));
    }
 
-   return allow("BLOCKED", {
-      type: "UPDATE",
-      senderId: actorId,
-      receiverId: targetId,
-      status: "BLOCKED",
-      declinedAt: null,
-   });
+   // Keep a decline cooldown (DECLINED rows only); other states never hold one.
+   const keepsCooldown = existing.status === "DECLINED";
+   return allow(
+      "BLOCKED",
+      updateFrom(existing, {
+         senderId: actorId,
+         receiverId: targetId,
+         status: "BLOCKED",
+         reciprocalBlock: false,
+         declinedAt: keepsCooldown ? existing.declinedAt : null,
+         declinedRequesterId: keepsCooldown
+            ? getDeclinedRequesterId(existing)
+            : null,
+      })
+   );
 }
 
 /**
- * Only the blocker can unblock (row is removed; the pair starts fresh).
- * Anyone else gets NOT_BLOCKED so the block is never revealed.
+ * Removes only the acting user's block (anyone else gets NOT_BLOCKED so a
+ * block is never revealed).
+ *
+ * - The other user also blocks: the row stays BLOCKED with just their block.
+ * - Only the actor blocks: the pair starts fresh (row removed), unless a decline
+ *   cooldown is still running. Then the row goes back to DECLINED so the
+ *   declined requester still has to wait out the remaining time.
  */
 export function decideUnblock({
    actorId,
    existing,
+   now,
 }: {
    actorId: string;
    existing: FriendshipRecord | null;
+   now: Date;
 }): FriendshipDecision {
    if (isBlank(actorId)) return deny("INVALID_USER");
-   if (
-      !existing ||
-      existing.status !== "BLOCKED" ||
-      existing.senderId !== actorId
-   ) {
+   if (!existing || !isBlockedBy(existing, actorId)) {
       return deny("NOT_BLOCKED");
+   }
+
+   if (existing.reciprocalBlock) {
+      const otherUserId =
+         existing.senderId === actorId
+            ? existing.receiverId
+            : existing.senderId;
+      return allow(
+         "UNBLOCKED",
+         updateFrom(existing, {
+            senderId: otherUserId,
+            receiverId: actorId,
+            reciprocalBlock: false,
+         })
+      );
+   }
+
+   const requesterId = getDeclinedRequesterId(existing);
+   if (
+      requesterId &&
+      existing.declinedAt &&
+      now.getTime() < getCooldownEndsAt(existing.declinedAt).getTime()
+   ) {
+      return allow(
+         "UNBLOCKED",
+         updateFrom(existing, {
+            senderId: requesterId,
+            receiverId:
+               requesterId === existing.senderId
+                  ? existing.receiverId
+                  : existing.senderId,
+            status: "DECLINED",
+         })
+      );
    }
 
    return allow("UNBLOCKED", { type: "DELETE" });

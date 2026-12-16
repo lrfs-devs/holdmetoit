@@ -148,10 +148,14 @@ describe("getFriendshipNotificationIntent", () => {
          ],
          [
             "unblock",
-            decideUnblock({ actorId: ALICE, existing: record("BLOCKED") }),
+            decideUnblock({
+               actorId: ALICE,
+               existing: record("BLOCKED"),
+               now: new Date("2026-12-16T12:00:00.000Z"),
+            }),
          ],
          [
-            "no-op block",
+            "second user's block",
             decideBlock({
                actorId: ALICE,
                targetId: BOB,
