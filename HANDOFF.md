@@ -156,7 +156,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 > [!IMPORTANT]
 > **LATEST:** Session 236 finished friend requests and profile privacy (GH #145). See `docs/friends/README.md`.
-> **NEXT:** Open a PR to `dev`. Before deploying, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown`, then check `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
+> **NEXT:** Merge PR #347 to `dev`. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
 
 ---
 
@@ -192,6 +192,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - **Changes:** `Friendship` model, actions and Discord DMs; `/friends`, Add Friend, header link; server-side profile redaction (`toPublicProfile`); link previews limited to public fields.
 - **Validation:** Web typecheck, 3,383 tests and lint (0 errors, 12 warnings) passed. Production build passed only with `next/font/google` stubbed (no network). The friendship migration applied to local Postgres; the signed-in app was not exercised end to end. Friend components checked at 360px with stubbed actions.
+- **Feature flag:** everything is behind `friends_system_v1` (see `docs/friends/README.md` §6). Flag OFF = legacy profile (no friends-only redaction), friend actions return `FEATURE_DISABLED`; a request needs the flag enabled for the recipient too.
 - **Review fixes:** pending-request cap counted inside the transaction; paginated `/friends` lists; reciprocal blocks stored independently (`reciprocalBlock`); decline cooldown kept through block/unblock (`declinedRequesterId`; new migration `20261216010000_friendship_block_and_cooldown`); Block offered for sent and cooldown states; sick-badge expiry applied in `toPublicProfile`; `next-env.d.ts` reverted to the base revision.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.

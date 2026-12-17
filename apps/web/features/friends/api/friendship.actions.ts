@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { toClientError } from "@/core/errors";
 import { requireSessionUser } from "@/features/auth/api/require-session";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 import {
    findFriendshipBetween,
    listAcceptedFriends,
@@ -86,6 +88,16 @@ const loadMoreSchema = z.object({
    cursor: z.string().min(1).max(128),
 });
 
+/**
+ * Kill switch (`friends_system_v1`). Every friends action checks the flag
+ * first, so DISABLED stops requests, DMs and list loading immediately.
+ */
+const FEATURE_DISABLED = {
+   ok: false,
+   code: "FEATURE_DISABLED",
+   message: "Friends are currently unavailable.",
+} as const;
+
 const INVALID_INPUT = {
    ok: false,
    code: "INVALID_INPUT",
@@ -122,11 +134,14 @@ interface MutationContext {
 async function runMutation(
    scope: string,
    input: unknown,
-   options: { requireTargetExists?: boolean },
+   options: { requireTargetExists?: boolean; requireTargetEnabled?: boolean },
    run: (context: MutationContext) => Promise<FriendshipDecision>
 ): Promise<FriendActionResult> {
    try {
       const actor = await requireSessionUser();
+      if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.friends))) {
+         return FEATURE_DISABLED;
+      }
 
       const parsed = targetSchema.safeParse(input);
       if (!parsed.success) return INVALID_INPUT;
@@ -144,6 +159,20 @@ async function runMutation(
             code: "USER_NOT_FOUND",
             message: "We couldn't find that user.",
          };
+      }
+
+      // During a TARGETED rollout, never send a request (and its DM, which
+      // links to a locked page) to someone the feature is not enabled for.
+      // Reported neutrally, exactly like any other unavailable recipient.
+      if (
+         options.requireTargetEnabled &&
+         targetId !== actor.id &&
+         !(await isFeatureEnabled(FEATURE_FLAG_KEYS.friends, {
+            userId: targetId,
+         }))
+      ) {
+         const denial = describeFriendshipDenial("REQUEST_UNAVAILABLE");
+         return { ok: false, code: denial.code, message: denial.message };
       }
 
       const decision = await run({ actorId: actor.id, targetId, now });
@@ -177,7 +206,7 @@ export async function sendFriendRequestAction(
    return runMutation(
       "friends.send",
       input,
-      { requireTargetExists: true },
+      { requireTargetExists: true, requireTargetEnabled: true },
       ({ actorId, targetId, now }) =>
          // The pending-request cap is counted inside the transaction (fresh on
          // every retry) so simultaneous sends cannot all pass at the limit.
@@ -287,6 +316,9 @@ export async function getFriendsOverviewAction(): Promise<
 > {
    try {
       const user = await requireSessionUser();
+      if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.friends))) {
+         return { ...FEATURE_DISABLED, data: EMPTY_OVERVIEW };
+      }
       const [friends, incoming, outgoing, blocked] = await Promise.all([
          LIST_READERS.friends(user.id),
          LIST_READERS.incoming(user.id),
@@ -308,6 +340,9 @@ export async function loadMoreFriendsAction(
 > {
    try {
       const user = await requireSessionUser();
+      if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.friends))) {
+         return FEATURE_DISABLED;
+      }
       const parsed = loadMoreSchema.safeParse(input);
       if (!parsed.success) return INVALID_INPUT;
 
@@ -329,6 +364,9 @@ export async function getFriendshipStateAction(
 > {
    try {
       const user = await requireSessionUser();
+      if (!(await isFeatureEnabled(FEATURE_FLAG_KEYS.friends))) {
+         return FEATURE_DISABLED;
+      }
       const parsed = targetSchema.safeParse(input);
       if (!parsed.success) return INVALID_INPUT;
 

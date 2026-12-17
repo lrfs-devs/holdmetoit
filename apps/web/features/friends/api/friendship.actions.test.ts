@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { requireSessionUser } from "@/features/auth/api/require-session";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 import {
    acceptFriendRequestAction,
    blockUserAction,
@@ -30,6 +32,9 @@ import type {
 } from "../domain/friendship.types";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/features/feature-flags/api/server", () => ({
+   isFeatureEnabled: vi.fn(),
+}));
 vi.mock("@/features/auth/api/require-session", () => ({
    requireSessionUser: vi.fn(),
 }));
@@ -80,6 +85,7 @@ describe("friendship actions", () => {
       vi.mocked(requireSessionUser).mockResolvedValue({ id: ALICE } as never);
       vi.mocked(performFriendshipAction).mockResolvedValue(allowed());
       vi.mocked(userExists).mockResolvedValue(true);
+      vi.mocked(isFeatureEnabled).mockResolvedValue(true);
    });
 
    const mutations = [
@@ -176,6 +182,125 @@ describe("friendship actions", () => {
             /ECONNREFUSED|hunter2|10\.0/
          );
          expect(revalidatePath).not.toHaveBeenCalled();
+      });
+   });
+
+   describe("friends feature flag (kill switch)", () => {
+      const mutationsUnderTest = [
+         ["send", sendFriendRequestAction],
+         ["accept", acceptFriendRequestAction],
+         ["decline", declineFriendRequestAction],
+         ["cancel", cancelFriendRequestAction],
+         ["remove", removeFriendAction],
+         ["block", blockUserAction],
+         ["unblock", unblockUserAction],
+      ] as const;
+
+      beforeEach(() => {
+         vi.mocked(isFeatureEnabled).mockResolvedValue(false);
+      });
+
+      it.each(mutationsUnderTest)(
+         "%s returns FEATURE_DISABLED and changes nothing",
+         async (_name, action) => {
+            const result = await action({ userId: BOB });
+
+            expect(result).toEqual({
+               ok: false,
+               code: "FEATURE_DISABLED",
+               message: "Friends are currently unavailable.",
+            });
+            expect(isFeatureEnabled).toHaveBeenCalledWith(
+               FEATURE_FLAG_KEYS.friends
+            );
+            expect(userExists).not.toHaveBeenCalled();
+            expect(performFriendshipAction).not.toHaveBeenCalled();
+            expect(revalidatePath).not.toHaveBeenCalled();
+         }
+      );
+
+      it("the overview returns empty lists and never queries them", async () => {
+         const result = await getFriendsOverviewAction();
+
+         expect(result).toMatchObject({
+            ok: false,
+            code: "FEATURE_DISABLED",
+            data: {
+               friends: { items: [], nextCursor: null },
+               incoming: { items: [], nextCursor: null },
+               outgoing: { items: [], nextCursor: null },
+               blocked: { items: [], nextCursor: null },
+            },
+         });
+         expect(listAcceptedFriends).not.toHaveBeenCalled();
+         expect(listIncomingRequests).not.toHaveBeenCalled();
+         expect(listOutgoingRequests).not.toHaveBeenCalled();
+         expect(listBlockedUsers).not.toHaveBeenCalled();
+      });
+
+      it("load-more and relationship state are disabled too", async () => {
+         expect(
+            await loadMoreFriendsAction({ list: "friends", cursor: "abc" })
+         ).toMatchObject({ ok: false, code: "FEATURE_DISABLED" });
+         expect(await getFriendshipStateAction({ userId: BOB })).toMatchObject({
+            ok: false,
+            code: "FEATURE_DISABLED",
+         });
+         expect(listAcceptedFriends).not.toHaveBeenCalled();
+         expect(findFriendshipBetween).not.toHaveBeenCalled();
+      });
+
+      it("signed-out callers still get UNAUTHORIZED, not a flag message", async () => {
+         vi.mocked(requireSessionUser).mockRejectedValue(
+            Object.assign(new Error("You must sign in to continue."), {
+               name: "AuthError",
+            })
+         );
+
+         expect(await sendFriendRequestAction({ userId: BOB })).toMatchObject({
+            code: "UNAUTHORIZED",
+         });
+      });
+   });
+
+   describe("targeted rollout: recipient must have the feature too", () => {
+      it("evaluates the flag for the recipient, not just the sender", async () => {
+         await sendFriendRequestAction({ userId: BOB });
+
+         expect(isFeatureEnabled).toHaveBeenCalledWith(
+            FEATURE_FLAG_KEYS.friends,
+            { userId: BOB }
+         );
+      });
+
+      it("refuses neutrally when the recipient is not enabled (no row, no DM)", async () => {
+         vi.mocked(isFeatureEnabled).mockImplementation(
+            async (_key, context) => context?.userId !== BOB
+         );
+
+         const result = await sendFriendRequestAction({ userId: BOB });
+
+         expect(result).toEqual({
+            ok: false,
+            code: "REQUEST_UNAVAILABLE",
+            message: "Unable to send a friend request to this user.",
+         });
+         expect(performFriendshipAction).not.toHaveBeenCalled();
+      });
+
+      it("does not apply the recipient check to other actions", async () => {
+         vi.mocked(isFeatureEnabled).mockImplementation(
+            async (_key, context) => context?.userId !== BOB
+         );
+
+         expect(await acceptFriendRequestAction({ userId: BOB })).toMatchObject(
+            {
+               ok: true,
+            }
+         );
+         expect(await blockUserAction({ userId: BOB })).toMatchObject({
+            ok: true,
+         });
       });
    });
 

@@ -174,6 +174,7 @@ export function AppHeader({
    isActualAdmin,
    isPreviewActive,
    showPokemonNav = true,
+   showFriendsNav = true,
    showLeaderboardNav = true,
    showWalletNav = true,
    changelogRevisions,
@@ -182,6 +183,7 @@ export function AppHeader({
    isActualAdmin?: boolean;
    isPreviewActive?: boolean;
    showPokemonNav?: boolean;
+   showFriendsNav?: boolean;
    showLeaderboardNav?: boolean;
    showWalletNav?: boolean;
    changelogRevisions?: ChangelogRevisions;
@@ -250,7 +252,7 @@ export function AppHeader({
                   )}
                </Link>
 
-               {user && (
+               {user && showFriendsNav && (
                   <Link
                      href="/friends"
                      data-testid="friends-nav-link"

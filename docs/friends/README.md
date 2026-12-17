@@ -108,6 +108,25 @@ The feature adds no Route Handlers. A new one must call the same server-side pri
 
 ## 6. Feature Lifecycle & Decommissioning
 
-Ships directly to **Global GA**, with no feature flag, so there is no Dormant Deploy or Targeted Beta stage. Apply both migrations before deploying the code.
+Gated by the `friends_system_v1` feature flag (`FEATURE_FLAG_KEYS.friends`), seeded **DISABLED** by `npm run db:seed:flags`. A missing or disabled flag evaluates `false`, so the feature is dormant until an operator enables it in the DevBoard. Follow the standard lifecycle: dormant deploy → `TARGETED` beta → `GLOBAL`. Setting it back to `DISABLED` is the kill switch.
 
-To decommission: remove `/friends`, the header link, the own-profile `Friends` link in `global-profile-view.tsx` (rendered when `isOwnProfile`) and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.
+**What the flag gates** (flag OFF means the app behaves as it did before this feature):
+
+| Surface                                                                                           | Flag OFF                                                                               |
+| :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- |
+| Header `Friends` link                                                                             | Hidden                                                                                 |
+| `/friends`                                                                                        | Locked state; no data loaded                                                           |
+| Friend actions (send, accept, decline, cancel, remove, block, unblock, lists, relationship state) | Return `FEATURE_DISABLED`; nothing is written and no DM is sent                        |
+| Add Friend button, own-profile `Friends` link                                                     | Hidden                                                                                 |
+| Profile privacy (`toPublicProfile`, overview lock)                                                | Off. The profile renders as before; the history tab keeps its self / admin / host gate |
+| `checkAreAcceptedFriends` (profile page, challenge snapshot action)                               | Not called; a stored friendship grants nothing                                         |
+
+The privacy rules are tied to the flag on purpose: with friending disabled, hiding stats behind a friendship nobody can create would lock them for everyone. **Link previews stay public-fields-only regardless of the flag**, because they are readable while signed out.
+
+**Targeted rollout:** the flag is evaluated per viewer, and `sendFriendRequestAction` also evaluates it for the **recipient**. A request to someone the feature is not enabled for is refused with the neutral `REQUEST_UNAVAILABLE` message, so no DM linking to a locked page is sent.
+
+**Dev preview:** flag evaluation uses the real session, not Participant Preview (Ctrl/Cmd+P). A DEV or ADMIN is not automatically enabled. Add yourself as a tester (`TARGETED`) to see the feature while it is off for everyone else.
+
+**Before enabling:** apply both migrations and run `npm run db:seed:flags` in that environment. With the flag off, no friends code path queries the `Friendship` table.
+
+To decommission (after GA): remove every `isFeatureEnabled(FEATURE_FLAG_KEYS.friends)` check (the actions, `/friends`, the profile page and `getChallengeSnapshotAction`), the `showFriendsNav` / `isFriendsEnabled` props, the `friends` key in `feature-flag-keys.ts` and its seed entry, and delete the flag in the DevBoard. To remove the feature entirely: remove `/friends`, the header link, the own-profile `Friends` link in `global-profile-view.tsx` (rendered when `isOwnProfile`) and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.

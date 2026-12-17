@@ -134,10 +134,20 @@ export default async function ScholarProfilePage({
 
    const targetUserId = profile.user.id;
    const isOwnProfile = Boolean(session.user.id === targetUserId);
-   const isAcceptedFriend = await checkAreAcceptedFriends(
-      session.user.id,
-      targetUserId
-   );
+   // Kill switch (`friends_system_v1`). When OFF the profile behaves exactly as
+   // it did before friends existed: no friendship lookup, no friends-only
+   // redaction, no friend controls (otherwise data would be locked behind a
+   // friendship nobody can create).
+   const [isGlobalLeaderboardEnabled, isPokemonEnabled, isFriendsEnabled] =
+      await Promise.all([
+         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.friends),
+      ]);
+
+   const isAcceptedFriend = isFriendsEnabled
+      ? await checkAreAcceptedFriends(session.user.id, targetUserId)
+      : false;
 
    const isAuthorizedHistory = canViewFullProfileHistory({
       viewerId: session.user.id,
@@ -147,9 +157,10 @@ export default async function ScholarProfilePage({
    });
 
    // Server-side privacy boundary (#145): private fields never reach the client.
-   const visibleProfile = isAuthorizedHistory
-      ? profile
-      : toPublicProfile(profile);
+   const visibleProfile =
+      isAuthorizedHistory || !isFriendsEnabled
+         ? profile
+         : toPublicProfile(profile);
 
    let initialSnapshot: ParticipantStatsViewModel | null = null;
    const requestedChallengeMatch = query.challengeId
@@ -172,11 +183,6 @@ export default async function ScholarProfilePage({
       );
    }
 
-   const [isGlobalLeaderboardEnabled, isPokemonEnabled] = await Promise.all([
-      isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
-      isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
-   ]);
-
    return (
       <GlobalProfileView
          // Remount when access changes (e.g. after accepting a request).
@@ -190,6 +196,7 @@ export default async function ScholarProfilePage({
          initialYptId={isOwnProfile ? profile.user.yptId : undefined}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
          isPokemonEnabled={isPokemonEnabled}
+         isFriendsEnabled={isFriendsEnabled}
       />
    );
 }
