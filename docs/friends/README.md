@@ -67,17 +67,20 @@ Invariants, all in pure functions under `features/friends/domain/` (Law L7):
 Gate data in a Server Component, and redact **before** passing it to a Client Component:
 
 ```tsx
-const isAcceptedFriend = await checkAreAcceptedFriends(
-   session.user.id,
-   targetId
-);
+const isFriendsEnabled = await isFeatureEnabled(FEATURE_FLAG_KEYS.friends);
+
+// Flag off: no Friendship lookup and no friends-only redaction (legacy profile).
+const isAcceptedFriend = isFriendsEnabled
+   ? await checkAreAcceptedFriends(session.user.id, targetId)
+   : false;
 const canViewFull = canViewFullProfileHistory({
    viewerId: session.user.id,
    viewerRole: session.user.role,
    targetUserId: targetId,
    isAcceptedFriend,
 });
-const visible = canViewFull ? profile : toPublicProfile(profile);
+const visible =
+   canViewFull || !isFriendsEnabled ? profile : toPublicProfile(profile);
 ```
 
 Show the control in a Client Component:
@@ -129,4 +132,12 @@ The privacy rules are tied to the flag on purpose: with friending disabled, hidi
 
 **Before enabling:** apply both migrations and run `npm run db:seed:flags` in that environment. With the flag off, no friends code path queries the `Friendship` table.
 
-To decommission (after GA): remove every `isFeatureEnabled(FEATURE_FLAG_KEYS.friends)` check (the actions, `/friends`, the profile page and `getChallengeSnapshotAction`), the `showFriendsNav` / `isFriendsEnabled` props, the `friends` key in `feature-flag-keys.ts` and its seed entry, and delete the flag in the DevBoard. To remove the feature entirely: remove `/friends`, the header link, the own-profile `Friends` link in `global-profile-view.tsx` (rendered when `isOwnProfile`) and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.
+To decommission the **flag** (after GA, keeping the feature), delete the gating:
+
+- Remove the `isFeatureEnabled(FEATURE_FLAG_KEYS.friends)` checks in `friendship.actions.ts` (including the recipient check in `sendFriendRequestAction`), `app/friends/page.tsx`, `app/[userHandle]/page.tsx` and `getChallengeSnapshotAction` in `global-profile.actions.ts`.
+- Remove the batched lookup in `apps/web/app/layout.tsx`: the `FEATURE_FLAG_KEYS.friends` entry in the `getFeatureFlags` list and the `showFriendsNav` prop passed to `AppHeader`. Leaving it behind fails typechecking once the key is deleted.
+- Remove the `showFriendsNav` prop from `components/ui/header.tsx` and the `isFriendsEnabled` prop (with the `showFriendsLock` / `showFullOverview` branches) from `global-profile-view.tsx`, so the Friends link, Add Friend button and friends-only lock are always on.
+- Delete the `friends` key from `feature-flag-keys.ts`, its entry in `seed-feature-flags.ts`, its row in `docs/feature-flags/README.md` §9, and the flag in the DevBoard.
+- Update the tests that reference the flag: the kill-switch and targeted-rollout cases in `friendship.actions.test.ts`, and the flag mocks and cases in `global-profile.actions.test.ts`, `app/[userHandle]/page.test.tsx`, `app/friends/page.test.tsx` (locked state), `global-profile-view.test.tsx` and `header.test.tsx` (`showFriendsNav`).
+
+To remove the feature entirely: remove `/friends`, the header link, the own-profile `Friends` link in `global-profile-view.tsx` (rendered when `isOwnProfile`) and `FriendButton`; decide what `checkAreAcceptedFriends` should return (returning `false` keeps profiles private); then drop the table and enum in a new migration.
