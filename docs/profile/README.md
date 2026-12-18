@@ -10,7 +10,7 @@
 
 The Scholar Profile provides a unified career overview, challenge-by-challenge history inspector, and personal preferences cockpit for HoldMeToIt members:
 
-- **Overview Tab (Default):** Displays lifetime career statistics, a GitHub-style 53-week daily **Study Activity** heatmap with hover/focus/tap day inspection, and the scholar's latest challenge participation card.
+- **Overview Tab (Default):** For authorized viewers (see §5), displays lifetime career statistics, a GitHub-style 53-week daily **Study Activity** heatmap with hover/focus/tap day inspection, and the scholar's latest challenge participation card.
 - **Challenge History Tab:** Lets authorized viewers (self, accepted friends, admins/hosts) browse per-challenge `ChallengeSnapshot` performance views without stray leaderboard back-links (`View Full Challenge Cockpit` lives inside the snapshot header).
 - **Settings Tab (Owner Only):** Exposes YPT integration, audio feedback, and Wrapped mascot preferences.
 
@@ -60,7 +60,7 @@ const [isGlobalLeaderboardEnabled, isPokemonEnabled] = await Promise.all([
 ## 5. Security & Authorization Rules
 
 - Authentication is required on `/@[userHandle]` and `/profile*` routes (`auth()`).
-- Detailed per-challenge snapshots in the **Challenge History** tab are guarded by `canViewFullProfileHistory` (self, accepted friends, `ADMIN`/`DEV`/`HOST`).
+- `canViewFullProfileHistory` (self, accepted friends, `ADMIN`/`DEV`/`HOST`) guards career stats, the study heatmap, the Pokédex count and challenge history. Other viewers receive `toPublicProfile(...)` from the server, and link previews carry only public fields. See `docs/friends/README.md`.
 - The **Settings** tab and username edit controls are strictly gated to `isOwnProfile`.
 
 ---

@@ -87,7 +87,7 @@ describe("UserProfilePage (/profile/[userId])", () => {
             params: Promise.resolve({ userId: "user_target" }),
          });
          expect(meta.title).toBe("@bobbuilder | HoldMeToIt Profile");
-         expect(meta.description).toContain("20h study");
+         expect(meta.description).toContain("completed");
       });
    });
 

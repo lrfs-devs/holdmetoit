@@ -53,23 +53,15 @@ export function buildProfileEmbedTitle(profile: GlobalUserProfile): string {
 }
 
 /**
- * Builds concise, format-aware summary description for link previews and embeds.
+ * Builds the summary used for link previews. Previews are readable by anyone,
+ * including signed-out crawlers, so only public fields (#145) may appear here.
  */
 export function buildProfileEmbedDescription(
    profile: GlobalUserProfile
 ): string {
-   const { careerStats } = profile;
-   const parts: string[] = [
-      `⏱️ ${careerStats.lifetimeStudyHuman || "0h"} study`,
-      `🔥 ${careerStats.currentStreak}-day streak`,
-   ];
-
-   if (careerStats.totalChallengesEntered > 0) {
-      parts.push(
-         `⚔️ ${careerStats.challengesCompleted}/${careerStats.totalChallengesEntered} challenges`
-      );
-   }
-   return parts.join(" • ");
+   const { challengesCompleted } = profile.careerStats;
+   const noun = challengesCompleted === 1 ? "challenge" : "challenges";
+   return `⚔️ ${challengesCompleted} ${noun} completed`;
 }
 
 /**
@@ -86,26 +78,14 @@ export function buildProfileDiscordEmbed(
 
    const fields: DiscordEmbedField[] = [
       {
-         name: "⏱️ Lifetime Study",
-         value: profile.careerStats.lifetimeStudyHuman || "0h",
-         inline: true,
-      },
-      {
-         name: "🔥 Active Streak",
-         value: `${profile.careerStats.currentStreak} day${
-            profile.careerStats.currentStreak === 1 ? "" : "s"
-         }`,
-         inline: true,
-      },
-      {
-         name: "⚔️ Challenges",
-         value: `${profile.careerStats.challengesCompleted} won / ${profile.careerStats.totalChallengesEntered} entered`,
+         name: "⚔️ Challenges Completed",
+         value: String(profile.careerStats.challengesCompleted),
          inline: true,
       },
    ];
 
    return {
-      title: `${handle} — Profile & Career Stats`,
+      title: `${handle} — Profile`,
       description: buildProfileEmbedDescription(profile),
       url: profileUrl,
       color: int,

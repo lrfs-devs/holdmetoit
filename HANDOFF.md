@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `91f86f6`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-14 (Session 235 — Member x Preset Matrix in Auto Team Modal)
+> **Last Updated:** 2026-12-16 (Session 236 — Friend Requests and Profile Privacy, GH #145)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -39,6 +39,7 @@
 | `/admin`                                      | Host management console for audited trophy adjustments and challenge operations (YPT verification is DEV-only in the DevBoard)                                                     | `ADMIN` / `DEV`                                          |
 | `/admin/users`                                | Global user directory and participant roster with role assignment, cross-challenge tracking, and audit trail                                                                       | `ADMIN` / `DEV`                                          |
 | `/admin/challenges/new`                       | Challenge creator wizard (event header required, punishment PFP optional)                                                                                                          | `ADMIN` / `DEV`                                          |
+| `/friends`                                    | Friend requests, friends and blocks                                                                                                                                                | Authenticated                                            |
 | `/profile`                                    | Global user profile & career stats view for current session user                                                                                                                   | Authenticated                                            |
 | `/profile/[userId]`                           | Public global profile, career stats, and historical challenge archive snapshot                                                                                                     | Public spectator / Authenticated                         |
 | `/devboard`                                   | DevBoard runtime feature flag console, instant kill switches, tester assignments                                                                                                   | `DEV` only                                               |
@@ -154,21 +155,14 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **Current branch:** `cc/auto-team-creation-https-github`.
->
-> **LATEST:** Session 235 completed the AutoTeamModal member x preset matrix follow-up; the merge with `dev` through `91f86f6` is resolved and validated.
-> **NEXT:** Commit the resolved merge, then push this branch. Keep the broader V1 15-hour cap and host workbench marked as planned unless explicitly brought into scope.
+> **LATEST:** Session 236 finished friend requests and profile privacy (GH #145). See `docs/friends/README.md`.
+> **NEXT:** Merge PR #347 to `dev`. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
 
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
 > Retain only the five most recent active sessions below; older history is summarized after them.
-
-### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets, GH #331)
-
-- **Changes:** Weekly target entry accepts decimal values with `.` or `,`, rounds to integer seconds, previews canonical `HH:MM:SS`, and retains server-side bounds validation. Regression tests and docs were updated; no migration.
-- **Verification at the time:** Tests, typecheck, and lint passed; that session could not build because its shell lacked database URL variables. The current Session 233 build is now verified with the local database environment.
 
 ### Session 231 — 2026-12-09 (Auto Team Creation, GH #160 / KAN-22)
 
@@ -193,5 +187,12 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
 - **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
 - **Working state:** The Session 235 matrix redesign and review fixes are committed and pushed; the merge from `dev` at `91f86f6` is conflict-resolved and validated. The merge commit and push remain.
+
+### Session 236 — 2026-12-16 (Friend Requests and Profile Privacy, GH #145)
+
+- **Changes:** `Friendship` model, actions and Discord DMs; `/friends`, Add Friend, header link; server-side profile redaction (`toPublicProfile`); link previews limited to public fields.
+- **Validation:** Web typecheck, 3,383 tests and lint (0 errors, 12 warnings) passed. Production build passed only with `next/font/google` stubbed (no network). The friendship migration applied to local Postgres; the signed-in app was not exercised end to end. Friend components checked at 360px with stubbed actions.
+- **Feature flag:** everything is behind `friends_system_v1` (see `docs/friends/README.md` §6). Flag OFF = legacy profile (no friends-only redaction), friend actions return `FEATURE_DISABLED`; a request needs the flag enabled for the recipient too.
+- **Review fixes:** pending-request cap counted inside the transaction; paginated `/friends` lists; reciprocal blocks stored independently (`reciprocalBlock`); decline cooldown kept through block/unblock (`declinedRequesterId`; new migration `20261216010000_friendship_block_and_cooldown`); Block offered for sent and cooldown states; sick-badge expiry applied in `toPublicProfile`; `next-env.d.ts` reverted to the base revision.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.
