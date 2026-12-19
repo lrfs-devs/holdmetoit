@@ -442,12 +442,12 @@ Aim for 12–14 scenes and about 60–90 seconds for a full story. Let the evide
 
 #### 13 · Personality reveal · `personality` · 7s
 
-- **Intent and inputs** — Give the member a recognizable keepsake. Use first matching personality and one supporting fact.
+- **Intent and inputs** — Give the member a recognizable keepsake. Use the frozen primary title, supporting evidence, eligible community count and up to two secondary titles.
 - **Example** — “{title}” plus the line and evidence defined below
 - **Layout** — Place a framed owner portrait left of the title and evidence. Put the badge above text on mobile.
 - **Motion and sound** — Reveal the silhouette at 0.5s, resolve the badge at 2s and show the reason at 3s. One brief chord.
 - **Fallback** — Use First Chapter or Pathfinder where appropriate. Use initials if the portrait fails.
-- **PNG** — Settled badge, title, warm line and one factual reason. No rarity score.
+- **PNG** — Include the settled badge, evidence, visible sharing count and secondary titles.
 
 #### 14 · Community moment · `together` · 5s
 
@@ -496,7 +496,7 @@ For one logged day, try greeting → credited time → first day highlight → F
 
 ### 3.4 Personality selector and eligibility tests
 
-Use the first matching rule in order, with no random tie-breaker. Treat each recovery as one distinct qualifying challenge. Keep saved mascot preferences untouched.
+For new snapshots follow [ranked personalities](../yearly-wrapped/README.md#ranked-personalities). The following first-match rules and tests apply only to legacy snapshots without a badge assignment. Treat each recovery as one distinct qualifying challenge. Keep saved mascot preferences untouched.
 
 | Priority | Condition                                       | Title and sample line                              | Evidence                     |
 | -------- | ----------------------------------------------- | -------------------------------------------------- | ---------------------------- |

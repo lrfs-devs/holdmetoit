@@ -228,7 +228,18 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
       const other = await getMyWrapped(2026);
       expect(other).toMatchObject({
          kind: "ready",
-         data: { ownerName: "Sky", facts: { totalSeconds: 14400 } },
+         data: {
+            ownerName: "Sky",
+            facts: {
+               totalSeconds: 14400,
+               badge: {
+                  version: 2,
+                  primary: "First Chapter",
+                  secondary: [],
+                  recipients: 2,
+               },
+            },
+         },
       });
       signIn("A");
       expect(await myWrappedPromotionYear()).toBe(2026);

@@ -168,6 +168,11 @@ export async function readStory(
             !facts ||
             !community.success ||
             community.data.activeMembers !== row.edition.expectedCount ||
+            (facts.badge &&
+               (community.data.activeMembers < 3
+                  ? facts.badge.recipients !== null
+                  : !facts.badge.recipients ||
+                    facts.badge.recipients > community.data.activeMembers)) ||
             community.data.totalSeconds < facts.totalSeconds ||
             row.peers.some(
                ({ peerId, sharedEventKeys: keys }) =>

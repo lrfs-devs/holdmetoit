@@ -1,4 +1,5 @@
 import { bestSevenDays } from "./best-week";
+import type { Assignment } from "./achievements";
 import type { CommunityV1, EditionConfig, MemberFactsV1 } from "./annual.types";
 
 export type PartnerCard = {
@@ -6,7 +7,9 @@ export type PartnerCard = {
    name?: string;
    avatar?: string;
 };
-export type FrozenFacts = Omit<MemberFactsV1, "partners">;
+export type FrozenFacts = Omit<MemberFactsV1, "partners"> & {
+   badge?: Assignment;
+};
 export type StoryPayload = {
    edition: EditionConfig;
    revision: number;

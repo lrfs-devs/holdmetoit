@@ -8,6 +8,15 @@ import {
    Users,
    Target,
    Zap,
+   Mountain,
+   TrendingUp,
+   AudioLines,
+   Route,
+   Dumbbell,
+   BatteryCharging,
+   Anchor,
+   Rocket,
+   Bird,
 } from "lucide-react";
 import { Calendar } from "./calendar";
 import {
@@ -85,6 +94,15 @@ function Footer({ m, t, caption }: { m: boolean; t: number; caption: string }) {
 }
 
 const badges = {
+   Unstoppable: [Mountain, gold],
+   "Rising Star": [TrendingUp, mint],
+   Metronome: [AudioLines, "#c0acff"],
+   Marathoner: [Route, "#91dbed"],
+   "Heavy Hitter": [Dumbbell, "#ffa698"],
+   Powerhouse: [BatteryCharging, "#e0e982"],
+   Mainstay: [Anchor, blue],
+   "Limit Breaker": [Rocket, "#faaad7"],
+   Phoenix: [Bird, "#ff936e"],
    "Weekend Warrior": [Sun, "#ffb278"],
    "Double Take": [Copy, "#ec9ac2"],
    "Three-Month Regular": [CalendarDays, "#bdb1ff"],
@@ -98,12 +116,14 @@ const badges = {
 export function Personality({ s, m, t }: Frame<"personality">) {
    const { badge } = s;
    const [Icon, color] = badges[badge.title];
+   const tags = badge.secondary ?? [];
+   const detailed = Boolean(tags.length || badge.share);
    const x = m ? 200 : 794;
    const reveal = progress(t, 1700, 300);
    return (
       <>
          <g
-            transform={`translate(${m ? 200 : 303} ${m ? 171 : 340}) scale(${m ? 0.57 : 1})`}
+            transform={`translate(${m ? 200 : 303} ${m ? (detailed ? 145 : 171) : 340}) scale(${m ? (detailed ? 0.48 : 0.57) : 1})`}
             opacity={progress(t, 300, 300)}
          >
             <circle
@@ -125,7 +145,7 @@ export function Personality({ s, m, t }: Frame<"personality">) {
          <g opacity={reveal}>
             <Text
                x={x}
-               y={m ? 319 : 283}
+               y={detailed ? (m ? 267 : 222) : m ? 319 : 283}
                size={
                   badge.title === "Three-Month Regular"
                      ? m
@@ -141,14 +161,19 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             >
                {badge.title}
             </Text>
-            <Text x={x} y={m ? 365 : 359} size={m ? 18 : 29}>
+            <Text
+               x={x}
+               y={detailed ? (m ? 308 : 296) : m ? 365 : 359}
+               size={m ? 18 : 29}
+               max={m ? 360 : 650}
+            >
                {badge.line}
             </Text>
          </g>
          <g opacity={progress(t, 2700, 300)}>
             <Text
                x={x}
-               y={m ? 420 : 435}
+               y={detailed ? (m ? 346 : 360) : m ? 420 : 435}
                size={m ? 16 : 24}
                fill={muted}
                max={m ? 354 : 650}
@@ -156,6 +181,50 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             >
                {badge.reason}
             </Text>
+            {badge.share && (
+               <Text
+                  x={x}
+                  y={m ? 396 : 431}
+                  size={m ? 15 : 23}
+                  max={m ? 358 : 650}
+                  fill={color}
+               >
+                  {badge.share}
+               </Text>
+            )}
+         </g>
+         <g opacity={progress(t, 3200, 350)}>
+            {tags.map((tag, i) => {
+               const w = m ? 180 : 302;
+               const center =
+                  x + (i - (tags.length - 1) / 2) * (w + (m ? 8 : 16));
+               const accent = badges[tag][1];
+               return (
+                  <g
+                     key={tag}
+                     transform={`translate(${center} ${m ? 448 : 509})`}
+                  >
+                     <rect
+                        x={-w / 2}
+                        y={m ? -18 : -28}
+                        width={w}
+                        height={m ? 36 : 56}
+                        rx={m ? 18 : 28}
+                        fill={accent}
+                        fillOpacity={0.13}
+                     />
+                     <Text
+                        x={0}
+                        y={0}
+                        size={m ? 14 : 23}
+                        fill={accent}
+                        max={w - 12}
+                     >
+                        {tag}
+                     </Text>
+                  </g>
+               );
+            })}
          </g>
       </>
    );

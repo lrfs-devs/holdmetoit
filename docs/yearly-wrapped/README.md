@@ -193,7 +193,33 @@ The viewer ID keys the client instance and checks the current session. It never 
 
 `domain/story.ts` selects the v1 template and emits a discriminated union with only the inputs each scene needs. Preserve that renderer for old editions. The calendar keeps the member's covered months, dims dates outside coverage, labels all covered zero-credit dates No log, and uses the existing intensity thresholds. The peak chart uses seven calendar days. Record tiles add the exact best clock and dated run when both are available. Recovery requires a matching settled event, a positive gap and a credited finish at or above target. Tied partners share the spotlight, with at most three names or neutral icons. Punishment counts never generate a scene.
 
-`domain/personality.ts` takes the first match in this order. One or two days gives First Chapter, two recoveries gives Comeback Kid, four or more days with at least 60% of credited seconds on UTC weekends gives Weekend Warrior, a tied positive daily maximum gives Double Take, activity in three months gives Three-Month Regular, a seven-day run gives Steady Spark, three targets gives Goal Getter, three events with one teammate gives Study Buddy, and remaining positive histories get Pathfinder. Zero activity bypasses selection. The finale excludes peer names and punishment details.
+### Ranked personalities
+
+New editions use `assignBadges(report.members, report.config.dailyCapSeconds)` in the offline edition builder. The pure selector in `domain/achievements.ts` uses credited UTC days, including the edition cap, after leave and duplicate-day handling. Zero-credit members do not enter the comparison. No live logs, target history, team assignments or login activity are needed.
+
+For each qualifying achievement, count members with an equal or stronger result among those meeting its evidence requirements. Smaller counts win. Both streak tiers share one ranking, so a 14-day streak also counts ahead of a 7-day streak. Equal counts follow this table from top to bottom. Keep the strongest title and up to two more distinct titles. There is no randomness or quota.
+
+| Title                      | Evidence and ranking measure                                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unstoppable                | Longest streak of at least 14 days                                                                                                                                                      |
+| Rising Star                | Median of the last five active days exceeds the first five by at least 90 minutes. Requires ten distinct days.                                                                          |
+| Metronome                  | Lowest population standard deviation divided by mean, at most 35%. Requires seven active days and fewer than half at the cap.                                                           |
+| Marathoner                 | Total time of at least 250 hours                                                                                                                                                        |
+| Heavy Hitter               | At least ten days with ten hours or more                                                                                                                                                |
+| Powerhouse                 | Mean of at least nine hours over seven or more active days                                                                                                                              |
+| Mainstay                   | At least 30 active days                                                                                                                                                                 |
+| Weekend Warrior            | Mean time on active weekend days exceeds active weekdays by at least one hour. Requires three weekend days and five weekdays.                                                           |
+| Limit Breaker              | Best day of at least eight hours and at least 1.75 times the median across five or more active days. Rank by ratio.                                                                     |
+| Phoenix                    | After three active days and at least 14 calendar days without credit, count active days in the first seven days back. Best return week needs at least five. This measures logging only. |
+| Three-Month Regular        | At least five active days in each of three months. Rank by the third highest monthly day count.                                                                                         |
+| Steady Spark               | Longest streak of seven to thirteen days                                                                                                                                                |
+| First Chapter / Pathfinder | With no matches, use First Chapter for one or two active days and Pathfinder otherwise.                                                                                                 |
+
+Generation saves `facts.badge` in the existing private snapshot JSON with version 2, primary, secondary and the number of members assigned the same primary title. This count differs from the number who qualified. Below three active members the count is null. No other member’s results or rankings are sent to the player. Validation and publication compare the full stored rows with the deterministic output. Reads check the title list against the owner's evidence and the count against edition size. Playback, accessible summaries and PNGs share the same assignment.
+
+Deploy the compatible reader before generating new snapshots. Regenerate an unpublished draft before validation. For a validated or published edition follow the correction workflow with a new revision. Existing snapshots without a badge keep the original first-match selector. To roll back after publication, retain a reader that understands both payloads and use the release controls. An older strict reader will reject the new JSON. Keep the legacy selector while those archives are supported.
+
+### Scene artwork
 
 `SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The opening, badge and finale use a common portrait. The client requests a static 512px image from the Discord avatar CDN with anonymous CORS and no referrer. It re-encodes the decoded image as a PNG in memory. Unsupported sources, failed decoding, timeout and tainted canvas fall back to a framed monogram. Replay resolves the profile again.
 

@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-19
+
+### Your Yearly Wrapped study personality [user]
+
+New Wrapped stories highlight your strongest study pattern and up to two other achievements. The personality card shows what earned your title and how many members share it when the group has at least three members.
+
 ## 2026-12-15
 
 ### Retry a challenge snapshot [user]

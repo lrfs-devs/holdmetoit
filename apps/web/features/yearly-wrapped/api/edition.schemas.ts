@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { assertEdition } from "../domain/edition";
-import type { EditionConfig, MemberFactsV1 } from "../domain/annual.types";
-import { reconciles } from "../domain/replay";
+import type { EditionConfig } from "../domain/annual.types";
+import {
+   achievements,
+   matchesAssignment,
+   titles,
+} from "../domain/achievements";
+import { reconciles, type FrozenFacts } from "../domain/replay";
 
 const count = z.int().nonnegative();
 const positive = z.int().positive();
@@ -22,6 +27,14 @@ export const peerSchema = z.strictObject({
    sharedEventKeys: z.array(key).nonempty(),
 });
 const factsSchema = z.strictObject({
+   badge: z
+      .strictObject({
+         version: z.literal(2),
+         primary: z.enum(titles),
+         secondary: z.array(z.enum(titles)).max(2),
+         recipients: positive.nullable(),
+      })
+      .optional(),
    days: z.array(day).min(1).max(366),
    totalSeconds: positive,
    activeDays: positive,
@@ -78,11 +91,19 @@ const factsSchema = z.strictObject({
 export function parseFacts(
    value: unknown,
    config: EditionConfig
-): Omit<MemberFactsV1, "partners"> | null {
+): FrozenFacts | null {
    const parsed = factsSchema.safeParse(value);
-   return parsed.success && reconciles(parsed.data, config)
-      ? parsed.data
-      : null;
+   if (!parsed.success || !reconciles(parsed.data, config)) return null;
+   const facts = parsed.data;
+   if (
+      facts.badge &&
+      !matchesAssignment(
+         facts.badge,
+         achievements(facts, config.dailyCapSeconds)
+      )
+   )
+      return null;
+   return facts;
 }
 
 const configSchema = z.strictObject({

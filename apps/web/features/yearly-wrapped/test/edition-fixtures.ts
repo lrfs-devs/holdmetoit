@@ -1,4 +1,5 @@
 import { buildAnnualReport } from "../domain/annual-facts";
+import { assignBadges } from "../domain/achievements";
 import {
    BACKUP_OBJECT,
    type readAnnualSource,
@@ -61,7 +62,12 @@ export function storyFixture(
          ownerImage: ownerProfile.image,
          community: visibleCommunity(report.community),
          facts: displayFacts(
-            facts,
+            {
+               ...facts,
+               badge: assignBadges(report.members, config.dailyCapSeconds).get(
+                  "A"
+               ),
+            },
             partners.map((p) =>
                variant === "anonymous"
                   ? { sharedCount: p.sharedEventKeys.length }

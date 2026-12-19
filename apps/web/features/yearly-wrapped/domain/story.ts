@@ -2,7 +2,7 @@ import { formatHeatmapDate as date } from "@/features/participant-stats/domain/s
 import { formatSecondsToClock as clock } from "@/features/study-logs/domain/duration";
 import { byKey } from "./edition";
 import { calendar } from "./calendar";
-import { personality } from "./personality";
+import { editionPersonality } from "./personality";
 import type { ReadResult, StoryPayload } from "./replay";
 import type { Cue, Scene, Tile } from "./scene.types";
 
@@ -25,13 +25,17 @@ export function studyShare(own: number, total: number) {
 }
 
 function v1({
-   edition: { year, through },
+   edition: { year, through, dailyCapSeconds },
    ownerName,
    portrait,
    facts: f,
    community,
 }: StoryPayload): Scene[] {
-   const badge = personality(f);
+   const badge = editionPersonality(
+      f,
+      dailyCapSeconds,
+      community?.activeMembers
+   );
    if (!badge || !f.bestDay) return [];
    const list: Scene[] = [];
    function frame(
@@ -320,7 +324,15 @@ function v1({
       id: "personality",
       ...frame(
          badge.title,
-         badge.line + " " + badge.reason,
+         [
+            badge.line + " " + badge.reason,
+            badge.share,
+            badge.secondary?.length
+               ? "Other strengths · " + badge.secondary.join(", ")
+               : "",
+         ]
+            .filter(Boolean)
+            .join(". "),
          7,
          ["silhouette", 500],
          ["badge", 2000],

@@ -9,6 +9,7 @@ import {
    communitySchema,
 } from "../api/edition.schemas";
 import { communityFacts } from "../domain/community-facts";
+import { assignBadges } from "../domain/achievements";
 import {
    byKey,
    CUTOFF_EXCLUSIVE,
@@ -53,11 +54,14 @@ function prepare(report: Source) {
          isDeepStrictEqual(communityFacts(members), community)
    );
    const entries = Array.from(members).sort(([a], [b]) => byKey(a, b));
+   const assignments = assignBadges(members, config.dailyCapSeconds);
    const owners = entries
       .filter(([, f]) => f.totalSeconds > 0)
       .map(([userId, member]) => {
          const { partners, ...raw } = member;
-         const facts = parseFacts(raw, config);
+         const badge = assignments.get(userId);
+         check(badge);
+         const facts = parseFacts({ ...raw, badge }, config);
          check(
             userId &&
                facts &&

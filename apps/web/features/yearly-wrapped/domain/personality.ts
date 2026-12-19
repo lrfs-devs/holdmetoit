@@ -1,21 +1,47 @@
 import { formatHeatmapDate } from "@/features/participant-stats/domain/study-heatmap";
 import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 import type { StoryPayload } from "./replay";
+import { achievements, type Assignment } from "./achievements";
 
 export type Badge = {
    title:
-      | "First Chapter"
+      | Assignment["primary"]
       | "Comeback Kid"
-      | "Steady Spark"
       | "Goal Getter"
       | "Study Buddy"
-      | "Weekend Warrior"
-      | "Three-Month Regular"
-      | "Double Take"
-      | "Pathfinder";
+      | "Double Take";
    line: string;
    reason: string;
+   secondary?: Assignment["secondary"];
+   share?: string;
 };
+
+export function editionPersonality(
+   f: StoryPayload["facts"],
+   cap: number,
+   members?: number
+): Badge | null {
+   if (!f.totalSeconds || !f.activeDays || !f.bestDay) return null;
+   const badge = f.badge;
+   if (!badge) return personality(f);
+   const primary = achievements(f, cap).find((c) => c.title === badge.primary);
+   if (!primary) return null;
+   const count = badge.recipients;
+   return {
+      title: primary.title,
+      line: primary.line,
+      reason: primary.reason,
+      secondary: badge.secondary,
+      share:
+         members && members >= 3 && count && count <= members
+            ? count === 1
+               ? "Only you got this primary title"
+               : "Primary title for " + count + " of " + members + " members"
+            : undefined,
+   };
+}
+
+// Read-only compatibility with snapshots generated before cohort ranking.
 export function personality(f: StoryPayload["facts"]): Badge | null {
    const first = f.days.find((d) => d.state === "credited");
    if (!f.totalSeconds || !f.activeDays || !first || !f.bestDay) return null;

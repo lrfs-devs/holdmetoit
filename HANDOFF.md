@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-15 (Yearly Wrapped review)\
+> **Last Updated:** 2026-12-19 (Yearly Wrapped badges)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -13,14 +13,15 @@
 
 Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). All seven December 15 changes and both review fixes passed local checks. Confirm the latest CI run and obtain peer approval. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
 
-| Milestone                           | Status                                                                                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.       |
-| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.       |
-| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented.                                               |
-| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                             |
-| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate.      |
-| Yearly Wrapped pre-merge review     | 14 scenes, current portrait, revised calendar, share bar, finale, music and nine tags verified in automated checks. Physical listening pending. |
+| Milestone                           | Status                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.         |
+| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.         |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented.                                                 |
+| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                               |
+| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate.        |
+| Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                              |
+| Yearly Wrapped pre-merge review     | 14 scenes, current portrait, revised calendar, share bar, finale, music and legacy tags verified in automated checks. Physical listening pending. |
 
 Earlier platform milestones follow. See the current session below for verification results.
 
@@ -167,7 +168,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Listen to the [revised Wrapped soundtrack](docs/implementation/yearly-wrapped.md#pre-merge-improvements-for-pr-343) on headphones and phone speakers. Check the latest CI run and obtain peer approval on PR #343 before merging into dev. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
+> Review the ranked badge changes on PR #343. Generate any new draft with the updated builder and validate it before release. Listen to the [revised Wrapped soundtrack](docs/implementation/yearly-wrapped.md#pre-merge-improvements-for-pr-343) on headphones and phone speakers. Check the latest CI run and obtain peer approval on PR #343 before merging into dev. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -186,6 +187,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### 2026-12-19 — Yearly Wrapped ranked badges (#101)
+
+- Generation freezes primary and up to two secondary titles. Legacy stories replay unchanged. The read-only December 11 simulation matched all 49 assignments and their ordered alternatives. No production writes or flag changes.
+- Typecheck, production build, targeted lint, 3,222 web tests, eight additional disposable PostgreSQL cases and eight Edge journeys passed. All 49 cards fit at 360px and desktop.
+
 ### 2026-12-15 — Final review and verification (#101)
 
 - Reproduced both remaining review findings and added regression coverage. Profile History now offers Retry snapshot and clears errors on reselection. Focus returns to the previously focused player control after access revalidation.
@@ -195,25 +201,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ### 2026-12-15 — Yearly Wrapped pre-merge changes (#101)
 
 - Implemented all seven changes. The full sequence now lasts 70 seconds plus the hold. Current owner portraits are re-encoded locally with a monogram fallback. No scoring, cutoff, feature flag or Challenge Wrapped changes.
-- The checksum-verified read-only restore yielded 49 eligible histories. Steady Spark fell from 41 to 16. The plan records all anonymous counts. The temporary snapshot database was dropped and the local server stopped. Automatic review blocked recursive removal of the temporary cluster and ignored E2E copy.
 - Web typecheck, targeted lint, production build, 94 focused tests and all 3,224 tests in 303 files passed after correcting the missing image field in the fixture. Edge passed both Home and Profile journeys at 360px and 1366px using a separate source copy to preserve the running dev server. Seven standalone tests passed, including 28 PNG comparisons, audio lifecycle and silent fallback. Four gallery sizes passed. No production changes.
 
 ### 2026-12-15 — Yearly Wrapped follow-up (#101)
 
 - Addressed 14 review findings on PR #343. Bound actions to the expected session owner, protected playback during focus checks, restored retry and history navigation, and corrected expired dismissal and paused unmute. Shared peak-week computation now verifies replay. Off-window credits suppress uncertain results. The operator CLI writes audits only on the explicit transaction and preserves the original failure.
 - Web typecheck, targeted lint, production build, all 3,220 tests in 302 files (five workers, 30s timeouts, disposable PostgreSQL 16), all eight Wrapped Edge tests and the four-size gallery passed. The production-mode synthetic CLI succeeded without application database URLs. A new test initially assumed a fixed scene count and now checks playback directly. Existing profile metadata and tooling warnings remain. Stopped the disposable server. No production changes.
-
-### 2026-12-14 — Yearly Wrapped integration (#101)
-
-- Integrated dev through afe1d63, including the auto-team preset matrix, roster audit improvements and capacity fixes from #342. Preserved both changelog entries. Verified task counts now survive scoring uncertainty from positive leave rows.
-- Reviewed edition writes, access checks, discovery, playback and export. The leave regression failed before the fix and passed after it. Prisma validation and generation passed. Applied the actual migration to a disposable PostgreSQL 16 database using the dev schema as a baseline. No production changes.
-- Web typecheck, production build, lint (11 existing warnings), all 3,212 tests in 302 files (five workers, 30s timeouts, including PostgreSQL), all 29 Edge Playwright tests and the four-size gallery passed. Existing hydration and profile metadata warnings remain. No physical device or live cohort testing. Stopped the temporary database.
-
-### 2026-12-14 — Yearly Wrapped, Phase 5 (#101)
-
-- Preserved uncommitted work on `krish`. Added server-gated Home promotion, optimistic dismissal, private archive, session rechecks and a shared launcher that defers artwork until the user plays a story. No production changes.
-- Edge passed the 360px Home → PNG → dismissal → Profile journey on isolated PostgreSQL 16 with a Los Angeles browser and simulated 2027 launch. Verified second-session dismissal, 2026 replay, browser back, non-owner fallback and rollback with both v1 snapshots retained.
-- On Windows, Playwright now invokes the installed Prisma CLI through Node, skips reset for a newly created database and uses the database package’s compiled modules. The standalone lifecycle test needs the migration’s partial index and bounds check in addition to the Prisma schema.
-- Passed web typecheck, targeted lint, production build, all 3,151 web tests (298 files, five workers, 30s timeout), all 29 Playwright tests in Edge and the four-size gallery. J1–J6 use mocks. An initial unbounded run timed out in a task test and read a stale archive module mid-edit. A later intermittent cue test now waits for playback and advances every frame callback. Five consecutive player runs and 122 focused checks passed afterward. Existing hydration warnings appeared during other browser journeys. No physical device or live cohort test. The temporary database server was stopped.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.
