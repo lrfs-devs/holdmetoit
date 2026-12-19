@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-19
+
+### Participant preview controls [internal]
+
+Admins and developers can switch views using the eye beside their profile or Ctrl+Shift+U (Cmd+Shift+U on Mac). Ctrl/Cmd+P stays available for printing.
+
 ## 2026-12-16
 
 ### Friends and friends-only profile details

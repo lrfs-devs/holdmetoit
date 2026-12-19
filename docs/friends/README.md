@@ -128,7 +128,7 @@ The privacy rules are tied to the flag on purpose: with friending disabled, hidi
 
 **Targeted rollout:** the flag is evaluated per viewer, and `sendFriendRequestAction` also evaluates it for the **recipient**. A request to someone the feature is not enabled for is refused with the neutral `REQUEST_UNAVAILABLE` message, so no DM linking to a locked page is sent.
 
-**Dev preview:** flag evaluation uses the real session, not Participant Preview (Ctrl/Cmd+P). A DEV or ADMIN is not automatically enabled. Add yourself as a tester (`TARGETED`) to see the feature while it is off for everyone else.
+**Dev preview:** flag evaluation uses the real session, not Participant Preview (Ctrl/Cmd+Shift+U). A DEV or ADMIN is not automatically enabled. Add yourself as a tester (`TARGETED`) to see the feature while it is off for everyone else.
 
 **Before enabling:** apply both migrations and run `npm run db:seed:flags` in that environment. With the flag off, no friends code path queries the `Friendship` table.
 
