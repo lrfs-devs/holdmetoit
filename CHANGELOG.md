@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-20
+
+### Participant preview after reload [internal]
+
+The preview button stays disabled until the keyboard shortcut is ready after a page reload.
+
 ## 2026-12-19
 
 ### Participant preview controls [internal]

@@ -16,6 +16,7 @@ export function PreviewModeToggle({
 }) {
    const router = useRouter();
    const [pending, startTransition] = useTransition();
+   const [ready, setReady] = useState(false);
    const [failed, setFailed] = useState(false);
 
    const toggle = useCallback(() => {
@@ -52,6 +53,8 @@ export function PreviewModeToggle({
          }
       };
       window.addEventListener("keydown", handleKeyDown);
+      // Server-rendered controls must wait for the shortcut and click handlers.
+      setReady(true);
       return () => window.removeEventListener("keydown", handleKeyDown);
    }, [isActualAdmin, toggle]);
 
@@ -65,7 +68,7 @@ export function PreviewModeToggle({
          <button
             type="button"
             onClick={toggle}
-            disabled={pending}
+            disabled={!ready || pending}
             aria-label={label}
             aria-keyshortcuts="Control+Shift+U Meta+Shift+U"
             title={label + " (Ctrl/Cmd + Shift + U)"}

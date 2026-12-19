@@ -32,3 +32,7 @@ The action checks the authenticated role with `hasAdminPrivileges` before settin
 ## Rollout
 
 Ships with the header without a new flag. Verify both privileged roles, a participant and a guest. Check entry, reload, exit and printing on desktop and the eye button at 360px. To retire these controls, remove the toggle and keyboard listener together. If retiring preview entirely, also remove cookie and URL handling from the auth domain and its callers.
+
+## Regression tests
+
+Run `npm run test:e2e:web -- participant-preview.spec.ts` against a disposable E2E database. The harness resets that database. Tests use seeded Auth.js sessions and exercise the server action. They wait for the button to become enabled before sending keyboard input after reload.

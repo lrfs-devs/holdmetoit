@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (branch base `aea9d90`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-19 (Session 237 — Participant preview controls)
+> **Last Updated:** 2026-12-20 (Session 238 — Preview regression tests)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -155,7 +155,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **NEXT:** Verify entry and exit with signed-in ADMIN and DEV accounts in Brave before merging the preview controls into `dev`.
+> **NEXT:** Confirm live Discord sign-in on the preview deployment and review PR #350 before merging to `dev`.
 > **Friends:** PR #347 merged. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
 
 ---
@@ -163,12 +163,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 7. Session Changelog (Last 3–5 Sessions)
 
 > Retain only the five most recent active sessions below; older history is summarized after them.
-
-### Session 232 — 2026-12-09 (Auto-Team Roster Comparison UI)
-
-- **Changes:** Preset cards became horizontally comparable roster columns with participant and team target clocks; dialog sizing and tests/docs/changelog were updated.
-- **Verification:** `npm run typecheck:web`, all 3,043 web tests, build, and lint passed (0 lint errors, 11 existing warnings).
-- **Working state:** UI follow-up was committed as `0ae2eb3`; the earlier note that it remained uncommitted was stale.
 
 ### Session 233 — 2026-12-13 (Caliber-Based Auto-Team Balancing)
 
@@ -194,5 +188,10 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - Added a header toggle and replaced the print shortcut with Ctrl/Cmd+Shift+U. The authorized server action owns cookie updates.
 - Web typecheck and production build passed. All 3,457 web tests passed with four workers and a 30s timeout after two initial task test timeouts. Brave at 360px and 1280px passed with simulated roles and actions. Live OAuth remains unverified.
+
+### Session 238 — 2026-12-20 (Preview regression tests)
+
+- Reproduced missed keyboard input immediately after reload. Keep the toggle disabled until its listener is installed.
+- Brave passed five scenarios with seeded ADMIN sessions and again with DEV sessions against isolated PostgreSQL. Covered reloads, delayed and failed requests, retry, mobile URL cleanup, guest and participant controls. Live Discord OAuth was outside the fixture. Web typecheck, targeted lint, all 3,457 unit tests and the production build passed.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.
