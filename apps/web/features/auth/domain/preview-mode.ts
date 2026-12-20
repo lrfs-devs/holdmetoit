@@ -47,7 +47,7 @@ export function getEffectiveAdminState({
 
 /**
  * Returns true when a keyboard event matches the participant-preview shortcut
- * (Ctrl+P, or Cmd+P on macOS). No other modifier may be held.
+ * (Ctrl+Shift+U or Cmd+Shift+U).
  * Pure helper (Law L7) — no DOM/framework dependency.
  */
 export function isParticipantPreviewHotkey(event: {
@@ -58,9 +58,9 @@ export function isParticipantPreviewHotkey(event: {
    shiftKey?: boolean;
 }): boolean {
    return Boolean(
-      (event.ctrlKey || event.metaKey) &&
+      Boolean(event.ctrlKey) !== Boolean(event.metaKey) &&
       !event.altKey &&
-      !event.shiftKey &&
-      event.code === "KeyP"
+      event.shiftKey &&
+      event.code === "KeyU"
    );
 }

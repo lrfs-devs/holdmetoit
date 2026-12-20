@@ -17,7 +17,7 @@ import {
    hasAdminPrivileges,
    isDevRole,
 } from "@/features/auth/domain/auth-roles";
-import { PreviewModeHotkey } from "@/features/auth/presentation/preview-mode-hotkey";
+import { PreviewModeToggle } from "@/features/auth/presentation/preview-mode-toggle";
 import {
    resolveViewerRevision,
    type ChangelogRevisionScope,
@@ -314,17 +314,16 @@ export function AppHeader({
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+               <PreviewModeToggle
+                  isActualAdmin={resolvedIsActualAdmin}
+                  isPreviewActive={previewActive}
+               />
                <UserNav
                   user={effectiveUser}
                   redirectTo="/"
                   isPreviewActive={previewActive}
                />
             </div>
-
-            <PreviewModeHotkey
-               isActualAdmin={resolvedIsActualAdmin}
-               isPreviewActive={previewActive}
-            />
          </div>
       </header>
    );

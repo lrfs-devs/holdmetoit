@@ -2,9 +2,9 @@
 
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
-> **Integration/Deploy Branch:** `dev` (latest `91f86f6`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
+> **Integration/Deploy Branch:** `dev` (branch base `aea9d90`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-16 (Session 236 — Friend Requests and Profile Privacy, GH #145)
+> **Last Updated:** 2026-12-20 (Session 238 — Preview regression tests)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -57,7 +57,7 @@
 - `ADMIN` → user holds a role in `DISCORD_ADMIN_ROLE_IDS` within `DISCORD_GUILD_ID` (looked up with `DISCORD_BOT_TOKEN`; OAuth scope stays `identify`).
 - `PARTICIPANT` → everyone else. The `DISCORD_ADMIN_IDS` whitelist has been removed.
 - **Revalidation (GH #227):** `ADMIN`/`DEV` sessions are re-checked against Discord at most every 5 minutes per process and **demoted** (never promoted) when Discord no longer grants the role. Sessions last 7 days (`updateAge` 1 day). The `/admin/users` role editor is revoke-only and cannot touch `DEV` users. Details: `docs/security/README.md` §5.
-- **Global Participant Preview:** Admins and devs can toggle a global cookie (`holdmetoit_preview_as_participant`) from the header next to "Admin Console". When active, all pages (`/`, `/challenge/[id]`, etc.) render exactly as regular participants see them (hiding Manage tab, Event Audit tab, host override controls, and DEV badge).
+- **Global Participant Preview:** ADMIN and DEV can use the eye beside the profile or Ctrl/Cmd+Shift+U. Preview hides privileged controls while retaining the real session role.
 
 ---
 
@@ -97,7 +97,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 | Capability                                            | Location                                                            | Notes                                                                                                                                                                                                                  |
 | :---------------------------------------------------- | :------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Categorized Daily/Weekly to-do board with drag & drop | `features/tasks/`, `cockpit-tasks-section.tsx`                      | Offline-first IndexedDB (`holdmetoit_db`), debounced background sync, guest→user migration on login                                                                                                                    |
-| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | 1-click header toggle for mods/devs to view all pages as regular participants globally                                                                                                                                 |
+| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | ADMIN/DEV header toggle and Ctrl/Cmd+Shift+U shortcut on the feature branch                                                                                                                                            |
 | Feedback & bug reporting                              | `features/feedback/`, `app/api/feedback/route.ts`                   | Floating trigger button, `FB-XX` codes, bug-report image/video attachments (Supabase `feedback-attachments/`), Discord embeds, GitHub issues (fine-grained PAT), Jira Cloud issues (API token), LogRocket session link |
 | LogRocket observability                               | `core/observability/`                                               | Session replay, `error.tsx` / `global-error.tsx` boundaries                                                                                                                                                            |
 | Structured diagnostics logging                        | `core/observability/logger.ts`, `core/observability/domain/`        | Unified server/client logger (pure `domain/` model + Vitest), `LOG_LEVEL` filtering, one-line JSON on the server; instrumented across all server actions, routes, auth events and error boundaries                     |
@@ -155,25 +155,14 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **LATEST:** Session 236 finished friend requests and profile privacy (GH #145). See `docs/friends/README.md`.
-> **NEXT:** Merge PR #347 to `dev`. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
+> **NEXT:** Confirm live Discord sign-in on the preview deployment and review PR #350 before merging to `dev`.
+> **Friends:** PR #347 merged. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
 
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
 > Retain only the five most recent active sessions below; older history is summarized after them.
-
-### Session 231 — 2026-12-09 (Auto Team Creation, GH #160 / KAN-22)
-
-- **Changes:** Added the pure auto-team planner, admin-gated server actions, transactional roster assignment with stale-plan/capacity checks and audit events, hero entry point, modal, tests, and feature docs. Team vs Team offers up to three presets; Duos pair by the original declared-target ordering; Solos are unsupported.
-- **Commits:** `42591fc` (domain/data/actions) and `ed5b72c` (presentation/docs).
-
-### Session 232 — 2026-12-09 (Auto-Team Roster Comparison UI)
-
-- **Changes:** Preset cards became horizontally comparable roster columns with participant and team target clocks; dialog sizing and tests/docs/changelog were updated.
-- **Verification:** `npm run typecheck:web`, all 3,043 web tests, build, and lint passed (0 lint errors, 11 existing warnings).
-- **Working state:** UI follow-up was committed as `0ae2eb3`; the earlier note that it remained uncommitted was stale.
 
 ### Session 233 — 2026-12-13 (Caliber-Based Auto-Team Balancing)
 
@@ -194,5 +183,15 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - **Validation:** Web typecheck, 3,383 tests and lint (0 errors, 12 warnings) passed. Production build passed only with `next/font/google` stubbed (no network). The friendship migration applied to local Postgres; the signed-in app was not exercised end to end. Friend components checked at 360px with stubbed actions.
 - **Feature flag:** everything is behind `friends_system_v1` (see `docs/friends/README.md` §6). Flag OFF = legacy profile (no friends-only redaction), friend actions return `FEATURE_DISABLED`; a request needs the flag enabled for the recipient too.
 - **Review fixes:** pending-request cap counted inside the transaction; paginated `/friends` lists; reciprocal blocks stored independently (`reciprocalBlock`); decline cooldown kept through block/unblock (`declinedRequesterId`; new migration `20261216010000_friendship_block_and_cooldown`); Block offered for sent and cooldown states; sick-badge expiry applied in `toPublicProfile`; `next-env.d.ts` reverted to the base revision.
+
+### Session 237 — 2026-12-19 (Participant preview controls)
+
+- Added a header toggle and replaced the print shortcut with Ctrl/Cmd+Shift+U. The authorized server action owns cookie updates.
+- Web typecheck and production build passed. All 3,457 web tests passed with four workers and a 30s timeout after two initial task test timeouts. Brave at 360px and 1280px passed with simulated roles and actions. Live OAuth remains unverified.
+
+### Session 238 — 2026-12-20 (Preview regression tests)
+
+- Reproduced missed keyboard input immediately after reload. Keep the toggle disabled until its listener is installed.
+- Brave passed five scenarios with seeded ADMIN sessions and again with DEV sessions against isolated PostgreSQL. Covered reloads, delayed and failed requests, retry, mobile URL cleanup, guest and participant controls. Live Discord OAuth was outside the fixture. Web typecheck, targeted lint, all 3,457 unit tests and the production build passed.
 
 > Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.

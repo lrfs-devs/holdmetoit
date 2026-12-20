@@ -90,42 +90,20 @@ describe("getEffectiveAdminState", () => {
 });
 
 describe("isParticipantPreviewHotkey", () => {
-   it("matches Ctrl+P", () => {
-      expect(isParticipantPreviewHotkey({ code: "KeyP", ctrlKey: true })).toBe(
+   const chord = { code: "KeyU", shiftKey: true };
+   it.each(["ctrlKey", "metaKey"])("matches Shift+U with %s", (modifier) => {
+      expect(isParticipantPreviewHotkey({ ...chord, [modifier]: true })).toBe(
          true
       );
    });
-
-   it("matches Cmd+P (metaKey)", () => {
-      expect(isParticipantPreviewHotkey({ code: "KeyP", metaKey: true })).toBe(
-         true
-      );
-   });
-
-   it("ignores P without Ctrl/Cmd", () => {
-      expect(isParticipantPreviewHotkey({ code: "KeyP" })).toBe(false);
-   });
-
-   it("ignores other keys even with Ctrl", () => {
-      expect(isParticipantPreviewHotkey({ code: "KeyO", ctrlKey: true })).toBe(
-         false
-      );
-   });
-
-   it("ignores Ctrl+P when Alt or Shift is also held", () => {
-      expect(
-         isParticipantPreviewHotkey({
-            code: "KeyP",
-            ctrlKey: true,
-            altKey: true,
-         })
-      ).toBe(false);
-      expect(
-         isParticipantPreviewHotkey({
-            code: "KeyP",
-            ctrlKey: true,
-            shiftKey: true,
-         })
-      ).toBe(false);
+   it.each([
+      chord,
+      { code: "KeyP", ctrlKey: true },
+      { code: "KeyP", metaKey: true },
+      { code: "KeyU", ctrlKey: true },
+      { ...chord, ctrlKey: true, altKey: true },
+      { ...chord, ctrlKey: true, metaKey: true },
+   ])("leaves other shortcuts alone %o", (event) => {
+      expect(isParticipantPreviewHotkey(event)).toBe(false);
    });
 });
