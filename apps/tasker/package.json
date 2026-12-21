@@ -15,14 +15,14 @@
       "deploy:commands": "tsx src/scripts/deploy-commands.ts"
    },
    "dependencies": {
-      "@google/genai": "^3.7.0",
+      "@google/genai": "^3.9.0",
       "@holdmetoit/database": "*",
       "@holdmetoit/discord": "*",
       "@prisma/client": "7.10.1",
       "chrono-node": "^2.10.1",
       "discord.js": "^14.28.1",
       "dotenv": "^18.0.10",
-      "tsx": "^4.23.15",
+      "tsx": "^4.23.16",
       "zod": "^4.6.6"
    },
    "devDependencies": {
