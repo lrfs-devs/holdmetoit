@@ -146,15 +146,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       cockpit?.challengeId ? { challengeId: cockpit.challengeId } : undefined
    );
 
+   const utcDateKey = new Date().toISOString().slice(0, 10);
    const rawSnoozeCookie = cookieStore.get(ROLLOVER_SNOOZE_COOKIE)?.value;
    let initialIsRolloverSnoozed = false;
    if (rawSnoozeCookie) {
       try {
          const parsed = JSON.parse(decodeURIComponent(rawSnoozeCookie));
-         const todayDateKey =
-            cockpit?.todayDate || new Date().toISOString().slice(0, 10);
-         const utcDateKey = new Date().toISOString().slice(0, 10);
-         const validDates = new Set([todayDateKey, utcDateKey]);
+         const validDates = new Set([utcDateKey]);
          if (cockpit?.todayDate) validDates.add(cockpit.todayDate);
 
          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -177,6 +175,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <div className="min-h-[calc(100vh-4rem)] bg-surface-page text-text-primary">
          <main className="w-full">
             <HomeCockpitView
+               utcDateKey={utcDateKey}
                promotionYear={promotionYear}
                displayName={displayName}
                challengeId={cockpit?.challengeId ?? upcomingChallenge?.id ?? ""}

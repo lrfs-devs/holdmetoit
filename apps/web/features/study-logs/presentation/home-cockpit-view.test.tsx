@@ -44,6 +44,17 @@ vi.mock("@/features/wrapped/presentation/dashboard-wrapped", () => ({
 }));
 
 describe("HomeCockpitView", () => {
+   it("uses the server UTC date for the header and daily tasks outside a challenge", () => {
+      const html = renderToStaticMarkup(
+         createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
+            user: { id: "user-1", name: "Afnan" },
+         })
+      );
+      expect(html).toContain("Dec 25, 2026 (UTC)");
+      expect(html).toContain("No todos scheduled for Fri (Dec 25)");
+   });
+
    it("renders correctly with fractional paceSecondsPerDay without throwing DurationRangeError", () => {
       const mockCockpit: CockpitViewModel = {
          challengeId: "chal-1",
@@ -140,11 +151,13 @@ describe("HomeCockpitView", () => {
       expect(() => {
          const html = renderToStaticMarkup(
             createElement(HomeCockpitView, {
+               utcDateKey: "2026-12-25",
                cockpit: mockCockpit,
                user: { id: "user-1", name: "Afnan", displayName: "Afnan" },
                displayName: "Afnan",
             })
          );
+         expect(html).toContain("Dec 25, 2026 (UTC)");
          expect(html).toContain("Deficit:");
          expect(html).toContain("04:17:09"); // 15429 seconds (Math.round(108000/7)) formatted cleanly to HH:MM:SS
          expect(html).toContain("Deep Work");
@@ -208,6 +221,7 @@ describe("HomeCockpitView", () => {
 
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             cockpit: mockCockpit,
             user: { id: "user-1", name: "Afnan", displayName: "Afnan" },
             displayName: "Afnan",
@@ -276,6 +290,7 @@ describe("HomeCockpitView", () => {
 
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             cockpit: mockCockpit,
             user: { id: "user-1", name: "Afnan", displayName: "Afnan" },
             displayName: "Afnan",
@@ -289,11 +304,13 @@ describe("HomeCockpitView", () => {
    it("renders guest cockpit view with hero banner, Discord CTA, ecosystem cards, and task sandbox when user is not logged in", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: null,
             cockpit: null,
             displayName: "Guest",
          })
       );
+      expect(html).toContain("Dec 25, 2026 (UTC)");
       expect(html).toContain('data-testid="guest-cockpit-view"');
       expect(html).toContain("Level Up Your Focus with Gamified Study Battles");
       expect(html).toContain("Sign in with Discord");
@@ -313,6 +330,7 @@ describe("HomeCockpitView", () => {
    it("does not render any cockpit banner when logged in but there is no event in the app", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-1", name: "Afnan", displayName: "Afnan" },
             cockpit: null,
             upcomingChallenge: null,
@@ -346,6 +364,7 @@ describe("HomeCockpitView", () => {
 
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-beta", displayName: "NrGSIayeR" },
             cockpit: mockCockpit,
          })
@@ -360,6 +379,7 @@ describe("HomeCockpitView", () => {
    it("renders username next to Welcome as a link to canonical profile URL when logged in without challenge context", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-beta", displayName: "NrGSIayeR" },
             cockpit: null,
          })
@@ -374,6 +394,7 @@ describe("HomeCockpitView", () => {
    it("renders username next to Welcome as plain text without link when unauthenticated", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: null,
             cockpit: null,
             displayName: "Guest",
@@ -390,6 +411,7 @@ describe("HomeCockpitView", () => {
       const mockChallenge: any = { id: "chal-wrapped-1" };
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-1", displayName: "Afnan" },
             promotionYear: 2026,
             wrappedChallenge: mockChallenge,
@@ -424,6 +446,7 @@ describe("HomeCockpitView", () => {
 
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-1", displayName: "Krish" },
             cockpit: mockCockpit,
          })
@@ -470,6 +493,7 @@ describe("HomeCockpitView", () => {
 
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: { id: "user-1", displayName: "Krish" },
             userTasks,
          })
@@ -482,6 +506,7 @@ describe("HomeCockpitView", () => {
    it("prioritizes platform username for Welcome header link", () => {
       const html = renderToStaticMarkup(
          createElement(HomeCockpitView, {
+            utcDateKey: "2026-12-25",
             user: {
                id: "user-1",
                displayName: "Afnan Legacy",

@@ -25,6 +25,7 @@ import {
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 
 export interface HomeCockpitViewProps {
+   utcDateKey: string;
    promotionYear?: number | null;
    displayName?: string;
    challengeId?: string;
@@ -68,6 +69,7 @@ export interface HomeCockpitViewProps {
 
 /** Renders the authenticated home cockpit and its participant workflows. */
 export function HomeCockpitView({
+   utcDateKey,
    displayName = "Unauthenticated",
    challengeId = "",
    todayLoggedSeconds = 0,
@@ -130,7 +132,7 @@ export function HomeCockpitView({
 
    const effectiveUserTasks = userTasks ?? cockpit?.userTasks;
 
-   const formattedDate = new Date().toLocaleDateString("en-US", {
+   const formattedDate = new Date(utcDateKey).toLocaleDateString("en-US", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -152,6 +154,8 @@ export function HomeCockpitView({
    if (!isLoggedIn) {
       return (
          <GuestCockpitView
+            formattedDate={formattedDate}
+            utcDateKey={utcDateKey}
             displayName={effectiveDisplayName}
             upcomingChallenge={upcomingChallenge}
             wrappedChallenge={wrappedChallenge}
@@ -238,6 +242,7 @@ export function HomeCockpitView({
 
          {/* Categorized Task Checklist (Daily & Weekly Todos) */}
          <CockpitTasksSection
+            utcDateKey={utcDateKey}
             isLoggedIn={isLoggedIn}
             userId={user?.id || cockpit?.participant.userId || null}
             userTasks={effectiveUserTasks}
@@ -271,9 +276,7 @@ export function HomeCockpitView({
             challengeId={activeChallengeId}
             isOpen={isHoursModalOpen}
             onClose={() => setIsHoursModalOpen(false)}
-            todayDate={
-               cockpit?.todayDate || new Date().toISOString().slice(0, 10)
-            }
+            todayDate={cockpit?.todayDate || utcDateKey}
             todayDayNumber={cockpit?.todayDayNumber ?? 1}
             yesterdayDate={cockpit?.yesterdayDate}
             yesterdayDayNumber={cockpit?.yesterdayDayNumber}
