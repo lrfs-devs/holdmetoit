@@ -4,14 +4,14 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-22 (R3 playback and exports)\
+> **Last Updated:** 2026-12-22 (R4 release checks)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
 
 ## 1. Current State at a Glance
 
-Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). The owner and teammate portraits, social highlights, badge explanations, weekday chart, milestones, personal closing and portrait download are local. Verify the live OAuth path before release. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
+Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). The owner and teammate portraits, social highlights, badge explanations, weekday chart, milestones, personal closing and portrait download are included. Verify the live OAuth path before release. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
 
 | Milestone                           | Status                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -21,9 +21,10 @@ Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https:
 | Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
 | Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts.                 |
 | Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped R4                   | Tested 9e500ae. Hold for CI, peer approval and live checks.                                                                                |
 | Yearly Wrapped R3                   | Edge passed both integrated journeys and all ten export and playback tests. Live Discord and device checks remain open.                    |
 | Yearly Wrapped R2                   | Disposable 2026 edition validated against the frozen export. Production still requires a fresh revision and an operator.                   |
-| Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac. PR #343 still points to e28d591.                                                             |
+| Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac.                                                                                              |
 | Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
 | Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
 | Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                            |
@@ -176,7 +177,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Start [R4](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan) by reviewing the local R2 and R3 diff on krish and checking PR #343 against current dev. Run full release checks on the final revision. Push only when authorized. Leave flags, countdown and deployment to the release teammate.
+> Verify PR #343 CI and peer approval. Investigate intermittent Weekly selection after reload and complete R3 live checks before release. Leave flags, countdown and deployment to the release teammate.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -194,6 +195,12 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-22 - R4 release checks
+
+- Tested 9e500ae with dev 17a3bac included. Web typecheck, lint (12 warnings), 3,584 tests including eight PostgreSQL cases and production build passed.
+- Edge passed all 12 Wrapped tests twice. Full runs passed 37/38 and 35/38 (two skipped after a serial failure). Weekly stayed hidden at 360px in weekly-lock, then bulk-add after reload. All six task tests passed together without retries on a fresh database. All 38 passed across runs. No clean full run.
+- All 24 prior review threads resolved. Peer approval outstanding. Hold release for review, CI, mobile checks, live Discord, physical listening and operator verification of the migration and new draft. Production unchanged.
 
 ### 2026-12-22 - R3 playback and exports
 
@@ -213,16 +220,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - Verified all 52 original files against the rehearsal. Only the handoff and generated Next declarations differed from ce0e3cf. Imported scoped commits and merged origin/dev at 9b6874a. The tree matches 67dde17 and preserves Friends visibility, profile remounts, owner-only Wrapped, both flags and participant preview.
 - Web typecheck and production build passed. Wrapped, Home and profile tests passed 158 cases. The full web suite passed 3,575 with four workers. Both runs skipped eight PostgreSQL cases because WRAPPED_TEST_URL was unset.
-- All 24 inline threads resolved. Peer review required. PR #343 still reports conflicts on the remote branch. Recheck after the R4 push when authorized. Coordinate changes to app/page.tsx and flag configuration with the countdown owner.
+- All 24 inline threads resolved. Peer review required. Coordinate changes to app/page.tsx and flag configuration with the countdown owner.
 
 ### 2026-12-22 - Christmas Eve planning and Home date hydration
 
 - Home supplies one UTC date for both headers, the fallback task calendar, log modal and snooze check. Challenge day selection stays independent.
 - Edge showed no hydration errors on signed-in Home or at 360px as a guest with the preview server on December 25 and browser on December 22. Wrapped opened from Home. All 26 focused tests passed. Next, check the active challenge day boundary during release testing.
-
-### 2026-12-20 — Yearly Wrapped playback controls (#101)
-
-- Reproduced an accidental exit three pixels below the controls in Edge. Prevented backdrop dismissal and checked Pause, Back, Close and Escape with synthetic stories. Next, check taps along the controls on a physical phone before release.
-- Typecheck, targeted lint, production build and four gallery sizes passed, including touch emulation at 360px. Web tests passed across runs (3,229 initially, three cockpit timeouts passed on retry, eight optional PostgreSQL tests skipped).
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.
