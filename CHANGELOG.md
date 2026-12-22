@@ -29,6 +29,10 @@ Teammates now appear with their Discord photos when available. The Study Buddy s
 
 See who landed on your team most often and how many challenges you shared. If you and a teammate logged study on at least three of the same days in shared challenges, your story also highlights who matched the most days with you.
 
+### Participant preview after reload [internal]
+
+The preview button stays disabled until the keyboard shortcut is ready after a page reload.
+
 ## 2026-12-19
 
 ### Your Yearly Wrapped study personality [user]
@@ -38,6 +42,16 @@ New Wrapped stories highlight your strongest study pattern and up to two other a
 ### Current Discord photo in Yearly Wrapped [user]
 
 Opening a story from Home or your archive now checks for your latest Discord picture, including default avatars. Downloaded cards keep the picture you saw during playback.
+
+### Participant preview controls [internal]
+
+Admins and developers can switch views using the eye beside their profile or Ctrl+Shift+U (Cmd+Shift+U on Mac). Ctrl/Cmd+P stays available for printing.
+
+## 2026-12-16
+
+### Friends and friends-only profile details
+
+Behind the `friends_system_v1` flag (seeded disabled), so nothing changes for users until it is enabled; add a `[user]` entry at rollout. When enabled, you can add friends from their profile and manage requests, friends and blocks on the new **Friends** page, with a Discord DM for new and accepted requests. Study activity, career stats, Pokémon collection counts and challenge results on a profile are now visible only to you, your friends, and hosts or admins. Others see name, avatar, trophy rank and challenges completed, and shared profile links no longer preview study time or streaks.
 
 ## 2026-12-15
 
@@ -52,12 +66,6 @@ The gated player now uses the owner’s portrait, adds three personality tags an
 ### Yearly Wrapped review fixes [internal]
 
 The private player checks the original account on every read and export, pauses during access checks and supports retry after interruptions. Browser navigation restores the selected challenge. Verification now checks peak weeks against daily records and omits scores when coverage is incomplete. Operator commands use the selected database without loading application credentials.
-
-## 2026-12-16
-
-### Friends and friends-only profile details
-
-Behind the `friends_system_v1` flag (seeded disabled), so nothing changes for users until it is enabled; add a `[user]` entry at rollout. When enabled, you can add friends from their profile and manage requests, friends and blocks on the new **Friends** page, with a Discord DM for new and accepted requests. Study activity, career stats, Pokémon collection counts and challenge results on a profile are now visible only to you, your friends, and hosts or admins. Others see name, avatar, trophy rank and challenges completed, and shared profile links no longer preview study time or streaks.
 
 ## 2026-12-14
 
