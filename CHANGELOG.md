@@ -53,6 +53,12 @@ The gated player now uses the owner’s portrait, adds three personality tags an
 
 The private player checks the original account on every read and export, pauses during access checks and supports retry after interruptions. Browser navigation restores the selected challenge. Verification now checks peak weeks against daily records and omits scores when coverage is incomplete. Operator commands use the selected database without loading application credentials.
 
+## 2026-12-16
+
+### Friends and friends-only profile details
+
+Behind the `friends_system_v1` flag (seeded disabled), so nothing changes for users until it is enabled; add a `[user]` entry at rollout. When enabled, you can add friends from their profile and manage requests, friends and blocks on the new **Friends** page, with a Discord DM for new and accepted requests. Study activity, career stats, Pokémon collection counts and challenge results on a profile are now visible only to you, your friends, and hosts or admins. Others see name, avatar, trophy rank and challenges completed, and shared profile links no longer preview study time or streaks.
+
 ## 2026-12-14
 
 ### Your Yearly Wrapped archive [user]

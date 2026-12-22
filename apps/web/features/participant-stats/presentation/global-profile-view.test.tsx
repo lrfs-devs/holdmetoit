@@ -47,6 +47,10 @@ vi.mock("next/navigation", () => ({
    useSearchParams: () => mockSearchParams,
 }));
 
+vi.mock("@/features/friends/presentation/friend-button", () => ({
+   FriendButton: () => <span data-testid="friend-button-stub" />,
+}));
+
 vi.mock("../api/global-profile.actions", () => ({
    getChallengeSnapshotAction: vi.fn(),
 }));
@@ -259,8 +263,68 @@ describe("GlobalProfileView", () => {
          <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
       );
 
-      // In overview tab, career cards are still visible
-      expect(html).toContain("Lifetime Career Statistics");
+      // Only the public surface remains (#145)
+      expect(html).toContain("Only friends can see the rest");
+      expect(html).toContain("Challenges completed");
+      expect(html).not.toContain("Lifetime Career Statistics");
+      expect(html).not.toContain("Latest Challenge Participation");
+   });
+
+   describe("friends feature flag", () => {
+      it("shows the friend button on other profiles and the Friends link on your own", () => {
+         const other = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} />
+         );
+         const own = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} isOwnProfile />
+         );
+
+         expect(other).toContain('data-testid="friend-button-stub"');
+         expect(own).toContain('href="/friends"');
+      });
+
+      it("hides every friend control when the flag is off", () => {
+         const other = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} isFriendsEnabled={false} />
+         );
+         const own = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isOwnProfile
+               isFriendsEnabled={false}
+            />
+         );
+
+         expect(other).not.toContain('data-testid="friend-button-stub"');
+         expect(own).not.toContain('href="/friends"');
+      });
+
+      it("flag off: shows the full overview to non-authorized viewers instead of the friends lock", () => {
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isAuthorizedHistory={false}
+               isFriendsEnabled={false}
+            />
+         );
+
+         expect(html).not.toContain("Only friends can see the rest");
+         expect(html).toContain('data-testid="overview-content"');
+         // Core career cards are visible again, as before friends existed.
+         expect(html).toContain("Lifetime Study");
+      });
+
+      it("flag on: non-authorized viewers still get the friends lock", () => {
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isAuthorizedHistory={false}
+               isFriendsEnabled
+            />
+         );
+
+         expect(html).toContain("Only friends can see the rest");
+      });
    });
 
    it("renders Share Profile button in header card", () => {

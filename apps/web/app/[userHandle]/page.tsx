@@ -6,7 +6,10 @@ import {
    getGlobalUserProfile,
    getChallengeSnapshotForUser,
 } from "@/features/participant-stats/data/global-profile.repository";
-import { canViewFullProfileHistory } from "@/features/participant-stats/domain/profile-privacy";
+import {
+   canViewFullProfileHistory,
+   toPublicProfile,
+} from "@/features/participant-stats/domain/profile-privacy";
 import { checkAreAcceptedFriends } from "@/features/participant-stats/data/profile-privacy.repository";
 import { GlobalProfileView } from "@/features/participant-stats/presentation/global-profile-view";
 import type { ParticipantStatsViewModel } from "@/features/participant-stats/domain/participant-stats.types";
@@ -131,10 +134,21 @@ export default async function ScholarProfilePage({
 
    const targetUserId = profile.user.id;
    const isOwnProfile = Boolean(session.user.id === targetUserId);
-   const isAcceptedFriend = await checkAreAcceptedFriends(
-      session.user.id,
-      targetUserId
-   );
+   // Kill switch (`friends_system_v1`). When OFF the profile behaves exactly as
+   // it did before friends existed: no friendship lookup, no friends-only
+   // redaction, no friend controls (otherwise data would be locked behind a
+   // friendship nobody can create).
+   const [isGlobalLeaderboardEnabled, isPokemonEnabled, isFriendsEnabled, wrappedEnabled] =
+      await Promise.all([
+         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
+         isFeatureEnabled(FEATURE_FLAG_KEYS.friends),
+         isOwnProfile && isFeatureEnabled(FEATURE_FLAG_KEYS.yearlyWrapped),
+      ]);
+
+   const isAcceptedFriend = isFriendsEnabled
+      ? await checkAreAcceptedFriends(session.user.id, targetUserId)
+      : false;
 
    const isAuthorizedHistory = canViewFullProfileHistory({
       viewerId: session.user.id,
@@ -143,15 +157,21 @@ export default async function ScholarProfilePage({
       isAcceptedFriend,
    });
 
+   // Server-side privacy boundary (#145): private fields never reach the client.
+   const visibleProfile =
+      isAuthorizedHistory || !isFriendsEnabled
+         ? profile
+         : toPublicProfile(profile);
+
    let initialSnapshot: ParticipantStatsViewModel | null = null;
    const requestedChallengeMatch = query.challengeId
-      ? profile.challengeHistory.find(
+      ? visibleProfile.challengeHistory.find(
            (c) => c.challengeId === query.challengeId
         )
       : undefined;
    const selectedChallengeId = requestedChallengeMatch?.challengeId;
    const snapshotChallengeId =
-      selectedChallengeId ?? profile.challengeHistory[0]?.challengeId;
+      selectedChallengeId ?? visibleProfile.challengeHistory[0]?.challengeId;
 
    if (isAuthorizedHistory && snapshotChallengeId) {
       initialSnapshot = await getChallengeSnapshotForUser(
@@ -164,17 +184,12 @@ export default async function ScholarProfilePage({
       );
    }
 
-   const [isGlobalLeaderboardEnabled, isPokemonEnabled, wrappedEnabled] =
-      await Promise.all([
-         isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
-         isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
-         isOwnProfile && isFeatureEnabled(FEATURE_FLAG_KEYS.yearlyWrapped),
-      ]);
-
    return (
       <GlobalProfileView
+         // Remount when access changes (e.g. after accepting a request).
+         key={`${targetUserId}:${isAuthorizedHistory}`}
          wrappedEnabled={wrappedEnabled}
-         profile={profile}
+         profile={visibleProfile}
          initialChallengeSnapshot={initialSnapshot}
          selectedChallengeId={selectedChallengeId}
          isAuthorizedHistory={isAuthorizedHistory}
@@ -183,6 +198,7 @@ export default async function ScholarProfilePage({
          initialYptId={isOwnProfile ? profile.user.yptId : undefined}
          isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
          isPokemonEnabled={isPokemonEnabled}
+         isFriendsEnabled={isFriendsEnabled}
       />
    );
 }

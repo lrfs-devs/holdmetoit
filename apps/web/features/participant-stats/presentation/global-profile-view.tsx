@@ -29,6 +29,7 @@ import type {
 import type { ParticipantStatsViewModel } from "../domain/participant-stats.types";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { EditUsernameDialog } from "@/features/auth/presentation/edit-username-dialog";
+import { FriendButton } from "@/features/friends/presentation/friend-button";
 import { ChallengeSnapshot } from "./challenge-snapshot";
 import { StudyActivityHeatmap } from "./study-activity-heatmap";
 import { EmptyState } from "@/components/state/empty-state";
@@ -61,6 +62,8 @@ export interface GlobalProfileViewProps {
    initialYptId?: string | null;
    isGlobalLeaderboardEnabled?: boolean;
    isPokemonEnabled?: boolean;
+   /** `friends_system_v1`. Off = legacy profile: no friend controls, no friends-only lock. */
+   isFriendsEnabled?: boolean;
 }
 
 export function GlobalProfileView({
@@ -73,7 +76,11 @@ export function GlobalProfileView({
    initialYptId,
    isGlobalLeaderboardEnabled = true,
    isPokemonEnabled = false,
+   isFriendsEnabled = true,
 }: GlobalProfileViewProps) {
+   // With the friends flag off the overview is open again, as before friends existed.
+   const showFriendsLock = isFriendsEnabled && !isAuthorizedHistory;
+   const showFullOverview = isAuthorizedHistory || !isFriendsEnabled;
    const router = useRouter();
    const searchParams = useSearchParams();
 
@@ -281,7 +288,19 @@ export function GlobalProfileView({
                </div>
 
                {/* Share Profile Action */}
-               <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end shrink-0">
+               <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-end shrink-0">
+                  {isFriendsEnabled &&
+                     (isOwnProfile ? (
+                        <Button asChild size="sm" variant="secondary">
+                           <Link href="/friends">Friends</Link>
+                        </Button>
+                     ) : (
+                        <FriendButton
+                           key={user.id}
+                           userId={user.id}
+                           name={user.displayName}
+                        />
+                     ))}
                   <Button
                      type="button"
                      variant="secondary"
@@ -379,7 +398,22 @@ export function GlobalProfileView({
          )}
 
          {/* TAB 1: OVERVIEW */}
-         {activeTab === "overview" && (
+         {activeTab === "overview" && showFriendsLock && (
+            <div className="space-y-4" data-testid="overview-content">
+               <p className="text-sm text-text-secondary">
+                  Challenges completed:{" "}
+                  <strong className="text-white">
+                     {careerStats.challengesCompleted}
+                  </strong>
+               </p>
+               <EmptyState
+                  title="Only friends can see the rest"
+                  description="Study activity, career stats, the Pokémon collection and challenge results are visible to accepted friends and administrators."
+               />
+            </div>
+         )}
+
+         {activeTab === "overview" && showFullOverview && (
             <div className="space-y-8" data-testid="overview-content">
                {/* Global Career Overview Cards */}
                <div className="space-y-3">

@@ -42,6 +42,12 @@ export const SYSTEM_FEATURE_FLAGS = [
       description:
          "Gates the admin feedback builder, the user feedback popup, and response collection.",
    },
+   {
+      key: "friends_system_v1",
+      name: "Friends System",
+      description:
+         "Gates /friends, the header Friends link, the Add Friend button, all friend-request actions and DMs, and the friends-only profile privacy rules.",
+   },
 ] as const;
 
 export type SystemFeatureFlag = (typeof SYSTEM_FEATURE_FLAGS)[number];

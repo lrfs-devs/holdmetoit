@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getChallengeSnapshotAction } from "./global-profile.actions";
 import { auth } from "@/core/auth";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 import * as privacyRepo from "../data/profile-privacy.repository";
 import * as globalProfileRepo from "../data/global-profile.repository";
 
 vi.mock("@/core/auth", () => ({
    auth: vi.fn(),
+}));
+
+vi.mock("@/features/feature-flags/api/server", () => ({
+   isFeatureEnabled: vi.fn(),
 }));
 
 vi.mock("../data/profile-privacy.repository", () => ({
@@ -19,6 +25,7 @@ vi.mock("../data/global-profile.repository", () => ({
 describe("getChallengeSnapshotAction", () => {
    beforeEach(() => {
       vi.clearAllMocks();
+      vi.mocked(isFeatureEnabled).mockResolvedValue(true);
    });
 
    it("returns BAD_REQUEST if targetUserId or challengeId is empty", async () => {
@@ -129,6 +136,46 @@ describe("getChallengeSnapshotAction", () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(mockSnapshot);
+   });
+
+   it("ignores friendship entirely while the friends flag is off", async () => {
+      vi.mocked(isFeatureEnabled).mockResolvedValue(false);
+      vi.mocked(auth).mockResolvedValue({
+         user: { id: "user_friend", role: "PARTICIPANT" },
+      } as any);
+      // Even a stale accepted row must not grant access when the feature is off.
+      vi.mocked(privacyRepo.checkAreAcceptedFriends).mockResolvedValue(true);
+
+      const result = await getChallengeSnapshotAction("user_target", "chal_1");
+
+      expect(isFeatureEnabled).toHaveBeenCalledWith(FEATURE_FLAG_KEYS.friends);
+      expect(privacyRepo.checkAreAcceptedFriends).not.toHaveBeenCalled();
+      expect(result.success).toBe(false);
+      expect(result.error).toBe("UNAUTHORIZED");
+      expect(
+         globalProfileRepo.getChallengeSnapshotForUser
+      ).not.toHaveBeenCalled();
+   });
+
+   it("still lets the owner and admins in while the friends flag is off", async () => {
+      vi.mocked(isFeatureEnabled).mockResolvedValue(false);
+      vi.mocked(
+         globalProfileRepo.getChallengeSnapshotForUser
+      ).mockResolvedValue({ profile: {} } as any);
+
+      vi.mocked(auth).mockResolvedValue({
+         user: { id: "user_target", role: "PARTICIPANT" },
+      } as any);
+      expect(
+         (await getChallengeSnapshotAction("user_target", "chal_1")).success
+      ).toBe(true);
+
+      vi.mocked(auth).mockResolvedValue({
+         user: { id: "user_admin", role: "ADMIN" },
+      } as any);
+      expect(
+         (await getChallengeSnapshotAction("user_target", "chal_1")).success
+      ).toBe(true);
    });
 
    it("returns NOT_FOUND when challenge snapshot does not exist", async () => {
