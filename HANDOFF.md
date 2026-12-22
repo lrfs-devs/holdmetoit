@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-22 (R1 integration rehearsal)\
+> **Last Updated:** 2026-12-22 (R1 integration)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -15,17 +15,17 @@ Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https:
 
 | Milestone                           | Status                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Home date hydration | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks. |
-| Christmas Eve rollout | Teammate owns deployment, flags and planned countdown. Confirm production edition operator before launch. |
+| Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                        |
+| Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Confirm production edition operator before launch.                                  |
 | Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.  |
 | Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
-| Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts. |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts.                 |
 | Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
-| Yearly Wrapped R1 | Integration tested separately. Original branch and PR still require synchronization. |
+| Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac. PR #343 still points to e28d591.                                                             |
 | Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
 | Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
-| Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                             |
-| Yearly Wrapped personal highlights | Implemented in the existing scenes. No changes to frozen facts, scoring or playback duration. |
+| Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                            |
+| Yearly Wrapped personal highlights  | Implemented in the existing scenes. No changes to frozen facts, scoring or playback duration.                                              |
 | Yearly Wrapped pre-merge review     | Home and archives refresh the Discord portrait on open. Live OAuth verification and physical listening pending.                            |
 
 Earlier platform milestones follow. See the current session below for verification results.
@@ -114,7 +114,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 | Capability                                            | Location                                                            | Notes                                                                                                                                                                                                                  |
 | :---------------------------------------------------- | :------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Categorized Daily/Weekly to-do board with drag & drop | `features/tasks/`, `cockpit-tasks-section.tsx`                      | Offline-first IndexedDB (`holdmetoit_db`), debounced background sync, guest→user migration on login                                                                                                                    |
-| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | ADMIN/DEV header toggle and Ctrl/Cmd+Shift+U shortcut on the feature branch                                                                                                                                            |
+| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | ADMIN/DEV header toggle and Ctrl/Cmd+Shift+U shortcut                                                                                                                                                                  |
 | Feedback & bug reporting                              | `features/feedback/`, `app/api/feedback/route.ts`                   | Floating trigger button, `FB-XX` codes, bug-report image/video attachments (Supabase `feedback-attachments/`), Discord embeds, GitHub issues (fine-grained PAT), Jira Cloud issues (API token), LogRocket session link |
 | LogRocket observability                               | `core/observability/`                                               | Session replay, `error.tsx` / `global-error.tsx` boundaries                                                                                                                                                            |
 | Structured diagnostics logging                        | `core/observability/logger.ts`, `core/observability/domain/`        | Unified server/client logger (pure `domain/` model + Vitest), `LOG_LEVEL` filtering, one-line JSON on the server; instrumented across all server actions, routes, auth events and error boundaries                     |
@@ -174,7 +174,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Finish R1 by fetching current dev in a Git-writable checkout. Compare local edits against ce0e3cf before importing the integration from D:/workspace/wr1. Preserve newer work, merge real dev ancestry and rerun web checks before R2. Coordinate Home and flag edits with the countdown owner.
+> Start [R2](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan) by changing releaseAt in apps/web/features/yearly-wrapped/domain/edition.ts from 2026-12-23T18:30:00.000Z to 2026-12-24T00:00:00.000Z before generating any draft. Test both boundaries and reconcile the disposable draft. Leave countdown and rollout controls to the release teammate.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -193,10 +193,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-### 2026-12-22 - R1 integration rehearsal
+### 2026-12-22 - R1 integration
 
-- PR #343 at e28d591 had all 24 inline threads resolved. Original .git is read-only. Separate krish in D:/workspace/wr1 preserves 52 edits across scoped commits, merges aea9d90 and 8d8bee7 and applies the remaining dev 17a3bac file changes at 5759969 without its merge ancestry. Kept friends visibility, profile remount, owner-only replay and both flags. No push.
-- R1 recheck on December 22 confirmed unchanged GitHub tips and no new local edits beyond handoff and generated Next types. Git writes and GitHub DNS still blocked in the original checkout. Web typecheck passed. Two task tests timed out under default concurrency. Focused rerun passed 165 with a longer timeout. Full rerun passed 3575 with four workers and the default timeout. Eight PostgreSQL cases skipped without WRAPPED_TEST_URL. Used installed dependencies with regenerated Prisma client. Turbopack denied junction creation, Webpack could not reach Google Fonts. Recheck on CI.
+- Verified all 52 original files against the rehearsal. Only the handoff and generated Next declarations differed from ce0e3cf. Imported scoped commits and merged origin/dev at 9b6874a. The tree matches 67dde17 and preserves Friends visibility, profile remounts, owner-only Wrapped, both flags and participant preview.
+- Web typecheck and production build passed. Wrapped, Home and profile tests passed 158 cases. The full web suite passed 3,575 with four workers. Both runs skipped eight PostgreSQL cases because WRAPPED_TEST_URL was unset.
+- All 24 inline threads resolved. Peer review required. PR #343 still reports conflicts on the remote branch. Recheck after the R4 push when authorized. Coordinate changes to app/page.tsx and flag configuration with the countdown owner.
 
 ### 2026-12-22 - Christmas Eve planning and Home date hydration
 
