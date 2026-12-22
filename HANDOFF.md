@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-22 (Home date hydration)\
+> **Last Updated:** 2026-12-22 (R1 integration rehearsal)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -21,6 +21,7 @@ Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https:
 | Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
 | Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts. |
 | Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped R1 | Integration tested separately. Original branch and PR still require synchronization. |
 | Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
 | Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
 | Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                             |
@@ -173,7 +174,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Start [R1 of the Christmas Eve release plan](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan). Inventory local changes and PR #343 review threads before integrating dev. Preserve concurrent work.
+> Finish R1 by fetching current dev in a Git-writable checkout. Compare local edits against ce0e3cf before importing the integration from D:/workspace/wr1. Preserve newer work, merge real dev ancestry and rerun web checks before R2. Coordinate Home and flag edits with the countdown owner.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -191,6 +192,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-22 - R1 integration rehearsal
+
+- PR #343 at e28d591 had all 24 inline threads resolved. Original .git is read-only. Separate krish in D:/workspace/wr1 preserves 52 edits across scoped commits, merges aea9d90 and 8d8bee7 and applies the remaining dev 17a3bac file changes at 5759969 without its merge ancestry. Kept friends visibility, profile remount, owner-only replay and both flags. No push.
+- Web typecheck passed. Focused 147 passed, full 3575 passed. Eight PostgreSQL cases skipped without WRAPPED_TEST_URL. Used installed dependencies with regenerated Prisma client. Turbopack denied junction creation, Webpack could not reach Google Fonts. Recheck on CI.
 
 ### 2026-12-22 - Christmas Eve planning and Home date hydration
 
@@ -213,11 +219,5 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - Study Buddies pairs the owner portrait with up to three roster-authorized buddies and keeps the calendar for anonymous groups. Verified the pair in the personal preview, mobile PNG and desktop redaction tests. Each secondary badge shows its explanation and evidence from the frozen study history. No schema or scoring changes.
 - Verified a personal localhost story and the 360px layout with two secondary badges. Typecheck, targeted lint, production build, 3,238 tests including PostgreSQL, four gallery sizes and eight Edge tests passed. The preview used read-only profile and roster lookups. No production writes or flag changes.
-
-### 2026-12-20 — Yearly Wrapped social highlights (#101)
-
-- Saved roster counts are independent of standings. Study buddies share at least three positive, non-leave UTC dates in the same team and challenge. Replay and PNG export recheck names. Earlier editions remain readable.
-- Independent SQL agreed across all 49 active histories. Both social scenes qualify for 46 members, 33 have a repeat pairing and 28 tie for most matching days. No production writes or flag changes.
-- Typecheck, targeted lint, production build, four gallery sizes and eight Edge tests passed. All 3,235 web tests including the PostgreSQL lifecycle passed with five workers and a 30s timeout after two unrelated cockpit tests exceeded 5s on the first run.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.
