@@ -44,7 +44,7 @@ const run = (mode: WriteOptions["mode"], changes: Partial<WriteOptions> = {}) =>
 const unavailable = { kind: "unavailable" };
 const signIn = (id: string, role = "PARTICIPANT") =>
    auth.mockResolvedValue({ user: { id, role } });
-const launch = new Date(report.config.releaseAt);
+const launch = new Date("2026-12-24T00:00:00.000Z");
 const expiry = new Date(report.config.homeUntilExclusive);
 const published = { year: 2026, state: "PUBLISHED" } as const;
 const first = { year_revision: { year: 2026, revision: 1 } };
@@ -148,6 +148,12 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
       await db.user.create({ data: { id: "C" } });
       await run("generate");
       await run("generate", { batchSize: 3 });
+      expect(
+         await db.yearlyWrappedEdition.findUniqueOrThrow({
+            where: first,
+            select: { releaseAt: true, state: true },
+         })
+      ).toEqual({ releaseAt: launch, state: "DRAFT" });
       expect(await db.yearlyWrappedSnapshot.count()).toBe(3);
       expect(await db.yearlyWrappedPeer.count()).toBe(2);
       await expect(run("publish")).rejects.toThrow();
@@ -192,13 +198,23 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
       expect(await db.yearlyWrappedEdition.count({ where: published })).toBe(1);
    });
    it("gates release, owner, export, host and administrative access", async () => {
-      vi.setSystemTime(launch.getTime() - 1);
-      expect(await getMyWrapped(2026)).toEqual(unavailable);
-      expect(await refreshMyWrappedForExport(2026)).toEqual(unavailable);
-      expect(await myWrappedPromotionYear()).toBeNull();
-      expect(await dismissMyWrappedPromotion(2026)).toEqual(unavailable);
+      for (const instant of [
+         new Date("2026-12-23T18:30:00Z"),
+         new Date("2026-12-23T23:59:59Z"),
+         new Date(launch.getTime() - 1),
+      ]) {
+         vi.setSystemTime(instant);
+         expect(await listMyWrappedYears()).toEqual({ kind: "empty" });
+         expect(await getMyWrapped(2026)).toEqual(unavailable);
+         expect(await refreshMyWrappedForExport(2026)).toEqual(unavailable);
+         expect(await myWrappedPromotionYear()).toBeNull();
+         expect(await dismissMyWrappedPromotion(2026)).toEqual(unavailable);
+      }
       vi.setSystemTime(launch);
       expect(await getMyWrapped(2026)).toEqual(storyFixture("full"));
+      expect(await refreshMyWrappedForExport(2026)).toEqual(
+         storyFixture("full")
+      );
       const image = "https://cdn.discordapp.com/avatars/123/abc.png";
       await db.user.update({ where: { id: "A" }, data: { image } });
       try {
@@ -225,6 +241,10 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
          expect(await dismissMyWrappedPromotion(2026)).toEqual(unavailable);
       }
       signIn("B");
+      expect(await listMyWrappedYears("A")).toEqual(unavailable);
+      expect(await getMyWrapped(2026, "A")).toEqual(unavailable);
+      expect(await refreshMyWrappedForExport(2026, "A")).toEqual(unavailable);
+      expect(await dismissMyWrappedPromotion(2026, "A")).toEqual(unavailable);
       const other = await getMyWrapped(2026);
       expect(other).toMatchObject({
          kind: "ready",

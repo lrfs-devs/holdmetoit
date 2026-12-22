@@ -4,6 +4,14 @@ import { storyFixture, syntheticReport } from "../test/edition-fixtures";
 import { oneDay } from "../test/fixtures";
 import { parseConfig, parseFacts } from "../api/edition.schemas";
 
+it("requires UTC midnight for 2026 and rejects stale IST drafts", () => {
+   const report = syntheticReport();
+   expect(report.config.releaseAt).toBe("2026-12-24T00:00:00.000Z");
+   const config = { ...report.config, releaseAt: "2026-12-23T18:30:00.000Z" };
+   expect(parseConfig(config)).toBeNull();
+   expect(() => dryRun({ ...report, config })).toThrow();
+});
+
 it("reconciles credits from the full and sparse fixtures without persisting", () => {
    expect(dryRun(syntheticReport())).toEqual({
       year: 2026,

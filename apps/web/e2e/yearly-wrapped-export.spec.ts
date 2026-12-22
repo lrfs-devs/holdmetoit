@@ -181,6 +181,47 @@ for (const width of [1366, 360]) {
             expect(writes).toEqual([]);
          }
       );
+      test("failed owner portrait and anonymous peers match the saved artwork", async ({
+         page,
+      }) => {
+         await page.setViewportSize({
+            width,
+            height: width === 360 ? 640 : 698,
+         });
+         const story = storyFixture("anonymous");
+         if (story.kind !== "ready") throw Error();
+         story.data.ownerImage =
+            "https://cdn.discordapp.com/avatars/123/abcdef.png";
+         const list = composeStory(story);
+         if (list.kind !== "ready") throw Error();
+         await mount(
+            page,
+            () => story,
+            () => Date.now() + 60000
+         );
+         let failed = false;
+         await page.route("https://cdn.discordapp.com/**", (route) => {
+            failed = true;
+            return route.abort();
+         });
+         await open(page);
+         const art = page.locator("svg[data-scene]");
+         const checked: string[] = [];
+         for (const [index, scene] of list.data.entries()) {
+            if (index) await page.keyboard.press("ArrowRight");
+            await expect(art).toHaveAttribute("data-scene", scene.id);
+            if (
+               !["opening", "teammates", "buddies", "finale"].includes(scene.id)
+            )
+               continue;
+            await expect(art.locator("image")).toHaveCount(0);
+            await expect(art).not.toContainText("Sky");
+            await compare(page, (await save(page)).png);
+            checked.push(scene.id);
+         }
+         expect(failed).toBe(true);
+         expect(checked).toEqual(["opening", "teammates", "buddies", "finale"]);
+      });
    });
 }
 test("keyboard navigation resumes after a window focus check", async ({

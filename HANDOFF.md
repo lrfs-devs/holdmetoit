@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-22 (R1 integration)\
+> **Last Updated:** 2026-12-22 (R3 playback and exports)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -21,6 +21,8 @@ Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https:
 | Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
 | Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts.                 |
 | Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped R3                   | Edge passed both integrated journeys and all ten export and playback tests. Live Discord and device checks remain open.                    |
+| Yearly Wrapped R2                   | Disposable 2026 edition validated against the frozen export. Production still requires a fresh revision and an operator.                   |
 | Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac. PR #343 still points to e28d591.                                                             |
 | Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
 | Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
@@ -174,7 +176,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Start [R2](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan) by changing releaseAt in apps/web/features/yearly-wrapped/domain/edition.ts from 2026-12-23T18:30:00.000Z to 2026-12-24T00:00:00.000Z before generating any draft. Test both boundaries and reconcile the disposable draft. Leave countdown and rollout controls to the release teammate.
+> Start [R4](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan) by reviewing the local R2 and R3 diff on krish and checking PR #343 against current dev. Run full release checks on the final revision. Push only when authorized. Leave flags, countdown and deployment to the release teammate.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -193,6 +195,20 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### 2026-12-22 - R3 playback and exports
+
+- Web typecheck, focused ESLint and production build passed. Two cockpit tests timed out at five seconds on the first run. All 3,584 tests passed on rerun with four workers and a 30-second timeout, including eight PostgreSQL cases.
+- Edge passed Home → download → cross-session dismissal → Profile replay → flag rollback and visitor isolation at 360×640 and 1366×768 on disposable PostgreSQL. The synthetic gallery passed all 15 scenes at those sizes plus 1920×1080 and 683×384.
+- All ten standalone tests passed. Compared every scene with its PNG at both widths and verified 1080×1920 downloads. Added failed portrait and anonymous peer comparisons for opening, teammates, buddies and finale. Pause, replay, retry, mute, visibility, silent fallback and interrupted saves passed. No player changes needed.
+- Before release, sign in through live Discord and confirm current owner and eligible peer portraits in playback and PNGs. Check control edges on a physical phone and listen through headphones and phone speakers for balance, transitions and resume behavior.
+
+### 2026-12-22 - R2 data and privacy
+
+- Changed the 2026 launch to December 24 at 00:00 UTC (05:30 IST). Kept the January 7 IST Home expiry. Reject stale drafts and regenerate with the current builder.
+- Verified the export checksum and restored it locally for SELECT-only access. Independent SQL, manifest and disposable draft agreed on 49 owners and 28,678,303 seconds through December 11 UTC. All 1,163 positive member-days matched individually. Verified the stored launch and validated without publishing.
+- Used the documented schema baseline plus the actual Wrapped migration after an older migration required a missing study_logs_v2 relation on an empty database. Full migration replay remains unverified.
+- Web typecheck, targeted lint, production build and all 3,584 tests passed with no skips. Eight PostgreSQL cases covered the stored timestamp, denial at the old launch and immediately before UTC midnight, access at midnight, account changes, revoked rosters and missing peers. Synthetic cases covered ties and sparse histories.
+
 ### 2026-12-22 - R1 integration
 
 - Verified all 52 original files against the rehearsal. Only the handoff and generated Next declarations differed from ce0e3cf. Imported scoped commits and merged origin/dev at 9b6874a. The tree matches 67dde17 and preserves Friends visibility, profile remounts, owner-only Wrapped, both flags and participant preview.
@@ -201,8 +217,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ### 2026-12-22 - Christmas Eve planning and Home date hydration
 
-- Split Codex work into R1–R4. R2 must move releaseAt to December 24, 2026 at 00:00 UTC (05:30 IST) before draft generation. The release teammate owns deployment, flags and countdown. Production edition ownership remains open.
-
 - Home supplies one UTC date for both headers, the fallback task calendar, log modal and snooze check. Challenge day selection stays independent.
 - Edge showed no hydration errors on signed-in Home or at 360px as a guest with the preview server on December 25 and browser on December 22. Wrapped opened from Home. All 26 focused tests passed. Next, check the active challenge day boundary during release testing.
 
@@ -210,15 +224,5 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - Reproduced an accidental exit three pixels below the controls in Edge. Prevented backdrop dismissal and checked Pause, Back, Close and Escape with synthetic stories. Next, check taps along the controls on a physical phone before release.
 - Typecheck, targeted lint, production build and four gallery sizes passed, including touch emulation at 360px. Web tests passed across runs (3,229 initially, three cockpit timeouts passed on retry, eight optional PostgreSQL tests skipped).
-
-### 2026-12-20 — Personal highlights and portrait download (#101)
-
-- Added cumulative milestones, credited weekday counts, evidence-based closing lines and a separate owner-only 9:16 PNG on the finale. Preserved the 15-scene, 76-second full fixture. No production operations.
-- Web typecheck, targeted lint, production build, 3,232 tests, four gallery sizes and all eight Edge tests passed. Eight optional PostgreSQL tests skipped without a disposable database. Inspected the 1080×1920 gallery export. Live OAuth and device listening still pending.
-
-### 2026-12-20 — Social portraits and secondary badge details (#101)
-
-- Study Buddies pairs the owner portrait with up to three roster-authorized buddies and keeps the calendar for anonymous groups. Verified the pair in the personal preview, mobile PNG and desktop redaction tests. Each secondary badge shows its explanation and evidence from the frozen study history. No schema or scoring changes.
-- Verified a personal localhost story and the 360px layout with two secondary badges. Typecheck, targeted lint, production build, 3,238 tests including PostgreSQL, four gallery sizes and eight Edge tests passed. The preview used read-only profile and roster lookups. No production writes or flag changes.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

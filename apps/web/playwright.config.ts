@@ -43,7 +43,7 @@ export default defineConfig({
       env: {
          NODE_ENV: "development",
          E2E_DATABASE_URL: e2eDatabaseUrl,
-         E2E_WRAPPED_NOW: "2027-12-23T18:30:00.000Z",
+         E2E_WRAPPED_NOW: "2027-12-24T00:00:00.000Z",
          DATABASE_URL: e2eDatabaseUrl,
          DIRECT_URL: e2eDatabaseUrl,
          AUTH_URL: baseURL,

@@ -46,7 +46,7 @@ for (const width of [360, 1366])
                      coverageStart: new Date(year + "-01-01"),
                      through: new Date(year + "-12-11"),
                      zone: "UTC",
-                     releaseAt: new Date(year + "-12-23T18:30:00Z"),
+                     releaseAt: new Date(year + "-12-24T00:00:00Z"),
                      homeUntil: new Date(year + 1 + "-01-06T18:30:00Z"),
                      dailyCapSeconds: 50400,
                      rulesVersion: 1,

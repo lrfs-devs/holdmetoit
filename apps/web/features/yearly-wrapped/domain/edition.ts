@@ -7,7 +7,7 @@ const fixed = {
    year: 2026,
    zone: "UTC",
    through: "2026-12-11",
-   releaseAt: "2026-12-23T18:30:00.000Z",
+   releaseAt: "2026-12-24T00:00:00.000Z",
    homeUntilExclusive: "2027-01-06T18:30:00.000Z",
    rulesVersion: 1,
    templateVersion: 1,

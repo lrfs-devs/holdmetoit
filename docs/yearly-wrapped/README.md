@@ -6,6 +6,8 @@ Phase 1 builds a private, reproducible report for each evidenced member and a se
 
 Phase 2 stores private, versioned editions and exposes gated server actions. The operator runs generation offline. The December 24 launch uses midnight UTC and January 7 promotion expiry uses midnight Asia/Kolkata time, independently of the UTC cutoff.
 
+Before publication, verify that the stored 2026 `releaseAt` equals `2026-12-24T00:00:00.000Z`. The reader rejects earlier midnight-IST revisions even after launch. Generate and validate a fresh revision from the verified export if the timestamp differs. Editing the row in place would invalidate the evidence digest.
+
 Phase 3 adds a private player at `/wrapped/2026`. Phase 4 adds optional audio and local PNG downloads to that player. Home and the owner’s Profile now share the same on-demand player. The Challenge Wrapped lifecycle is unchanged.
 
 ## Study rhythm, milestones and portrait export
@@ -48,13 +50,13 @@ An update after lock can replace a participant’s target. Without a verified lo
 
 The offline collector in `domain/annual-facts.ts` calls `snapshotTeams` after applying the edition window and withdrawal rules. `domain/team-highlights.ts` keeps the following decisions separate from competitive scoring.
 
-| Evidence | Story |
-| --- | --- |
+| Evidence                                                                                    | Story                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Eligible lock, same valid team in the export, both enrolled by lock and still participating | Count one shared challenge per pair. Exclude solo, unassigned, withdrawn and deleted teams. Show the distinct teammate count and the largest number of shared challenges. |
-| Later roster edits or incomplete score evidence | Keep saved roster counts. Leave uncertain standings and wins out. |
-| Both teammates have positive, non-leave logs on the same UTC date inside that same event | Count one matching day. Intersect per event first, then combine distinct dates across events. No session start times or simultaneous study are inferred. |
-| Three or more matching days with one person | Show the highest pairwise count. Include all ties in the total and show up to three names. Different pairs can match on different dates. |
-| No qualifying pair | Omit the corresponding scene. Older snapshots without social evidence keep their existing peer counts and omit the buddy scene. |
+| Later roster edits or incomplete score evidence                                             | Keep saved roster counts. Leave uncertain standings and wins out.                                                                                                         |
+| Both teammates have positive, non-leave logs on the same UTC date inside that same event    | Count one matching day. Intersect per event first, then combine distinct dates across events. No session start times or simultaneous study are inferred.                  |
+| Three or more matching days with one person                                                 | Show the highest pairwise count. Include all ties in the total and show up to three names. Different pairs can match on different dates.                                  |
+| No qualifying pair                                                                          | Omit the corresponding scene. Older snapshots without social evidence keep their existing peer counts and omit the buddy scene.                                           |
 
 The optional `social` object in `YearlyWrappedSnapshot.facts` records sorted event keys and, for a qualifying overlap, the maximum count and tied positions in the ordered `YearlyWrappedPeer` rows. Generation and replay check the index and event references. The client receives shared counts, permitted display names, inline PNGs for featured teammates and `buddyDays` for leaders. Exact overlap dates, other members’ logs, event IDs and peer positions stay off the wire. The same roster visibility check runs on open and before and after PNG rendering. A hidden name becomes anonymous without changing the counts.
 
@@ -208,14 +210,14 @@ if (story.kind === "ready") {
 
 The viewer ID keys the client instance and checks the current session. It never selects whose story to read. The signed-in owner comes from the server session. The launcher leaves Challenge Wrapped preferences untouched. A session check runs before showing the story, on focus, on a return to the tab and on NextAuth broadcasts. Expiry, a changed session or failure removes the artwork and its accessible summary. If a session check temporarily hides the player while a control has focus, a successful check restores keyboard focus to that control. Closing unmounts the dialog, cancels callbacks and restores focus.
 
-| State or input              | Behavior                                                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Closed → Play               | Show a skeleton. Read again on each open. Ignore late responses after unmount.                                                     |
-| Empty, unavailable or retry | Offer a link to Home for an empty archive. Denied, unsupported or failed reads show a retry without previous facts.                |
-| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 15-scene story takes 76 seconds before the finale. |
-| Space or Pause              | Keep the current frame. Space on a button activates that button. Hiding a tab pauses until explicit resume.                        |
-| Arrows, Back or Next        | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                           |
-| Reduced motion              | Start in manual mode with complete frames. Play opts into timed transitions with motion still suppressed.                          |
+| State or input              | Behavior                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Closed → Play               | Show a skeleton. Read again on each open. Ignore late responses after unmount.                                                          |
+| Empty, unavailable or retry | Offer a link to Home for an empty archive. Denied, unsupported or failed reads show a retry without previous facts.                     |
+| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 15-scene story takes 76 seconds before the finale.      |
+| Space or Pause              | Keep the current frame. Space on a button activates that button. Hiding a tab pauses until explicit resume.                             |
+| Arrows, Back or Next        | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                                |
+| Reduced motion              | Start in manual mode with complete frames. Play opts into timed transitions with motion still suppressed.                               |
 | Finale, Replay or Escape    | Hold the finale after two seconds. Replay starts the same edition at scene one. Close or Escape exits. Backdrop taps preserve playback. |
 
 ### Story rules and reuse
@@ -297,7 +299,7 @@ npx playwright test -c playwright.wrapped.config.ts
 Pop-Location
 ```
 
-Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gallery. The full variant adds a nonzero punishment count to verify scene omission, tasks and long event titles in the harness. Sparse, anonymous, unavailable and empty cases are exercised by browser or component tests. A preceding production build supplies the local Outfit font. The browser test checks nonblank canvas readback for the calendar, recovery and badge. The standalone Playwright config compares real downloads to the rendered SVG at desktop and 360px widths, exercises save failures and privacy changes, and checks audio lifecycle and silent fallback. It skips the release server and database setup.
+Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gallery. The full variant adds a nonzero punishment count to verify scene omission, tasks and long event titles in the harness. Sparse, anonymous, unavailable and empty cases are exercised by browser or component tests. A preceding production build supplies the local Outfit font. The browser test checks nonblank canvas readback for the calendar, recovery and badge. The standalone Playwright config compares real downloads to the rendered SVG at desktop and 360px widths, exercises save failures and privacy changes, and checks audio lifecycle and silent fallback. At both widths it also blocks the owner portrait request and compares the opening, teammates, buddies and finale PNGs with anonymous peers and no embedded photos. It skips the release server and database setup.
 
 ## Home and Profile
 
@@ -307,7 +309,7 @@ The canonical profile page checks ownership before evaluating the flag. `/profil
 
 ### Release rehearsal
 
-Use a fresh disposable database name containing `e2e` in `E2E_DATABASE_URL` and run `npm run test:e2e:web`. Existing disposable targets are reset by the suite. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. The development test server fixes edition time at 2027-12-23 18:30 UTC while session expiry uses the real clock. The browser fixture uses one synthetic owner with one snapshot in each of two v1 years and a second member with none. The PostgreSQL suite separately generates three synthetic member snapshots and checks 2026 launch, expiration, correction, and later-year replay.
+Use a fresh disposable database name containing `e2e` in `E2E_DATABASE_URL` and run `npm run test:e2e:web`. Existing disposable targets are reset by the suite. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. The development test server fixes edition time at 2027-12-24 00:00 UTC while session expiry uses the real clock. The browser fixture uses one synthetic owner with one snapshot in each of two v1 years and a second member with none. The PostgreSQL suite separately generates three synthetic member snapshots and checks 2026 launch, expiration, correction, and later-year replay.
 
 Before release, compare the restricted frozen-source counts and totals with independent verification. Deploy dormant, validate publication separately, then target authorized reviewers after launch. Check eligible and ineligible accounts before widening access. On failure, disable `yearly_wrapped_v1`, confirm fresh reads and exports fail and retain the stored snapshots. Recheck Profile after the Home window ends. Record counts and errors only.
 

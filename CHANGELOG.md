@@ -7,6 +7,14 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-22
 
+### Wrapped export checks [internal]
+
+Browser tests now compare downloaded PNGs with the player when the owner’s portrait fails to load and teammates are anonymous.
+
+### Yearly Wrapped release time [internal]
+
+New 2026 editions unlock on December 24 at 00:00 UTC (05:30 IST). Regenerate any draft created with the earlier launch time before publication.
+
 ### Consistent dates on Home [user]
 
 The Home header and Daily Todos use the same UTC date on first load, even when your device clock differs from the server. Active challenges keep their own day schedule.
