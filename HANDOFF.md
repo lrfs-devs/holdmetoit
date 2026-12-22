@@ -196,7 +196,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ### 2026-12-22 - R1 integration rehearsal
 
 - PR #343 at e28d591 had all 24 inline threads resolved. Original .git is read-only. Separate krish in D:/workspace/wr1 preserves 52 edits across scoped commits, merges aea9d90 and 8d8bee7 and applies the remaining dev 17a3bac file changes at 5759969 without its merge ancestry. Kept friends visibility, profile remount, owner-only replay and both flags. No push.
-- Web typecheck passed. Focused 147 passed, full 3575 passed. Eight PostgreSQL cases skipped without WRAPPED_TEST_URL. Used installed dependencies with regenerated Prisma client. Turbopack denied junction creation, Webpack could not reach Google Fonts. Recheck on CI.
+- R1 recheck on December 22 confirmed unchanged GitHub tips and no new local edits beyond handoff and generated Next types. Git writes and GitHub DNS still blocked in the original checkout. Web typecheck passed. Two task tests timed out under default concurrency. Focused rerun passed 165 with a longer timeout. Full rerun passed 3575 with four workers and the default timeout. Eight PostgreSQL cases skipped without WRAPPED_TEST_URL. Used installed dependencies with regenerated Prisma client. Turbopack denied junction creation, Webpack could not reach Google Fonts. Recheck on CI.
 
 ### 2026-12-22 - Christmas Eve planning and Home date hydration
 
