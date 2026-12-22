@@ -117,13 +117,25 @@ export function Personality({ s, m, t }: Frame<"personality">) {
    const { badge } = s;
    const [Icon, color] = badges[badge.title];
    const tags = badge.secondary ?? [];
+   const extra = tags.length > 0;
    const detailed = Boolean(tags.length || badge.share);
+   const [titleY, lineY, reasonY, shareY] = m
+      ? extra
+         ? [190, 227, 259, 299]
+         : detailed
+           ? [267, 308, 346, 396]
+           : [319, 365, 420, 0]
+      : extra
+        ? [157, 228, 295, 362]
+        : detailed
+          ? [222, 296, 360, 431]
+          : [283, 359, 435, 0];
    const x = m ? 200 : 794;
    const reveal = progress(t, 1700, 300);
    return (
       <>
          <g
-            transform={`translate(${m ? 200 : 303} ${m ? (detailed ? 145 : 171) : 340}) scale(${m ? (detailed ? 0.48 : 0.57) : 1})`}
+            transform={`translate(${m ? 200 : 303} ${extra && m ? 106 : m ? (detailed ? 145 : 171) : 340}) scale(${extra && m ? 0.3 : m ? (detailed ? 0.48 : 0.57) : 1})`}
             opacity={progress(t, 300, 300)}
          >
             <circle
@@ -145,7 +157,7 @@ export function Personality({ s, m, t }: Frame<"personality">) {
          <g opacity={reveal}>
             <Text
                x={x}
-               y={detailed ? (m ? 267 : 222) : m ? 319 : 283}
+               y={titleY}
                size={
                   badge.title === "Three-Month Regular"
                      ? m
@@ -161,19 +173,14 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             >
                {badge.title}
             </Text>
-            <Text
-               x={x}
-               y={detailed ? (m ? 308 : 296) : m ? 365 : 359}
-               size={m ? 18 : 29}
-               max={m ? 360 : 650}
-            >
+            <Text x={x} y={lineY} size={m ? 18 : 29} max={m ? 360 : 650}>
                {badge.line}
             </Text>
          </g>
          <g opacity={progress(t, 2700, 300)}>
             <Text
                x={x}
-               y={detailed ? (m ? 346 : 360) : m ? 420 : 435}
+               y={reasonY}
                size={m ? 16 : 24}
                fill={muted}
                max={m ? 354 : 650}
@@ -184,7 +191,7 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             {badge.share && (
                <Text
                   x={x}
-                  y={m ? 396 : 431}
+                  y={shareY}
                   size={m ? 15 : 23}
                   max={m ? 358 : 650}
                   fill={color}
@@ -194,33 +201,55 @@ export function Personality({ s, m, t }: Frame<"personality">) {
             )}
          </g>
          <g opacity={progress(t, 3200, 350)}>
-            {tags.map((tag, i) => {
-               const w = m ? 180 : 302;
-               const center =
-                  x + (i - (tags.length - 1) / 2) * (w + (m ? 8 : 16));
-               const accent = badges[tag][1];
+            {tags.map(({ title, line, reason }, i) => {
+               const [SecondaryIcon, accent] = badges[title];
+               const width = m ? 364 : 654;
                return (
                   <g
-                     key={tag}
-                     transform={`translate(${center} ${m ? 448 : 509})`}
+                     key={title}
+                     transform={`translate(${x} ${(m ? 361 : 466) + i * (m ? 87 : 111)})`}
                   >
                      <rect
-                        x={-w / 2}
-                        y={m ? -18 : -28}
-                        width={w}
-                        height={m ? 36 : 56}
-                        rx={m ? 18 : 28}
+                        x={-width / 2}
+                        y={m ? -40 : -52}
+                        width={width}
+                        height={m ? 80 : 104}
+                        rx={16}
                         fill={accent}
-                        fillOpacity={0.13}
+                        fillOpacity={0.11}
+                     />
+                     <SecondaryIcon
+                        x={-width / 2 + (m ? 12 : 20)}
+                        y={m ? -14 : -20}
+                        size={m ? 28 : 40}
+                        color={accent}
                      />
                      <Text
-                        x={0}
-                        y={0}
-                        size={m ? 14 : 23}
+                        x={m ? 18 : 29}
+                        y={m ? -23 : -31}
+                        size={m ? 17 : 24}
                         fill={accent}
-                        max={w - 12}
+                        max={width - 75}
                      >
-                        {tag}
+                        {title}
+                     </Text>
+                     <Text
+                        x={m ? 18 : 29}
+                        y={m ? -3 : -5}
+                        size={m ? 14 : 21}
+                        max={width - 75}
+                     >
+                        {line}
+                     </Text>
+                     <Text
+                        x={m ? 18 : 29}
+                        y={m ? 19 : 24}
+                        size={m ? 13 : 18}
+                        lines={2}
+                        fill={muted}
+                        max={width - (m ? 62 : 110)}
+                     >
+                        {reason}
                      </Text>
                   </g>
                );
@@ -277,12 +306,24 @@ export function Finale({ s, m, t }: Frame<"finale">) {
             <Calendar
                mini
                x={c}
-               y={m ? 365 : 521}
+               y={m ? 350 : 503}
                w={m ? 332 : 590}
-               h={m ? 100 : 112}
+               h={m ? 85 : 85}
                months={s.months}
                t={Infinity}
             />
+         </g>
+         <g opacity={progress(t, 1100, 600)}>
+            <Text
+               x={c}
+               y={m ? 418 : 559}
+               max={m ? 352 : 1040}
+               lines={2}
+               size={m ? 16 : 26}
+               fill={gold}
+            >
+               {s.closing}
+            </Text>
          </g>
          {sweep > 0 && sweep < 1 && (
             <g opacity={0.12 * Math.sin(Math.PI * sweep)}>

@@ -3,6 +3,7 @@ import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
 import {
    type Frame,
    Heading,
+   Portrait,
    Text,
    Star,
    gold,
@@ -35,9 +36,36 @@ export function Time({ s, m, t }: Frame<"time">) {
          >
             {value}
          </Text>
-         <Text x={c} y={m ? 347 : 514} size={m ? 16 : 24} fill={muted}>
+         <Text
+            x={c}
+            y={s.milestones.length ? (m ? 324 : 455) : m ? 347 : 514}
+            size={m ? 16 : 24}
+            fill={muted}
+         >
             Hours · Minutes · Seconds
          </Text>
+         {s.milestones.map(({ value, label }, i) => {
+            const step = m ? 116 : 300;
+            const x = c + (i - (s.milestones.length - 1) / 2) * step;
+            return (
+               <g
+                  key={label}
+                  transform={`translate(${x} ${m ? 406 : 555})`}
+                  opacity={progress(t, 1950 + i * 390, 390)}
+               >
+                  {i > 0 && (
+                     <path d={`M-${step} 0H0`} stroke={gold} strokeWidth={2} />
+                  )}
+                  <circle r={m ? 5 : 8} fill={gold} />
+                  <Text x={0} y={m ? -25 : -35} size={m ? 17 : 29} fill={gold}>
+                     {value}
+                  </Text>
+                  <Text x={0} y={m ? 26 : 38} size={m ? 15 : 23} fill={muted}>
+                     {label}
+                  </Text>
+               </g>
+            );
+         })}
       </>
    );
 }
@@ -145,19 +173,38 @@ export function Teammates({ s, m, t }: Frame<"teammates">) {
    const c = m ? 200 : 600;
    return (
       <>
+         <Text
+            x={c}
+            y={m ? 72 : 106}
+            fill={muted}
+            size={m ? 16 : 24}
+            max={m ? 350 : 1060}
+         >
+            {s.roster}
+         </Text>
          {s.names.map((name, i) => {
             const offset = i - (s.names.length - 1) / 2;
             const r = m ? 39 : 75;
             return (
                <g
                   key={i}
-                  transform={`translate(${c + offset * (m ? 108 : 260) * (2 - progress(t, 0, 1500))} ${m ? 150 : 218})`}
+                  transform={`translate(${c + offset * (m ? 108 : 260) * (1 + (m ? 0.27 : 0.7) * (1 - progress(t, 0, 1500)))} ${m ? 158 : 231})`}
                   opacity={progress(t, 100, 600)}
                >
                   <circle r={r} fill={dark} stroke={gold} strokeWidth={3} />
-                  {name ? (
+                  {name && s.portraits[i] ? (
+                     <Portrait
+                        x={0}
+                        y={0}
+                        w={r * 1.9}
+                        s={{ name, portrait: s.portraits[i] }}
+                     />
+                  ) : name ? (
                      <Text x={0} y={0} size={r} max={r * 1.6}>
-                        {Array.from(name)[0]}
+                        {new Intl.Segmenter()
+                           .segment(name)
+                           [Symbol.iterator]()
+                           .next().value?.segment ?? "?"}
                      </Text>
                   ) : (
                      <UserRound x={-r / 2} y={-r / 2} size={r} color={muted} />
@@ -200,6 +247,108 @@ export function Teammates({ s, m, t }: Frame<"teammates">) {
       </>
    );
 }
+export function Buddies({ s, m, t }: Frame<"buddies">) {
+   const c = m ? 200 : 600;
+   const meet = progress(t, 50, 900);
+   const size = s.faces.length === 4 ? 84 : s.faces.length === 3 ? 98 : 118;
+   const spacing = size * (1.42 - 0.28 * meet);
+   const edge = s.faces.length > 2 ? 215 : 155;
+   return (
+      <>
+         <Heading m={m}>{s.title}</Heading>
+         <g
+            transform={`translate(${c} ${m ? 181 : 282}) scale(${m ? 0.65 : 1})`}
+         >
+            {s.faces.length ? (
+               <g opacity={meet}>
+                  {s.faces.map((face, i) => (
+                     <Portrait
+                        key={i}
+                        s={face}
+                        x={(i - (s.faces.length - 1) / 2) * spacing}
+                        y={0}
+                        w={size}
+                     />
+                  ))}
+               </g>
+            ) : (
+               [-1, 1].map((side) => {
+                  const color = side === 1 ? mint : gold;
+                  return (
+                     <g
+                        key={side}
+                        opacity={meet}
+                        transform={`translate(${side * (115 - 66 * meet)} 0) rotate(${side * 10})`}
+                        stroke={color}
+                        strokeWidth={4}
+                        strokeLinecap="round"
+                     >
+                        <rect
+                           x={-54}
+                           y={-50}
+                           width={108}
+                           height={106}
+                           rx={16}
+                           fill={dark}
+                        />
+                        <path d="M-53 -21H53 M-27 -60v20 M27 -60v20" />
+                        <path
+                           d="M-20 15l14 14 28 -28"
+                           fill="none"
+                           strokeWidth={8}
+                           strokeLinejoin="round"
+                           pathLength={1}
+                           strokeDasharray={1}
+                           strokeDashoffset={
+                              1 - progress(t, 780 + side * 140, 350)
+                           }
+                        />
+                     </g>
+                  );
+               })
+            )}
+            <g opacity={progress(t, 1000, 300)}>
+               <Star x={-edge} y={-32} r={15} color={mint} />
+               <Star x={edge} y={32} r={18} />
+               <Star x={edge + 22} y={-5} r={7} />
+            </g>
+         </g>
+         <g opacity={progress(t, 800, 450)}>
+            <Text
+               x={c}
+               y={m ? 264 : 393}
+               size={m ? 26 : 42}
+               max={m ? 350 : 1050}
+               lines={2}
+            >
+               {s.names}
+            </Text>
+            <Text
+               x={c}
+               y={m ? 339 : 486}
+               size={m ? 54 : 83}
+               weight={750}
+               fill={gold}
+            >
+               {s.days}
+            </Text>
+            <Text
+               x={c}
+               y={m ? 404 : 563}
+               size={m ? 19 : 29}
+               max={m ? 340 : 1050}
+               lines={2}
+            >
+               {s.caption}
+            </Text>
+            <Text x={c} y={m ? 462 : 621} size={m ? 15 : 22} fill={muted}>
+               Same team · Same challenge · Same date
+            </Text>
+         </g>
+      </>
+   );
+}
+
 export function Team({ s, m, t }: Frame<"team">) {
    const c = m ? 200 : 600;
    return (

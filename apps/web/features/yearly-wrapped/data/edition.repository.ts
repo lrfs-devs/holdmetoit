@@ -5,9 +5,11 @@ import {
    parseConfig,
    parseFacts,
 } from "../api/edition.schemas";
+import { attachPeerPortraits } from "./peer-portraits";
 import { visibleCommunity } from "../domain/community-facts";
 import {
    displayFacts,
+   validPeerEvidence,
    type ReadResult,
    type StoryPayload,
    type YearEntry,
@@ -102,11 +104,16 @@ async function partnerCards(
                     },
                  },
               },
-              user: { select: { displayName: true, username: true } },
+              user: {
+                 select: { displayName: true, username: true, image: true },
+              },
            },
         })
       : [];
-   const visible = new Map<string, Map<string, string>>();
+   const visible = new Map<
+      string,
+      Map<string, { name: string; avatar?: string }>
+   >();
    for (const row of rosters) {
       const name = row.user.displayName?.trim() || row.user.username?.trim();
       if (
@@ -115,19 +122,17 @@ async function partnerCards(
          !row.team.participants.some((p) => p.challengeId === row.challengeId)
       )
          continue;
-      const map = visible.get(row.userId) ?? new Map<string, string>();
-      map.set(row.challengeId, name);
+      const map = visible.get(row.userId) ?? new Map();
+      map.set(row.challengeId, { name, avatar: row.user.image ?? undefined });
       visible.set(row.userId, map);
    }
    return peers.map(({ peerId, sharedEventKeys: keys }) => {
       const roster = peerId ? visible.get(peerId) : undefined;
-      const name =
+      const profile =
          roster && keys.every((k) => roster.has(k))
             ? roster.get(keys[0])
             : undefined;
-      return name
-         ? { sharedCount: keys.length, name }
-         : { sharedCount: keys.length };
+      return { sharedCount: keys.length, ...profile };
    });
 }
 
@@ -136,7 +141,7 @@ export async function readStory(
    year: number,
    now: Date
 ): Promise<ReadResult<StoryPayload>> {
-   return prisma.$transaction(
+   const result = await prisma.$transaction(
       async (tx) => {
          const row = await tx.yearlyWrappedSnapshot.findFirst({
             where: { userId, edition: { year, ...released(now) } },
@@ -155,7 +160,11 @@ export async function readStory(
                },
                peers: {
                   orderBy: { position: "asc" },
-                  select: { peerId: true, sharedEventKeys: true },
+                  select: {
+                     position: true,
+                     peerId: true,
+                     sharedEventKeys: true,
+                  },
                },
             },
          });
@@ -174,18 +183,8 @@ export async function readStory(
                   : !facts.badge.recipients ||
                     facts.badge.recipients > community.data.activeMembers)) ||
             community.data.totalSeconds < facts.totalSeconds ||
-            row.peers.some(
-               ({ peerId, sharedEventKeys: keys }) =>
-                  peerId === userId ||
-                  !keys.length ||
-                  new Set(keys).size !== keys.length ||
-                  keys.some(
-                     (k) =>
-                        !facts.events.some(
-                           (e) => e.key === k && e.result === "locked"
-                        )
-                  )
-            )
+            row.peers.some(({ peerId }) => peerId === userId) ||
+            !validPeerEvidence(facts, row.peers)
          )
             return { kind: "unavailable" } as const;
          const partners = await partnerCards(tx, userId, row.peers);
@@ -207,6 +206,9 @@ export async function readStory(
       },
       { isolationLevel: "RepeatableRead" }
    );
+   if (result.kind === "ready")
+      await attachPeerPortraits(result.data.facts.partners);
+   return result;
 }
 
 async function promotion(

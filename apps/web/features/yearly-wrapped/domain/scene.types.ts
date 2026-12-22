@@ -1,3 +1,4 @@
+import type { reflections } from "./reflections";
 import type { Badge } from "./personality";
 
 export type Month = {
@@ -18,9 +19,15 @@ type Portrait = { name: string; portrait?: string };
 type Point = { x: number; pace: number; credit: number };
 type Inputs = {
    opening: Cover & Portrait & { month: string };
-   time: { seconds: number; clock: string };
+   time: { milestones: Tile[]; seconds: number; clock: string };
    journey: { markers: Tile[] };
-   heatmap: { months: Month[]; active: string; spotlight: string; run: string };
+   heatmap: {
+      rhythm: ReturnType<typeof reflections>["rhythm"];
+      months: Month[];
+      active: string;
+      spotlight: string;
+      run: string;
+   };
    peak: {
       clock: string;
       range: string;
@@ -36,7 +43,14 @@ type Inputs = {
       points: Point[];
       gapIndex: number;
    };
-   teammates: { names: (string | null)[]; count: number; caption: string };
+   teammates: {
+      names: (string | null)[];
+      portraits: (string | undefined)[];
+      count: number;
+      caption: string;
+      roster: string;
+   };
+   buddies: { faces: Portrait[]; days: string; names: string; caption: string };
    team: { event: string };
    growth: { first: string; latest: string; ratio: number };
    personality: Portrait & { badge: Badge };
@@ -55,6 +69,8 @@ type Inputs = {
          active: string;
          months: Month[];
          personality: string;
+         closing: string;
+         badges: string[];
          highlight: string;
          streak: string;
       };

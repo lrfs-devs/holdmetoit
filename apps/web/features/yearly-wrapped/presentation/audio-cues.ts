@@ -28,6 +28,7 @@ export function mix(scene: SceneId) {
          return [0.95, 0.3];
       case "comeback":
       case "teammates":
+      case "buddies":
       case "team":
          return [0.6, 1];
       case "personality":

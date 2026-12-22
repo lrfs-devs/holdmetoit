@@ -45,6 +45,11 @@ export type MemberFactsV1 = {
    verifiedTasksDone: number | null;
    recoveryCount: number;
    bestRecovery: Recovery | null;
+   // Frozen alongside the ordered peer rows. Never send these keys or positions to clients.
+   social?: {
+      eventKeys: string[];
+      buddy: { days: number; positions: number[] } | null;
+   };
    partners: { memberRef: string; sharedEventKeys: string[] }[];
    unpardonedCount: number | null;
    growth: { firstDailySeconds: number; latestDailySeconds: number } | null;

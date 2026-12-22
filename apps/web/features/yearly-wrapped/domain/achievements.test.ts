@@ -106,7 +106,11 @@ it("includes both secondary titles in the accessible reveal and only the primary
    const story = composeStory(input);
    if (story.kind !== "ready") throw Error();
    const reveal = story.data.find((s) => s.id === "personality")!;
-   expect(reveal.summary).toContain("Other strengths · Metronome, Marathoner");
+   expect(reveal.summary).toContain("Other strengths · Metronome.");
+   expect(reveal.summary).toContain("You found a steady rhythm.");
+   expect(reveal.summary).toContain("0% daily variation across 32 days");
+   expect(reveal.summary).toContain("Marathoner. You went the distance.");
+   expect(reveal.summary).toContain("352:00:00 across 32 days");
    expect(reveal.badge.share).toBeUndefined();
    expect(story.data.at(-1)).toMatchObject({ personality: "Unstoppable" });
 });

@@ -234,9 +234,9 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
                totalSeconds: 14400,
                badge: {
                   version: 2,
-                  primary: "First Chapter",
+                  primary: "Pathfinder",
                   secondary: [],
-                  recipients: 2,
+                  recipients: 1,
                },
             },
          },
@@ -420,7 +420,7 @@ describe.skipIf(!url)("PostgreSQL yearly edition lifecycle", () => {
          await db.yearlyWrappedSnapshot.count({ where: { userId: "B" } })
       ).toBe(0);
       expect(await getMyWrapped(2026)).toMatchObject({
-         data: { facts: { partners: [{ sharedCount: 2 }] } },
+         data: { facts: { partners: [{ sharedCount: 2, buddyDays: 3 }] } },
       });
       expect(
          await db.challengeParticipant.count({

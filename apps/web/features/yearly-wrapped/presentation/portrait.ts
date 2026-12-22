@@ -3,17 +3,17 @@ export async function loadPortrait(url?: string | null) {
    const match = url?.match(
       /^https:\/\/cdn\.discordapp\.com\/avatars\/(\d+)\/((?:a_)?[a-f0-9]+)\.(?:png|gif|webp|jpg)(?:\?size=\d+)?$/i
    );
-   if (!match) return;
+   const defaultAvatar = url?.match(
+      /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/([0-5])\.png(?:\?size=\d+)?$/i
+   );
+   if (!match && !defaultAvatar) return;
    try {
       const image = new Image();
       image.crossOrigin = "anonymous";
       image.referrerPolicy = "no-referrer";
-      image.src =
-         "https://cdn.discordapp.com/avatars/" +
-         match[1] +
-         "/" +
-         match[2] +
-         ".png?size=512";
+      image.src = match
+         ? `https://cdn.discordapp.com/avatars/${match[1]}/${match[2]}.png?size=512`
+         : `https://cdn.discordapp.com/embed/avatars/${defaultAvatar![1]}.png`;
       const timer = window.setTimeout(() => image.removeAttribute("src"), 2200);
       try {
          await image.decode();

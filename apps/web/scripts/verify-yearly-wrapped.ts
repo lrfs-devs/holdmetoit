@@ -19,6 +19,9 @@ async function verify() {
             process.env.WRAPPED_VERIFIED_TASKS === "true",
       }
    );
+   const owners = [...report.members.values()].filter(
+      (m) => m.totalSeconds > 0
+   );
    console.log(
       JSON.stringify(
          {
@@ -26,6 +29,16 @@ async function verify() {
             config: report.config,
             members: report.members.size,
             community: visibleCommunity(report.community),
+            social: {
+               withTeammates: owners.filter((m) => m.partners.length).length,
+               repeatTeammates: owners.filter((m) =>
+                  m.partners.some((p) => p.sharedEventKeys.length > 1)
+               ).length,
+               withStudyBuddies: owners.filter((m) => m.social?.buddy).length,
+               tiedBuddies: owners.filter(
+                  (m) => (m.social?.buddy?.positions.length ?? 0) > 1
+               ).length,
+            },
          },
          null,
          2

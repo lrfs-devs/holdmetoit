@@ -35,7 +35,13 @@ import {
    recoveryHighlights,
    type Performance,
 } from "./recovery";
-import { rankedPartners, teamHighlights } from "./team-highlights";
+import {
+   rankedPartners,
+   teamHighlights,
+   snapshotTeams,
+   recordPartners,
+   type SharedHistory,
+} from "./team-highlights";
 import { communityFacts } from "./community-facts";
 
 const cutoff = Date.parse(CUTOFF_EXCLUSIVE);
@@ -128,7 +134,7 @@ function newMember(first: string) {
       first,
       recorded: new Map<string, Day>(),
       events: [] as ChallengeFact[],
-      shared: new Map<string, Set<string>>(),
+      shared: new Map() as SharedHistory,
       performances: [] as Performance[],
       unpardonedCount: null as number | null,
    };
@@ -202,7 +208,7 @@ function summarize(member: Member, config: EditionConfig): MemberFactsV1 {
          ? verified.reduce((n, t) => requireInteger(n + t.done), 0)
          : null,
       ...recoveryHighlights(member.performances),
-      partners: rankedPartners(member.shared),
+      ...rankedPartners(member.shared),
       unpardonedCount: member.unpardonedCount,
       growth: growth(member.performances),
    };
@@ -258,6 +264,7 @@ export function annualCollector(config: EditionConfig) {
          )
       );
       const scores = omittedCredit ? null : lockScores(event, lockedAt);
+      const teams = snapshotTeams(event, lockedAt, start, end);
       const highlights = scores ? teamHighlights(event, scores) : null;
       for (const p of participants) {
          const joined = utcDay(p.enrolledAt);
@@ -300,6 +307,8 @@ export function annualCollector(config: EditionConfig) {
                    : "unknown",
          };
          member.events.push(fact);
+         if (p.teamId)
+            recordPartners(member.shared, p, event.key, teams.get(p.teamId));
          if (!scores || !highlights || p.isWithdrawn) continue;
          const seconds = scores.get(p.memberRef);
          fact.targetMet =
@@ -308,13 +317,7 @@ export function annualCollector(config: EditionConfig) {
             seconds !== undefined
                ? seconds >= p.targetSeconds
                : null;
-         const { team, partners } = highlights(p);
-         fact.team = team;
-         for (const id of partners) {
-            const shared = member.shared.get(id) ?? new Set<string>();
-            shared.add(event.key);
-            member.shared.set(id, shared);
-         }
+         fact.team = highlights(p);
          const punished = !p.excused && p.punishment && !p.punishment.pardoned;
          member.unpardonedCount =
             (member.unpardonedCount ?? 0) + (punished ? 1 : 0);

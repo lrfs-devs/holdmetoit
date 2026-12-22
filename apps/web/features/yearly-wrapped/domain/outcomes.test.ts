@@ -64,16 +64,63 @@ describe("independent event outcomes", () => {
          });
       }
    );
-   it("omits team and partner claims when the lock roster is uncertain", () => {
+   it("separates saved teammates from unverified standings", () => {
       const e = tiedTeams();
       e.rosterVerifiedAtLock = false;
       const a = buildAnnualReport(config, [e]).members.get("A")!;
       expect(a).toMatchObject({
          totalSeconds: 25200,
          targetsMet: 1,
-         partners: [],
+         partners: [{ memberRef: "B", sharedEventKeys: ["teams"] }],
          events: [{ team: null }],
       });
+   });
+   it("counts distinct matching study dates within the same event and keeps all tied leaders", () => {
+      const events = repeatedPartners();
+      for (const e of events) {
+         e.rosterVerifiedAtLock = false;
+         e.lockedDailyCap = null;
+         const [a, b] = e.participants;
+         a.logs.push(
+            log("2026-12-09", 1),
+            log("2026-12-10", 2),
+            log("2026-12-11", 1)
+         );
+         b.logs.push(
+            log("2026-12-09", 1),
+            log("2026-12-10", 1),
+            log("2026-12-11", 1, true)
+         );
+         e.participants.push(participant("Z", b.logs, { teamId: "red" }));
+      }
+      const report = () => buildAnnualReport(config, events).members.get("A")!;
+      expect(report().social).toEqual({
+         eventKeys: ["one", "two"],
+         buddy: { days: 3, positions: [0, 1] },
+      });
+      const first = report();
+      events.reverse().forEach((e) => e.participants.reverse());
+      expect(report()).toEqual(first);
+      events[0].participants.find((p) => p.memberRef === "A")!.logs[1].seconds =
+         0;
+      events[1].participants.find((p) => p.memberRef === "B")!.logs[1].seconds =
+         0;
+      expect(report().social?.buddy).toBeNull();
+   });
+   it("omits excluded rosters even if both parties logged time", () => {
+      for (const event of [
+         { ...tiedTeams(), format: "SOLOS" as const },
+         { ...tiedTeams(), lockedAt: null },
+         { ...tiedTeams(), lockedAt: CUTOFF_EXCLUSIVE },
+         { ...tiedTeams(), teamIds: [] },
+         tiedTeams("late"),
+      ]) {
+         if (event.key === "late")
+            event.participants[1].enrolledAt = "2026-12-11T17:00:00Z";
+         const a = buildAnnualReport(config, [event]).members.get("A")!;
+         expect(a.partners).toEqual([]);
+         expect(a.social).toBeUndefined();
+      }
    });
    it("blocks competitive reconstruction for positive leave but accepts ordinary leave", () => {
       const e = tiedTeams();

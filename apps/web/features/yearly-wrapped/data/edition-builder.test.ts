@@ -59,7 +59,7 @@ it("provides only safe scene keys, suppressed small cohorts and count-only fallb
       if (result.kind !== "ready") throw new Error();
       const { facts, community } = result.data;
       expect(JSON.stringify(result)).not.toMatch(
-         /memberRef|sharedEventKeys|peerId/
+         /memberRef|sharedEventKeys|peerId|eventKeys|positions|social/
       );
       expect(facts.events.every((e) => /^event-\d+$/.test(e.key))).toBe(true);
       if (variant === "sparse") expect(community).toBeNull();
@@ -68,9 +68,31 @@ it("provides only safe scene keys, suppressed small cohorts and count-only fallb
             facts.bestRecovery?.challengeKey
          );
       if (variant === "anonymous")
-         expect(facts.partners).toEqual([{ sharedCount: 2 }]);
+         expect(facts.partners).toEqual([{ sharedCount: 2, buddyDays: 3 }]);
    }
    expect(storyFixture("unavailable")).toEqual({ kind: "unavailable" });
+});
+
+it("rejects mismatched frozen peer indexes and permits legacy locked peer rows", () => {
+   const report = syntheticReport();
+   const a = report.members.get("A")!;
+   const social = a.social!;
+   for (const positions of [[1], [0, 0], []]) {
+      a.social = { ...social, buddy: { days: 3, positions } };
+      expect(() => dryRun(report)).toThrow();
+   }
+   a.social = { ...social, buddy: { days: a.activeDays + 1, positions: [0] } };
+   expect(() => dryRun(report)).toThrow();
+   a.social = { ...social, eventKeys: ["one"] };
+   expect(() => dryRun(report)).toThrow();
+   delete a.social;
+   expect(() => dryRun(report)).not.toThrow();
+   a.events.find((e) => e.key === "one")!.result = "unknown";
+   expect(() => dryRun(report)).toThrow();
+   a.social = social;
+   expect(() => dryRun(report)).not.toThrow();
+   a.events.find((e) => e.key === "one")!.result = "open";
+   expect(() => dryRun(report)).toThrow();
 });
 
 it("rejects inconsistent and missing week records", () => {

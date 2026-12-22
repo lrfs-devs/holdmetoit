@@ -17,7 +17,10 @@ async function run() {
       channel: process.env.WRAPPED_BROWSER_CHANNEL || undefined,
    });
    try {
-      const page = await browser.newPage({ reducedMotion: "reduce" });
+      const page = await browser.newPage({
+         reducedMotion: "reduce",
+         hasTouch: true,
+      });
       page.setDefaultTimeout(5000);
       const errors: string[] = [];
       page.on("pageerror", (err) => {
@@ -59,6 +62,32 @@ async function run() {
       };
       const list = composeStory(full);
       assert(list.kind === "ready");
+      for (const width of [1366, 360]) {
+         await page.setViewportSize({ width, height: 768 });
+         await open();
+         await page.getByLabel("Next scene").click();
+         await page.getByRole("button", { name: "Play", exact: true }).click();
+         for (const name of ["Pause", "Previous scene"]) {
+            const button = page.getByRole("button", { name, exact: true });
+            const box = await button.boundingBox();
+            assert(box);
+            // The bottom edge of the controls borders the dialog backdrop.
+            const x = box.x + box.width / 2;
+            // Touch hit testing can snap a nearby tap onto the button.
+            const y = box.y + box.height + (width === 360 ? 24 : 3);
+            if (width === 360) await page.touchscreen.tap(x, y);
+            else await page.mouse.click(x, y);
+            await expect(art).toHaveAttribute("data-scene", list.data[1].id);
+            if (width === 360) await button.tap();
+            else await button.click();
+            await expect(
+               page.getByText("Play", { exact: true })
+            ).toBeVisible();
+         }
+         await expect(art).toHaveAttribute("data-scene", "opening");
+         await page.getByLabel("Close Wrapped").click();
+         await expect(launch).toBeFocused();
+      }
       for (const [width, height] of [
          [1366, 768],
          [1920, 1080],
@@ -117,7 +146,11 @@ async function run() {
                width + " " + scene.id + " " + overflow.join(", ")
             );
             await capture(width + "-" + scene.id);
-            if (["personality", "comeback", "heatmap"].includes(scene.id)) {
+            if (
+               ["personality", "comeback", "heatmap", "buddies"].includes(
+                  scene.id
+               )
+            ) {
                // Exercise the actual browser SVG -> image -> origin-clean canvas path.
                const pixels = await art.evaluate(async (svg) => {
                   const copy = svg.cloneNode(true) as SVGSVGElement;
@@ -155,6 +188,13 @@ async function run() {
                });
                assert(pixels > 300);
             }
+         }
+         if (width === 360 && process.env.WRAPPED_SCREENSHOTS) {
+            const download = page.waitForEvent("download");
+            await page.getByLabel("Save 9:16 story PNG").click();
+            await (await download).saveAs(
+               path.join(process.env.WRAPPED_SCREENSHOTS, "story-card.png")
+            );
          }
          await page.getByRole("button", { name: "Replay" }).click();
          await expect(art).toHaveAttribute("data-scene", "opening");
@@ -217,6 +257,44 @@ async function run() {
       for (let i = 0; i < 7; i++) await key("ArrowRight");
       await expect(art).toContainText("with each of 3 teammates");
       await capture("tied-teammates");
+      for (const peer of result.data.facts.partners) peer.buddyDays = 3;
+      result.data.facts.partners.push({
+         name: "Jo",
+         sharedCount: 1,
+         buddyDays: 3,
+      });
+      await close();
+      await open();
+      for (let i = 0; i < 9; i++) await key("ArrowRight");
+      await expect(art).toHaveAttribute("data-scene", "buddies");
+      await expect(art).toContainText("Ari · 光 · Jo +1");
+      await expect(art).not.toContainText("Sky");
+      await capture("tied-buddies");
+      await close();
+      result = storyFixture("full");
+      assert(result.kind === "ready");
+      const facts = result.data.facts;
+      facts.days = facts.days
+         .slice(-32)
+         .map((d) => ({ ...d, state: "credited", seconds: 39600 }));
+      facts.longestRun = facts.activeDays = 32;
+      facts.totalSeconds = 32 * 39600;
+      facts.badge = {
+         version: 2,
+         primary: "Unstoppable",
+         secondary: ["Metronome", "Marathoner"],
+         recipients: 1,
+      };
+      await open();
+      const badgeStory = composeStory(result);
+      assert(badgeStory.kind === "ready");
+      for (const scene of badgeStory.data.slice(1)) {
+         await key("ArrowRight");
+         if (scene.id === "personality") break;
+      }
+      await expect(art).toContainText("You found a steady rhythm.");
+      await expect(art).toContainText("352:00:00 across 32 days");
+      await capture("secondary-badges");
       await close();
       result = { kind: "empty" };
       await launch.click();

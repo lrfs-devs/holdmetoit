@@ -37,8 +37,10 @@ export function useSceneDownload(
          active.current = null;
       };
    }, [visit, mobile, access.shield, edition]);
-   async function save() {
+   const lastFormat = useRef(false);
+   async function save(storyCard = false) {
       if (active.current || access.shield || document.hidden) return;
+      lastFormat.current = storyCard;
       const request = new AbortController();
       active.current = request;
       const { signal } = request;
@@ -78,10 +80,15 @@ export function useSceneDownload(
          const fresh = await read();
          if (!fresh || signal.aborted) return;
          flushSync(() => setScenes(fresh));
-         const svg = art.current?.querySelector("svg[data-scene]");
-         if (!(svg instanceof SVGSVGElement) || svg.dataset.scene !== id)
+         const svg = art.current?.querySelector(
+            storyCard ? "svg[data-story-card]" : "svg[data-scene]"
+         );
+         if (
+            !(svg instanceof SVGSVGElement) ||
+            (storyCard ? id !== "finale" : svg.dataset.scene !== id)
+         )
             throw Error();
-         const blob = await renderPng(svg, mobile, signal);
+         const blob = await renderPng(svg, mobile, signal, storyCard);
          // Permissions can change during font loading, image decode or encoding.
          signal.throwIfAborted();
          const latest = await read();
@@ -90,7 +97,7 @@ export function useSceneDownload(
          if (JSON.stringify(latest[index]) !== JSON.stringify(fresh[index])) {
             throw Error();
          }
-         downloadScene(blob, year, index, id);
+         downloadScene(blob, year, index, storyCard ? "story" : id);
          setStatus("saved");
       } catch {
          if (!signal.aborted) setStatus("failed");
@@ -98,5 +105,5 @@ export function useSceneDownload(
          if (active.current === request) active.current = null;
       }
    }
-   return { art, save, status, scenes };
+   return { art, save, retry: () => save(lastFormat.current), status, scenes };
 }

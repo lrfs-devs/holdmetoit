@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MIN_BUDDY_DAYS } from "../domain/team-highlights";
 import { assertEdition } from "../domain/edition";
 import type { EditionConfig } from "../domain/annual.types";
 import {
@@ -27,6 +28,17 @@ export const peerSchema = z.strictObject({
    sharedEventKeys: z.array(key).nonempty(),
 });
 const factsSchema = z.strictObject({
+   social: z
+      .strictObject({
+         eventKeys: z.array(key).nonempty(),
+         buddy: z
+            .strictObject({
+               days: z.int().min(MIN_BUDDY_DAYS),
+               positions: z.array(count).nonempty(),
+            })
+            .nullable(),
+      })
+      .optional(),
    badge: z
       .strictObject({
          version: z.literal(2),

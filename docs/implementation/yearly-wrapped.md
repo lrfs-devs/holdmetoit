@@ -4,6 +4,10 @@
 
 Give each member a private, replayable story about the work they logged across HoldMeToIt challenges. The platform is only a few months old. Celebrate the time we can see and leave room for the work we can't.
 
+## December 20 personal highlights
+
+Time and heatmap now include cumulative milestones and a weekday distribution. The finale includes a personal closing line and a separate owner-only portrait download. See [rules and verification](../yearly-wrapped/README.md#study-rhythm-milestones-and-portrait-export).
+
 ## Implementation order
 
 Follow the five feature phases below in dependency order. This file supersedes the dated delivery sequence in #101. The release agreement defines runtime behavior only.
@@ -34,7 +38,7 @@ Follow the five feature phases below in dependency order. This file supersedes t
 
 **Verification.** Edge passed both Home and Profile journeys and 28 playback-to-PNG comparisons at 1366px and 360px. Audio controls and silent fallback passed. A full 360px run found signal in every scene, including through a 300–3400 Hz filter, with no sampled clipping. The context suspended on the finale. Headphones and phone speakers still need a listening pass.
 
-On the read-only December 11 restore, 49 positive histories qualified. Steady Spark moved from 41 to 16. Double Take matched 14 and Three-Month Regular matched 11. Pathfinder stayed at 7 and First Chapter at 1. No history met the Weekend Warrior, Comeback Kid, Goal Getter or Study Buddy thresholds, even before priority filtering. Synthetic tests exercise all nine tags.
+In the December 15 legacy badge check, 49 positive histories qualified. Steady Spark moved from 41 to 16. Double Take matched 14 and Three-Month Regular matched 11. Pathfinder stayed at 7 and First Chapter at 1. No history met the Weekend Warrior, Comeback Kid, Goal Getter or Study Buddy thresholds, even before priority filtering. Synthetic tests exercise all nine tags. The separate Study Buddies slide uses the matching-date rule in §09b and does not affect ranked badges.
 
 **Review follow-up.** A successful access check restores focus to the previously focused player control. A failed Profile History snapshot can be retried in place or by reselecting the challenge. Regression tests cover both cases. See the handoff for the latest verification results.
 
@@ -54,7 +58,7 @@ On the read-only December 11 restore, 49 positive histories qualified. Steady Sp
 | Data            | From the first available 2026 activity through **December 11, 2026 inclusive**. Show “Recorded on HoldMeToIt through Dec 11, 2026” on the opening and final cards. No Christmas refresh or year-end backfill. |
 | Launch          | **Christmas Eve, December 24, 2026**. Feature a prominent, dismissible “Play your 2026 Wrapped” card on Home for 14 calendar days, through January 6 inclusive. No forced playback.                           |
 | Archive         | Available from launch in the member’s own **Profile → Wrapped**. From January 7, 2027 the Home card disappears. Replay and download remain available permanently by year, newest first.                       |
-| Time convention | UTC data cutoff at 2026-12-12T00:00:00Z. Use the verified December 11 scoped export. Launch and promotion still have separate Asia/Kolkata boundaries.                                                        |
+| Time convention | UTC data cutoff at 2026-12-12T00:00:00Z. Use the verified December 11 scoped export. Launch uses UTC. Home promotion expiry stays in Asia/Kolkata.                                                        |
 | Scope           | Yearly Wrapped only. One anonymous community slide within the personal story. Preserve existing Challenge Wrapped, its popup, feedback and seen state.                                                        |
 
 ### Scope boundaries
@@ -93,7 +97,7 @@ Keep the new slice in `apps/web/features/yearly-wrapped/{domain,data,api,present
 | Challenges            | Count distinct valid events with participation evidence in the window. Distinguish joined, studied in and completed. Keep valid logged effort before withdrawal. Omit withdrawn participants from competitive results. For events crossing the start of the year, count only in-year study days and omit full-event claims without full evidence.                                                                                                                                                                            |
 | Goals and tasks       | Count positive declared targets met under settled scoring rules. Use challenge-linked weekly tasks only where the task set and completion at lock are verifiable. Omit a percentage for an empty denominator. Do not conflate an hours target with a saved verdict.                                                                                                                                                                                                                                                          |
 | Comeback              | For each fully evidenced locked event with a reached target, build daily credited totals under that event’s rules. Compare cumulative credit to proportional target pace at each eligible day end before finish. Reuse the challenge day and leave rules. Compute gap as max(0, floor(target seconds × elapsed eligible days / total eligible days) − cumulative credit). Choose the largest positive recovered gap, then earliest finish, then stable event ID. Label it “behind pace”, separate from total remaining time. |
-| Teammates             | Group distinct shared locked events by other active member on the same valid team. Exclude self, solo, unassigned and deleted teams. Prefer a shared highlight for ties. Show names/avatars only if the viewer may see that shared roster. Never expose a peer’s private study history.                                                                                                                                                                                                                                      |
+| Teammates             | Count distinct eligible locked challenges on the same team in the saved roster. Exclude self, solo, unassigned, withdrawn, late and deleted teams. Verify names on every read and export. Keep competitive outcomes subject to independent lock-time proof. |
 | Team and outcomes     | Use final standings and `PunishmentRecord` as of cutoff. Tied leaders share first place. No team defeat for solo or unassigned participants. Skip uncertain, excused or pardoned results. Keep punishment counts out of the story.                                                                                                                                                                                                                                                                                           |
 | Growth                | Require two non-overlapping cohorts of three comparable completed events. Compare seconds per eligible challenge day across first and latest cohorts. Omit percentage growth for a zero baseline. Use a real milestone if the comparison adds little.                                                                                                                                                                                                                                                                        |
 | Community             | Sum the member-day series once per member. Count distinct contributing members. Suppress any tiny breakdown that could disclose another person’s data. Show only whole-community totals and the viewer’s own time.                                                                                                                                                                                                                                                                                                           |
@@ -173,7 +177,7 @@ Keep internal member and event keys on the server. Map event keys to local ordin
 - [x] Create `domain/annual.types.ts`, `domain/annual-facts.ts`, `domain/recovery.ts`, `domain/team-highlights.ts`, `domain/community-facts.ts` and colocated Vitest tests. Use `data/annual-source.repository.ts` for reads and `test/fixtures.ts` for synthetic input. Avoid auth, network calls and writes in the domain.
 - [x] Reject malformed date keys, unsafe integer values or missing cap configuration at validation. Treat zero, negative or leave records as ineligible, retaining a leave marker where supported. Use the final stored override for a participant/date exactly once. A leave day breaks a consecutive logged-day streak without implying a failed commitment.
 - [x] For each member, generate a continuous day series from the later of coverage start and first evidenced membership/activity through the cutoff. Pad earlier calendar cells visually outside the series. Rank equal best days by earliest date. A best week requires seven dates and positive credit. Rank equal weeks by earliest start.
-- [x] Sort evidenced events by start and stable key. Separate events with credited study from mere enrollment. Only count fully verifiable concluded events in target, task, team and comeback highlights. Deduplicate shared event keys per partner. Select ties by shared count, then stable key, but describe tied leaders together. Validate team winners against `resolveWinningTeamIds`. Never infer punishments from team placement.
+- [x] Sort evidenced events by start and stable key. Separate events with credited study from mere enrollment. Check the evidence for targets, tasks, standings and comebacks independently. Count social matches from saved rosters of eligible locked events. Deduplicate shared event keys per partner. Select ties by shared count, then stable key, but describe tied leaders together. Validate team winners against `resolveWinningTeamIds`. Never infer punishments from team placement.
 - [x] Use the existing event scoring helpers with captured lock settings to build recovery points. Keep the earliest equal peak gap within one event. Count qualifying events once. If the eligible-day denominator, historical cap, target or complete day sequence is unavailable, omit that event from recovery candidates.
 - [x] For growth use six distinct settled events of the same format and comparable day rules with no overlapping dates across compared events. Take the earliest and latest three. Divide each cohort's credited seconds by its total eligible challenge days, flooring once. Suppress the comparison if either cohort lacks evidence, the baseline is zero or the latest value is no higher.
 - [x] Build the community sum from distinct positive-time contributors. Do not give a zero-time owner a fabricated story. For a cohort of fewer than three contributors, show a general thank-you and the viewer's contribution without revealing a second person's time by subtraction.
@@ -337,7 +341,7 @@ type YearEntry = { year: number; through: DayKey; revision: number };
 
 In `domain/story.ts`, map owner-safe facts to an ordered list of typed scenes. Give each scene a stable ID, title, visible copy, formatted values, chart or illustration inputs, accessible summary, duration and named animation cues. Derive the list from the edition’s versioned rules. No random copy, client-side refetches for calculations or hard-coded example statistics. Keep presentation components free of scoring math.
 
-Aim for 12–14 scenes and about 60–90 seconds for a full story. Let the evidence determine the length. **Prioritize the animated heatmap, comeback, teammates, personality and finale.** The examples below describe behavior. All displayed numbers must come from the viewer’s edition.
+Aim for 12–15 scenes and about 60–90 seconds for a full story. Let the evidence determine the length. **Prioritize the animated heatmap, comeback, teammates, personality and finale.** The examples below describe behavior. All displayed numbers must come from the viewer’s edition.
 
 #### 01 · Opening · `opening` · 4s
 
@@ -420,6 +424,13 @@ Aim for 12–14 scenes and about 60–90 seconds for a full story. Let the evide
 - **Fallback** — For tied leaders celebrate the group. If identity is hidden use “You shared {n} challenges with a teammate.” Use a neutral icon. Omit for solo-only history.
 - **PNG** — Current authorized names, visible icons and shared counts. Never include private peer time.
 
+#### 09b · Study buddies · `buddies` · 6s
+
+1. Build pairs from the saved rosters of finished challenges. Later edits prevent a claim about the final standings. Label the source on the teammate slide.
+2. For each pair intersect positive, non-leave UTC dates inside each shared challenge, then union across challenges. Freeze only the best count and tied peer positions when at least three dates match.
+3. Show the pairwise count with up to three permitted names and Discord portraits, total tie size and anonymous fallback. Never claim simultaneous sessions. Recheck visibility before saving the PNG.
+4. Reconcile the offline report against independent aggregate counts, verify old editions still replay and test the mobile and desktop player before generating a new draft.
+
 #### 10 · Team moments · `team` · 4s
 
 - **Intent and inputs** — Mark a shared result. Use verified won or shared-first events.
@@ -447,7 +458,7 @@ Aim for 12–14 scenes and about 60–90 seconds for a full story. Let the evide
 - **Layout** — Place a framed owner portrait left of the title and evidence. Put the badge above text on mobile.
 - **Motion and sound** — Reveal the silhouette at 0.5s, resolve the badge at 2s and show the reason at 3s. One brief chord.
 - **Fallback** — Use First Chapter or Pathfinder where appropriate. Use initials if the portrait fails.
-- **PNG** — Include the settled badge, evidence, visible sharing count and secondary titles.
+- **PNG** — Include the settled badge, evidence, visible sharing count and secondary titles with their descriptions and stats.
 
 #### 14 · Community moment · `together` · 5s
 
@@ -516,7 +527,7 @@ Zero activity bypasses personality selection. Assert two versus three days, one 
 
 - [x] Implement `domain/personality.ts`, `domain/story.ts`, `domain/scene.types.ts`, `presentation/use-story-player.ts`, `presentation/yearly-wrapped-player.tsx` and `presentation/scenes/`. Create one renderer per distinct layout. Share the title, numeric, calendar, chart, badge and footer primitives. Colocate selector, reducer and component tests.
 - [x] Use a discriminated union keyed by the stable scene IDs above. Each scene carries only its required display inputs, timing, accessibility summary and allowed cues. Use a versioned registry keyed by template version. Resolve unsupported versions to a retryable unavailable state, never a redesigned old story.
-- [x] For the full sequence, budget 70 seconds before the finale. Include a 200ms fade-in and a 200ms fade-out within each timed scene. A direction change cancels pending animations before the next frame. Hide controls from exported artwork. If a user pauses halfway, preserve their exact position until resume or explicit download.
+- [x] For the full sequence, budget 76 seconds before the finale. Include a 200ms fade-in and a 200ms fade-out within each timed scene. A direction change cancels pending animations before the next frame. Hide controls from exported artwork. If a user pauses halfway, preserve their exact position until resume or explicit download.
 - [x] Desktop default is a centered 16:9 artwork area with a persistent progress strip above and controls below. Constrain by both available width and viewport height. On narrow layouts below 768px use a 4:5 artboard, with stacked charts and controls wrapping outside it. Use semantic design tokens and high-contrast tabular numerals. Limit visible titles to two lines using a measured safe abbreviation for overflow. Keep full accessible labels.
 - [x] The heatmap uses the existing intensity primitives in `apps/web/features/participant-stats/domain/study-heatmap.ts` only where compatible with the edition window. Do not fill the year with blank months. Distinguish unlogged, outside-coverage and positive intensity with text or pattern. Provide a compact mobile grid for longer editions.
 - [x] Before returning the scene list, suppress adjacent duplicate highlights, resolve singular/plural copy, compute progress from emitted scenes, and always retain opening and finale for eligible stories. An owner with one short log can receive opening → time → one-day heatmap → personality → together → finale. Never pad to 12 with empty slides.
@@ -605,7 +616,7 @@ In `presentation/download-scene.ts`, capture the selected scene ID and edition v
 | Condition                           | Home                                | Own Profile                            |
 | ----------------------------------- | ----------------------------------- | -------------------------------------- |
 | Flag off, signed out or unpublished | No promotion                        | No protected edition data              |
-| Before launch                       | No promotion                        | No unreleased year                     |
+| Before launch                       | Countdown only when enabled (planned) | No unreleased year                     |
 | Live promotion and eligible         | Play or dismiss                     | Replay and download                    |
 | Dismissed or promotion expired      | Hidden                              | Replay and download                    |
 | No eligible activity                | No empty promotional card           | Encouraging empty state or prior years |
@@ -628,12 +639,12 @@ Use server time and the configured half-open promotion interval. Test the actual
 - [x] Extend the existing tests for `apps/web/app/page.tsx`, `apps/web/app/profile/page.tsx`, `home-cockpit-view.tsx` and `global-profile-view.tsx`. Cover username and ID fallback URLs, direct `?tab=wrapped` navigation and browser back. Keep the existing Settings mascot and challenge feedback behavior intact.
 - [x] Add `apps/web/e2e/yearly-wrapped.spec.ts` using synthetic owners, a non-owner, test clock and two published years. Use the project’s isolated test database setup. Never use real personal stories as screenshots or fixture files.
 
-For the proposed Asia/Kolkata convention, test exact instants below. Store release and expiry as instants. Keep the database date cutoff as a date, independent of browser locale.
+Test exact instants below. Store release and expiry as instants. Keep the database date cutoff as a date, independent of browser locale.
 
 | Scenario                   | Action                                                                   | Expected outcome                                                                     |
 | -------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Launch minus one second    | 2026-12-23 23:59:59 IST                                                  | No 2026 entry, even with the flag on and data staged                                 |
-| Launch inclusive           | 2026-12-24 00:00 IST, equivalent to Dec 23 18:30 UTC                     | Eligible owner sees Home and Profile, playback requires a click                      |
+| Launch minus one second    | 2026-12-23 23:59:59 UTC                                                  | No 2026 entry, even with the flag on and data staged                                 |
+| Launch inclusive           | 2026-12-24 00:00 UTC, equivalent to Dec 24 05:30 IST                     | Eligible owner sees Home and Profile, playback requires a click                      |
 | Dismissal                  | Dismiss on Home, reload and sign in on a second browser                  | Only this owner’s 2026 promotion stays hidden. Profile replay works.                 |
 | Final visible second       | 2027-01-06 23:59:59 IST                                                  | Undismissed Home entry is still available                                            |
 | Expiry exclusive           | 2027-01-07 00:00 IST, equivalent to Jan 6 18:30 UTC                      | No Home card. Existing playback and permanent archive still work.                    |
@@ -655,6 +666,21 @@ For the proposed Asia/Kolkata convention, test exact instants below. Store relea
 - [x] Before release, pass web typecheck, unit tests, production build and browser journeys. Update feature docs, handoff and changelog with shipped behavior.
 
 **Done when** a member can launch from Home, skip or save any card, dismiss the promotion, replay from their own Profile after expiration and revisit the same 2026 facts after a later release. Record rollout status separately from implementation and test status.
+
+### 5.4 Christmas Eve release plan
+
+Codex works through R1–R4 in order on krish. Target R1–R2 on December 22 and R3–R4 on December 23, ahead of December 24 at 00:00 UTC. Record evidence and remaining blockers in HANDOFF.md after each phase. Continue independent checks when access is missing. Skipped checks stay open.
+
+- [ ] **R1 — Stabilize the review branch.** Inventory local edits and untracked imports, compare PR #343 with current dev and triage review threads. Preserve concurrent work in scoped commits before integrating dev. Resolve conflicts against the product spec and coordinate shared files with the countdown owner. Finish when the integrated branch typechecks and focused tests pass.
+- [ ] **R2 — Verify data and privacy.** Update edition.ts releaseAt to 2026-12-24T00:00:00.000Z before draft generation. Verify stored release times and test denial at the old IST launch and one second before UTC midnight, then access at UTC midnight. Rebuild a draft on a disposable database. Compare eligible counts and credited seconds with independent totals through December 11 UTC using authorized frozen data where available. Test sparse histories, ties, missing peers, revoked roster access, account switching and pre-release reads and exports. Fix discrepancies and add regression tests. Finish with reconciled aggregates and passing access tests, or flag missing source access explicitly.
+- [ ] **R3 — Verify playback and exports.** Exercise Home and Profile at desktop and 360px. Compare the story with downloaded PNGs, including the finale, avatar fallback and anonymous peers. Test audio, pause, replay and recovery. Fix defects and defer detailed public changelog entries until reveal. Finish with browser results and a list of any live Discord or physical listening checks that require human access.
+- [ ] **R4 — Prepare PR and handoff.** Run web typecheck, full tests, production build and E2E on the final revision. Recheck review findings, update PR #343 when authorized and verify CI. Record the tested commit, aggregate checks, unresolved risks and peer approval status. Recommend release only when required checks pass and review is complete.
+
+**Outside Codex's implementation scope**
+
+- [ ] **Release teammate** — Own deployment, feature flags, countdown implementation and rollback. Deploy with Wrapped disabled. Support a countdown-only state before the reveal, for example “Your Wrapped unlocks in 12 hours”. Keep the archive tab for the unreleased year, playback, downloads and private stats unavailable.
+- [ ] **Release teammate** — Use server time and releaseAt (December 24, 2026 at 00:00 UTC, 05:30 IST). At zero or on tab resume, recheck server eligibility, publication and rollout before replacing the countdown with Play. Test a wrong device clock, an open tab at midnight, disabled rollout and an unpublished edition. Disabling the feature must hide both countdown and player entry points.
+- [ ] **Confirm the production data operator** — Generate a fresh draft with the final builder, reconcile eligible owner count and credited seconds against the verified source through December 11 UTC, validate and publish under the release controls. Hand off aggregate results only.
 
 ## Verification and handoff for every phase
 

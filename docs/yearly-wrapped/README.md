@@ -4,9 +4,20 @@
 
 Phase 1 builds a private, reproducible report for each evidenced member and a separate anonymous community total. All data dates and instants use UTC. The edition includes January 1 through December 11, 2026, limited to reliable platform coverage. Both December 12 study days and backdated entries created from December 12 onward are excluded.
 
-Phase 2 stores private, versioned editions and exposes gated server actions. The operator runs generation offline. The December 24 launch and January 7 promotion expiry use Asia/Kolkata time, independently of the UTC cutoff.
+Phase 2 stores private, versioned editions and exposes gated server actions. The operator runs generation offline. The December 24 launch uses midnight UTC and January 7 promotion expiry uses midnight Asia/Kolkata time, independently of the UTC cutoff.
 
 Phase 3 adds a private player at `/wrapped/2026`. Phase 4 adds optional audio and local PNG downloads to that player. Home and the owner’s Profile now share the same on-demand player. The Challenge Wrapped lifecycle is unchanged.
+
+## Study rhythm, milestones and portrait export
+
+The player derives these details during composition from ordered, deduplicated UTC days in the private edition. Existing editions require no migration or regeneration for these changes. No additional reads or writes are needed for playback.
+
+- `reflections(days, longestRun)` in `domain/reflections.ts` counts positive days Monday through Sunday. Two logs on the same weekday in separate weeks unlock the chart. All tied leaders are highlighted equally.
+- Cumulative credited seconds determine the first date each hour threshold is reached. Keep the highest crossing per date. When at least two dates qualify, show the first, middle and last distinct dates on the time card.
+- The held finale prioritizes a verified comeback scene, then uses day count, streak and weekday patterns to select a closing line. No new scene or playback delay is added.
+- Select **9:16** beside Replay for a local 1080×1920 PNG (540×960 on raster fallback). The top download button still saves the displayed frame. `StoryCard` receives only the finale. It includes the displayed owner portrait or monogram, badge titles, study stats, mini calendar and coverage date. No teammate fields are passed. Both downloads recheck session, owner and revision before rendering and before saving. Retry keeps the selected format. Neither uploads an image.
+
+Run `npx playwright test -c playwright.wrapped.config.ts` in `apps/web` to exercise both PNG formats against synthetic data.
 
 ## Decisions and invariants
 
@@ -27,11 +38,29 @@ The day series starts at the first evidenced membership or activity within cover
 
 Growth compares the earliest finishing three with the latest starting three non-overlapping events of the same format and scoring settings. Use total scored seconds divided by total eligible days, floored once per cohort. Prefer the most recent qualifying group before testing for improvement. Suppress a zero baseline and non-increases.
 
-An off-window credit that could change locked scoring suppresses competitive claims without changing annual effort. Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Independently verified weekly tasks count for each non-withdrawn participant enrolled by the eligible lock, even when the event has no reliable scores. Later participant or event changes can invalidate the roster, so team placement and partner claims require evidence that the roster was unchanged since lock.
+An off-window credit that could change locked scoring suppresses competitive claims without changing annual effort. Positive seconds on a leave row make competitive results uncertain for the entire event. Annual effort still excludes that row. Independently verified weekly tasks count for each non-withdrawn participant enrolled by the eligible lock, even when the event has no reliable scores. Team placement requires evidence that the roster was unchanged since lock. The social scenes describe the roster saved in the cutoff export. They make no claim about who was on the team at the moment of lock.
 
 Exclude new signups after the cutoff only when they have no earlier logs in the edition. Re-enrollment can replace the enrollment timestamp while keeping earlier logs. Preserve those memberships in the source export and stop verification until the original membership evidence is recovered. Check that every exported log has its participant.
 
 An update after lock can replace a participant’s target. Without a verified lock-time value, omit that member’s target result, comeback and growth comparisons. Keep annual time and independently verified task counts. Other participants with unchanged targets remain eligible for personal target results. This conservative check can also omit a target after an unrelated participant update.
+
+## Teammates and study buddies
+
+The offline collector in `domain/annual-facts.ts` calls `snapshotTeams` after applying the edition window and withdrawal rules. `domain/team-highlights.ts` keeps the following decisions separate from competitive scoring.
+
+| Evidence | Story |
+| --- | --- |
+| Eligible lock, same valid team in the export, both enrolled by lock and still participating | Count one shared challenge per pair. Exclude solo, unassigned, withdrawn and deleted teams. Show the distinct teammate count and the largest number of shared challenges. |
+| Later roster edits or incomplete score evidence | Keep saved roster counts. Leave uncertain standings and wins out. |
+| Both teammates have positive, non-leave logs on the same UTC date inside that same event | Count one matching day. Intersect per event first, then combine distinct dates across events. No session start times or simultaneous study are inferred. |
+| Three or more matching days with one person | Show the highest pairwise count. Include all ties in the total and show up to three names. Different pairs can match on different dates. |
+| No qualifying pair | Omit the corresponding scene. Older snapshots without social evidence keep their existing peer counts and omit the buddy scene. |
+
+The optional `social` object in `YearlyWrappedSnapshot.facts` records sorted event keys and, for a qualifying overlap, the maximum count and tied positions in the ordered `YearlyWrappedPeer` rows. Generation and replay check the index and event references. The client receives shared counts, permitted display names, inline PNGs for featured teammates and `buddyDays` for leaders. Exact overlap dates, other members’ logs, event IDs and peer positions stay off the wire. The same roster visibility check runs on open and before and after PNG rendering. A hidden name becomes anonymous without changing the counts.
+
+After the roster check, `data/peer-portraits.ts` retrieves up to three featured profiles per social scene from the saved Discord image references on User. It fetches each distinct image once per read, outside the transaction. Only Discord CDN avatar paths are allowed. Requests use a 128px static PNG, a two-second timeout, no redirects and a 128 KiB size limit. Study Buddies places the owner portrait first beside up to three visible buddies in playback and PNG downloads. If none are visible, the neutral calendar replaces the whole group. A visible member without a usable image gets a monogram. Anonymous peers keep a neutral illustration. Photo changes depend on the last Discord profile sync. No peer OAuth credentials or URLs reach the player.
+
+Use the existing dry run, generation, validation and publication process below. A changed source digest requires a fresh draft revision. No schema change or live-log backfill is needed. Run the PostgreSQL lifecycle and gallery checks below before release.
 
 ## Inputs and persistence
 
@@ -63,7 +92,7 @@ npx tsx scripts/verify-yearly-wrapped.ts
 Pop-Location
 ```
 
-5. Compare the reported counts, cap, coverage and aggregate with independent source controls. Repeat with another batch size if needed. A successful run verifies arithmetic and visible evidence. It cannot certify the absence of hard deletions or prove the provenance of a mislabeled snapshot. Keep publication blocked on any discrepancy.
+5. Compare the reported counts, cap, coverage and aggregate with independent source controls. The social diagnostic counts active owners with any teammate, a repeat pairing, qualifying study buddies and tied study buddies. Repeat with another batch size if needed. A successful run verifies arithmetic and visible evidence. It cannot certify the absence of hard deletions or prove the provenance of a mislabeled snapshot. Keep publication blocked on any discrepancy.
 
 ## Developer contract and access
 
@@ -153,9 +182,9 @@ const refreshed = await refreshMyWrappedForExport(2026, owner);
 const dismissed = await dismissMyWrappedPromotion(2026, owner);
 ```
 
-Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. The launcher passes its expected account as a guard on reads, exports and dismissal. A mismatch denies the operation. Only the session selects the owner. There is no role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-23 18:30 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
+Every call obtains the current Discord session and evaluates `yearly_wrapped_v1` for that user. The launcher passes its expected account as a guard on reads, exports and dismissal. A mismatch denies the operation. Only the session selects the owner. There is no role override, generation endpoint or shared story cache. Lists return metadata newest first. A published snapshot becomes readable at 2026-12-24 00:00 UTC. Home eligibility ends at 2027-01-06 18:30 UTC or on dismissal. The archive stays available.
 
-Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the verified shared count survives. Event keys are remapped locally, peer URLs are omitted and small communities return null. The owner’s current profile image travels in the replay response only. No URL is stored in the frozen facts.
+Handle `ready`, `empty` (no eligible years), `unavailable` (invalid, denied or absent) and `retry` (transient failure). Clear stale data on session change, denial or failure. Cancel stale downloads on a session or revision change. Reads use one consistent database snapshot and never read live study logs. Only supported v1 payloads pass strict validation. The current roster must show both people active on the same valid team in every shared locked challenge. Otherwise only the frozen counts survive. Event keys are remapped locally, peer URLs are omitted and small communities return null. The owner’s current profile image travels in the replay response only. No URL is stored in the frozen facts.
 
 LogRocket filters Next action requests and Flight responses across the application because actions share page URLs. The player dialog also carries `data-private` and LogRocket hides the entire `[data-yearly-wrapped]` subtree. Keep facts out of analytics, client storage and shared caches.
 
@@ -183,11 +212,11 @@ The viewer ID keys the client instance and checks the current session. It never 
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Closed → Play               | Show a skeleton. Read again on each open. Ignore late responses after unmount.                                                     |
 | Empty, unavailable or retry | Offer a link to Home for an empty archive. Denied, unsupported or failed reads show a retry without previous facts.                |
-| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 14-scene story takes 70 seconds before the finale. |
+| Playing                     | One animation frame clock drives progress, scene drawing and named cues. A full 15-scene story takes 76 seconds before the finale. |
 | Space or Pause              | Keep the current frame. Space on a button activates that button. Hiding a tab pauses until explicit resume.                        |
 | Arrows, Back or Next        | Reset elapsed time and invalidate the previous visit. While paused, show the complete destination still.                           |
 | Reduced motion              | Start in manual mode with complete frames. Play opts into timed transitions with motion still suppressed.                          |
-| Finale, Replay or Escape    | Hold the finale after two seconds. Replay starts the same edition at scene one. Escape closes.                                     |
+| Finale, Replay or Escape    | Hold the finale after two seconds. Replay starts the same edition at scene one. Close or Escape exits. Backdrop taps preserve playback. |
 
 ### Story rules and reuse
 
@@ -215,13 +244,13 @@ For each qualifying achievement, count members with an equal or stronger result 
 | Steady Spark               | Longest streak of seven to thirteen days                                                                                                                                                |
 | First Chapter / Pathfinder | With no matches, use First Chapter for one or two active days and Pathfinder otherwise.                                                                                                 |
 
-Generation saves `facts.badge` in the existing private snapshot JSON with version 2, primary, secondary and the number of members assigned the same primary title. This count differs from the number who qualified. Below three active members the count is null. No other member’s results or rankings are sent to the player. Validation and publication compare the full stored rows with the deterministic output. Reads check the title list against the owner's evidence and the count against edition size. Playback, accessible summaries and PNGs share the same assignment.
+Generation saves `facts.badge` in the existing private snapshot JSON with version 2, primary, secondary and the number of members assigned the same primary title. This count differs from the number who qualified. Below three active members the count is null. No other member’s results or rankings are sent to the player. Validation and publication compare the full stored rows with the deterministic output. Reads check the title list against the owner's evidence and the count against edition size. Playback, accessible summaries and PNGs share the same assignment. The player resolves each secondary title against the same achievement catalogue as the primary badge. It shows the icon, description and supporting stat in assignment order without storing extra copy.
 
 Deploy the compatible reader before generating new snapshots. Regenerate an unpublished draft before validation. For a validated or published edition follow the correction workflow with a new revision. Existing snapshots without a badge keep the original first-match selector. To roll back after publication, retain a reader that understands both payloads and use the release controls. An older strict reader will reject the new JSON. Keep the legacy selector while those archives are supported.
 
 ### Scene artwork
 
-`SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The opening, badge and finale use a common portrait. The client requests a static 512px image from the Discord avatar CDN with anonymous CORS and no referrer. It re-encodes the decoded image as a PNG in memory. Unsupported sources, failed decoding, timeout and tainted canvas fall back to a framed monogram. Replay resolves the profile again.
+`SceneArtwork` renders a native SVG in a 1200×675 or 400×500 viewBox. Omit `elapsed` for a still. The opening, badge and finale use a common portrait. After a successful owner-only story read, `getMyWrapped` checks Discord through the linked OAuth account. The existing OAuth service can refresh expired credentials. If the lookup fails or takes longer than 1.5 seconds, playback uses the saved profile. No portrait is written to the snapshot. This applies to Home and archived years. Export rechecks access without repeating the lookup. The client requests a default Discord avatar or a static 512px custom image from the Discord avatar CDN with anonymous CORS and no referrer. It re-encodes the decoded image as a PNG in memory. Unsupported sources, failed decoding, timeout and tainted canvas fall back to a framed monogram. Replay resolves the profile again.
 
 The community scene requires at least three active members and a valid positive total. Its bar uses the exact personal fraction. The spoken and printed percentage uses two decimal places or <0.01% for smaller positive shares. The finale shows the study clock, logged days, longest streak, dated best clock and miniature calendar. A single active day gets one clock and date. The light sweep ends before the static hold.
 

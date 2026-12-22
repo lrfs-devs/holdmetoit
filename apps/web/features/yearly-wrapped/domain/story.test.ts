@@ -64,20 +64,23 @@ describe("v1 scene selection", () => {
          "commitments",
          "comeback",
          "teammates",
+         "buddies",
          "team",
          "growth",
          "personality",
          "together",
          "finale",
       ]);
-      expect(list.reduce((t, s) => t + s.duration, 0)).toBe(70000);
+      expect(list.reduce((t, s) => t + s.duration, 0)).toBe(76000);
       expect(list.at(-1)).toMatchObject({
          duration: 0,
+         closing: "You fell behind pace and still reached your goal.",
          caption: "Recorded on HoldMeToIt through Dec 11, 2026",
       });
       expect(JSON.stringify(list.at(-1))).not.toMatch(/Sky|punish|roast/i);
       expect(list[7].summary).toContain("03:00:00");
-      expect(list[9].summary).toContain("shared first");
+      expect(list[9].summary).toContain("Sky. 3 days");
+      expect(list[10].summary).toContain("shared first");
       expect(list).toEqual(scenes(data));
       expect(
          list.every((s) => s.cues.every((c) => c.at < (s.duration || 2000)))
@@ -120,7 +123,14 @@ describe("v1 scene selection", () => {
       const list = scenes(data);
       expect(
          list.filter((s) =>
-            ["roast", "team", "teammates", "growth", "comeback"].includes(s.id)
+            [
+               "roast",
+               "team",
+               "teammates",
+               "buddies",
+               "growth",
+               "comeback",
+            ].includes(s.id)
          )
       ).toEqual([]);
       expect(list[2].summary).toContain("1 challenge.");
@@ -138,6 +148,40 @@ describe("v1 scene selection", () => {
       const scene = scenes(data).find((s) => s.id === "teammates");
       expect(scene?.summary).toContain("光");
       expect(JSON.stringify(scene)).not.toMatch(/Sky|https|Other/);
+   });
+   it("pairs the owner portrait with visible study buddies and hides the pair on redaction", () => {
+      const data = fixture();
+      data.portrait = "data:image/png;base64,AAAA";
+      const peer = data.facts.partners[0];
+      peer.avatar = "data:image/png;base64,BBBB";
+      const faces = () => scenes(data).find((s) => s.id === "buddies")?.faces;
+      expect(faces()).toEqual([
+         { name: data.ownerName.trim(), portrait: data.portrait },
+         { name: peer.name, portrait: peer.avatar },
+      ]);
+      delete peer.name;
+      expect(faces()).toEqual([]);
+   });
+   it("separates repeated teammates from study buddies and preserves ties and privacy", () => {
+      const data = fixture("anonymous");
+      const current = () => scenes(data).find((s) => s.id === "buddies");
+      expect(current()?.summary).not.toContain("Sky");
+      data.facts.partners = [
+         { name: "Frequent", sharedCount: 3 },
+         ...["Sky", "Ari", "光", "Another"].map((name) => ({
+            name,
+            sharedCount: 1,
+            buddyDays: 7,
+         })),
+      ];
+      expect(current()?.summary).toContain("each of 4 teammates");
+      expect(current()?.names).toBe("Sky · Ari · 光 +1");
+      expect(current()?.summary).not.toContain("Frequent");
+      expect(scenes(data).find((s) => s.id === "teammates")?.summary).toContain(
+         "5 teammates"
+      );
+      data.facts.partners = [{ sharedCount: 3 }];
+      expect(current()).toBeUndefined();
    });
    it("handles denied, empty and unsupported templates without a story", () => {
       expect(composeStory(storyFixture("unavailable"))).toEqual({

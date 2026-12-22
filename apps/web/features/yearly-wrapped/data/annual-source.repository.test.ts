@@ -194,7 +194,7 @@ describe("December 11 UTC log snapshot", () => {
          });
       }
    );
-   it("suppresses team claims for the entire roster after a post-lock reassignment", async () => {
+   it("keeps saved teammates but suppresses standings after a post-lock change", async () => {
       const original = row("a");
       const participant = original.participants[0];
       db.challenge.findMany.mockResolvedValue([
@@ -216,7 +216,8 @@ describe("December 11 UTC log snapshot", () => {
       const result = await readAnnualSource(url, evidence);
       expect(result.members.get("A")).toMatchObject({
          totalSeconds: 10,
-         partners: [],
+         partners: [{ memberRef: "B", sharedEventKeys: ["a"] }],
+         social: { eventKeys: ["a"], buddy: null },
          events: [{ team: null, targetMet: true }],
       });
       expect(result.members.get("B")?.events[0].targetMet).toBeNull();

@@ -5,11 +5,39 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-22
+
+### Consistent dates on Home [user]
+
+The Home header and Daily Todos use the same UTC date on first load, even when your device clock differs from the server. Active challenges keep their own day schedule.
+
+## 2026-12-20
+
+### Yearly Wrapped stays open between taps [user]
+
+Tapping just outside Pause or Back no longer closes your story. Use the close button or Escape to exit.
+
+### Your study rhythm and a portrait keepsake [user]
+
+Yearly Wrapped highlights the dates you reached study milestones and the weekdays you returned most often. Your finale includes a personal message and a 9:16 image you can save with your stats and badges.
+
+### Discord portraits and badge details in Yearly Wrapped [user]
+
+Teammates now appear with their Discord photos when available. The Study Buddy slide shows your photo beside theirs, including in the downloaded card. Each secondary badge explains what you earned and shows the study stat behind it.
+
+### Your teammates and study buddies in Yearly Wrapped [user]
+
+See who landed on your team most often and how many challenges you shared. If you and a teammate logged study on at least three of the same days in shared challenges, your story also highlights who matched the most days with you.
+
 ## 2026-12-19
 
 ### Your Yearly Wrapped study personality [user]
 
 New Wrapped stories highlight your strongest study pattern and up to two other achievements. The personality card shows what earned your title and how many members share it when the group has at least three members.
+
+### Current Discord photo in Yearly Wrapped [user]
+
+Opening a story from Home or your archive now checks for your latest Discord picture, including default avatars. Downloaded cards keep the picture you saw during playback.
 
 ## 2026-12-15
 

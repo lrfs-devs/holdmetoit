@@ -85,7 +85,8 @@ async function raster(
 export async function renderPng(
    svg: SVGSVGElement,
    mobile: boolean,
-   signal: AbortSignal
+   signal: AbortSignal,
+   storyCard = false
 ) {
    const [css] = await Promise.all([fonts(signal), document.fonts.ready]);
    // Allow measured lines to commit after the last font settles.
@@ -106,6 +107,7 @@ export async function renderPng(
       throw Error();
    const copy = svg.cloneNode(true) as SVGSVGElement;
    copy.removeAttribute("aria-label");
+   if (storyCard) copy.removeAttribute("style");
    copy
       .querySelectorAll('[visibility="hidden"],title,desc')
       .forEach((node) => node.remove());
@@ -119,7 +121,11 @@ export async function renderPng(
    const style = document.createElementNS(svg.namespaceURI, "style");
    style.textContent = css;
    copy.prepend(style);
-   const [width, height] = mobile ? [1080, 1350] : [1920, 1080];
+   const [width, height] = storyCard
+      ? [1080, 1920]
+      : mobile
+        ? [1080, 1350]
+        : [1920, 1080];
    try {
       return await raster(copy, width, height, signal);
    } catch {
@@ -131,15 +137,17 @@ export function downloadScene(
    blob: Blob,
    year: number,
    index: number,
-   id: SceneId
+   id: SceneId | "story"
 ) {
    const link = document.createElement("a");
    const url = URL.createObjectURL(blob);
    try {
       link.download =
-         ["holdmetoit", year, String(index + 1).padStart(2, "0"), id].join(
-            "-"
-         ) + ".png";
+         id === "story"
+            ? `holdmetoit-${year}-story.png`
+            : ["holdmetoit", year, String(index + 1).padStart(2, "0"), id].join(
+                 "-"
+              ) + ".png";
       link.href = url;
       link.click();
    } finally {

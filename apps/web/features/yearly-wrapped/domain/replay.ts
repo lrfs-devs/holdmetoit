@@ -4,9 +4,20 @@ import type { CommunityV1, EditionConfig, MemberFactsV1 } from "./annual.types";
 
 export type PartnerCard = {
    sharedCount: number;
+   buddyDays?: number;
    name?: string;
    avatar?: string;
 };
+export function socialLeaders(partners: PartnerCard[]) {
+   const high = partners.reduce((n, p) => Math.max(n, p.sharedCount), 0);
+   const teammates = partners
+      .filter((p) => p.sharedCount === high)
+      .sort((a, b) => Number(!a.name?.trim()) - Number(!b.name?.trim()));
+   const buddies = partners.filter((p) => p.buddyDays);
+   const visibleBuddies = buddies.filter((p) => p.name?.trim()).slice(0, 3);
+   return { high, teammates, buddies, visibleBuddies };
+}
+
 export type FrozenFacts = Omit<MemberFactsV1, "partners"> & {
    badge?: Assignment;
 };
@@ -16,7 +27,7 @@ export type StoryPayload = {
    ownerName: string;
    ownerImage?: string | null;
    portrait?: string;
-   facts: FrozenFacts & { partners: PartnerCard[] };
+   facts: Omit<FrozenFacts, "social"> & { partners: PartnerCard[] };
    community: CommunityV1 | null;
 };
 export type ReadResult<T> =
@@ -70,14 +81,53 @@ export function reconciles(f: FrozenFacts, c: EditionConfig) {
    );
 }
 
+// Older editions only allowed verified standings. New editions explicitly
+// record which finished events had teammates in the cutoff roster.
+export function validPeerEvidence(
+   f: FrozenFacts,
+   peers: { position: number; sharedEventKeys: string[] }[]
+) {
+   const keys = new Set(peers.flatMap((p) => p.sharedEventKeys));
+   if (
+      peers.some(
+         (p, i) =>
+            p.position !== i ||
+            !p.sharedEventKeys.length ||
+            new Set(p.sharedEventKeys).size !== p.sharedEventKeys.length
+      )
+   )
+      return false;
+   const results = new Map(f.events.map((e) => [e.key, e.result]));
+   if (!f.social)
+      return [...keys].every((key) => results.get(key) === "locked");
+   const { eventKeys, buddy } = f.social;
+   return (
+      keys.size === eventKeys.length &&
+      eventKeys.every(
+         (key, i) =>
+            keys.has(key) &&
+            (!i || key > eventKeys[i - 1]) &&
+            (results.get(key) === "locked" || results.get(key) === "unknown")
+      ) &&
+      (!buddy ||
+         (buddy.days <= f.activeDays &&
+            buddy.positions.every(
+               (n, i) => n < peers.length && (!i || n > buddy.positions[i - 1])
+            )))
+   );
+}
+
 // Challenge IDs are evidence, not public scene keys. Keep the recovery link intact.
 export function displayFacts(
    f: FrozenFacts,
    partners: PartnerCard[]
 ): StoryPayload["facts"] {
+   const { social, ...personal } = f;
+   const buddy = social?.buddy;
+   const winners = new Set(buddy?.positions);
    const keys = new Map(f.events.map((e, i) => [e.key, "event-" + (i + 1)]));
    return {
-      ...f,
+      ...personal,
       events: f.events.map((e) => ({ ...e, key: keys.get(e.key)! })),
       bestRecovery: f.bestRecovery
          ? {
@@ -85,6 +135,8 @@ export function displayFacts(
               challengeKey: keys.get(f.bestRecovery.challengeKey)!,
            }
          : null,
-      partners,
+      partners: partners.map((p, i) =>
+         buddy && winners.has(i) ? { ...p, buddyDays: buddy.days } : p
+      ),
    };
 }

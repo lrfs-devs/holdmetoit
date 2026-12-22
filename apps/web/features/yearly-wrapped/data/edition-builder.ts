@@ -8,6 +8,7 @@ import {
    peerSchema,
    communitySchema,
 } from "../api/edition.schemas";
+import { validPeerEvidence } from "../domain/replay";
 import { communityFacts } from "../domain/community-facts";
 import { assignBadges } from "../domain/achievements";
 import {
@@ -70,18 +71,10 @@ function prepare(report: Source) {
          );
          const peers = partners.map((p, position) => {
             const { memberRef, sharedEventKeys } = peerSchema.parse(p);
-            check(
-               memberRef !== userId &&
-                  members.has(memberRef) &&
-                  new Set(sharedEventKeys).size === sharedEventKeys.length &&
-                  sharedEventKeys.every((k) =>
-                     facts.events.some(
-                        (e) => e.key === k && e.result === "locked"
-                     )
-                  )
-            );
+            check(memberRef !== userId && members.has(memberRef));
             return { position, peerId: memberRef, sharedEventKeys };
          });
+         check(validPeerEvidence(facts, peers));
          return { userId, facts, peers };
       });
    check(owners.length === community.activeMembers);

@@ -1,5 +1,6 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
+import { StoryCard } from "./scenes/story-card";
 import { StoryDialog } from "./story-dialog";
 import Link from "next/link";
 import {
@@ -264,7 +265,7 @@ function Playback({
    const reduced = useMedia("(prefers-reduced-motion: reduce)");
    const { visit, index, finished, paused, progress, elapsed, dispatch } =
       useStoryPlayer(edition.scenes, reduced, onEvent, access.shield);
-   const { art, save, status, scenes } = useSceneDownload(
+   const { art, save, retry, status, scenes } = useSceneDownload(
       edition,
       access,
       index,
@@ -323,7 +324,7 @@ function Playback({
                         art.current?.parentElement?.focus({
                            preventScroll: true,
                         });
-                        void save();
+                        void retry();
                      }}
                   >
                      Couldn’t save · Retry
@@ -360,7 +361,7 @@ function Playback({
                aria-label="Save PNG"
                title="Save PNG"
                aria-disabled={pending}
-               onClick={save}
+               onClick={() => void save()}
             >
                <Download size={19} />
             </button>
@@ -376,6 +377,7 @@ function Playback({
                mobile={mobile}
                elapsed={elapsed}
             />
+            {scene.id === "finale" && <StoryCard s={scene} />}
          </div>
          <div className={styles.controls}>
             <button
@@ -400,7 +402,15 @@ function Playback({
                   <ArrowRight size={20} />
                </button>
             ) : (
-               <Dialog.Close>Close</Dialog.Close>
+               <button
+                  aria-label="Save 9:16 story PNG"
+                  title="Save 9:16 story PNG"
+                  aria-disabled={pending}
+                  onClick={() => void save(true)}
+               >
+                  <Download size={16} />
+                  9:16
+               </button>
             )}
          </div>
       </div>

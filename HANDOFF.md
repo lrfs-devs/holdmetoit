@@ -4,24 +4,28 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-19 (Yearly Wrapped badges)\
+> **Last Updated:** 2026-12-22 (Home date hydration)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
 
 ## 1. Current State at a Glance
 
-Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). All seven December 15 changes and both review fixes passed local checks. Confirm the latest CI run and obtain peer approval. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
+Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). The owner and teammate portraits, social highlights, badge explanations, weekday chart, milestones, personal closing and portrait download are local. Verify the live OAuth path before release. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
 
-| Milestone                           | Status                                                                                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.         |
-| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.         |
-| Yearly Wrapped 2026, Phase 3 (#101) | Private player, deterministic v1 scenes, still artwork and synthetic browser gallery implemented.                                                 |
-| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                               |
-| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate.        |
-| Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                              |
-| Yearly Wrapped pre-merge review     | 14 scenes, current portrait, revised calendar, share bar, finale, music and legacy tags verified in automated checks. Physical listening pending. |
+| Milestone                           | Status                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Home date hydration | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks. |
+| Christmas Eve rollout | Teammate owns deployment, flags and planned countdown. Confirm production edition operator before launch. |
+| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.  |
+| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts. |
+| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
+| Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
+| Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                             |
+| Yearly Wrapped personal highlights | Implemented in the existing scenes. No changes to frozen facts, scoring or playback duration. |
+| Yearly Wrapped pre-merge review     | Home and archives refresh the Discord portrait on open. Live OAuth verification and physical listening pending.                            |
 
 Earlier platform milestones follow. See the current session below for verification results.
 
@@ -168,7 +172,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Review the ranked badge changes on PR #343. Generate any new draft with the updated builder and validate it before release. Listen to the [revised Wrapped soundtrack](docs/implementation/yearly-wrapped.md#pre-merge-improvements-for-pr-343) on headphones and phone speakers. Check the latest CI run and obtain peer approval on PR #343 before merging into dev. Before rollout, verify the frozen aggregate checks in a restricted environment and follow the [release checklist](docs/implementation/yearly-wrapped.md#phase-5--home-promotion-profile-archive-and-rollout).
+> Start [R1 of the Christmas Eve release plan](docs/implementation/yearly-wrapped.md#54-christmas-eve-release-plan). Inventory local changes and PR #343 review threads before integrating dev. Preserve concurrent work.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -187,25 +191,32 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-### 2026-12-19 — Yearly Wrapped ranked badges (#101)
+### 2026-12-22 - Christmas Eve planning and Home date hydration
 
-- Generation freezes primary and up to two secondary titles. Legacy stories replay unchanged. The read-only December 11 simulation matched all 49 assignments and their ordered alternatives. No production writes or flag changes.
-- Typecheck, production build, targeted lint, 3,222 web tests, eight additional disposable PostgreSQL cases and eight Edge journeys passed. All 49 cards fit at 360px and desktop.
+- Split Codex work into R1–R4. R2 must move releaseAt to December 24, 2026 at 00:00 UTC (05:30 IST) before draft generation. The release teammate owns deployment, flags and countdown. Production edition ownership remains open.
 
-### 2026-12-15 — Final review and verification (#101)
+- Home supplies one UTC date for both headers, the fallback task calendar, log modal and snooze check. Challenge day selection stays independent.
+- Edge showed no hydration errors on signed-in Home or at 360px as a guest with the preview server on December 25 and browser on December 22. Wrapped opened from Home. All 26 focused tests passed. Next, check the active challenge day boundary during release testing.
 
-- Reproduced both remaining review findings and added regression coverage. Profile History now offers Retry snapshot and clears errors on reselection. Focus returns to the previously focused player control after access revalidation.
-- Applied the Wrapped migration on a clean local database based on dev. Typecheck, production build, 3,224 web tests in 303 files, 23 application journeys and 8 standalone Edge tests passed. Web lint reported 11 existing warnings and zero errors. The local database was stopped.
-- A 360px playback through the full story measured signal in all 14 scenes, including through a 300–3400 Hz filter. No sampled clipping. Audio suspended on the held finale. Headphone and physical speaker checks remain open.
+### 2026-12-20 — Yearly Wrapped playback controls (#101)
 
-### 2026-12-15 — Yearly Wrapped pre-merge changes (#101)
+- Reproduced an accidental exit three pixels below the controls in Edge. Prevented backdrop dismissal and checked Pause, Back, Close and Escape with synthetic stories. Next, check taps along the controls on a physical phone before release.
+- Typecheck, targeted lint, production build and four gallery sizes passed, including touch emulation at 360px. Web tests passed across runs (3,229 initially, three cockpit timeouts passed on retry, eight optional PostgreSQL tests skipped).
 
-- Implemented all seven changes. The full sequence now lasts 70 seconds plus the hold. Current owner portraits are re-encoded locally with a monogram fallback. No scoring, cutoff, feature flag or Challenge Wrapped changes.
-- Web typecheck, targeted lint, production build, 94 focused tests and all 3,224 tests in 303 files passed after correcting the missing image field in the fixture. Edge passed both Home and Profile journeys at 360px and 1366px using a separate source copy to preserve the running dev server. Seven standalone tests passed, including 28 PNG comparisons, audio lifecycle and silent fallback. Four gallery sizes passed. No production changes.
+### 2026-12-20 — Personal highlights and portrait download (#101)
 
-### 2026-12-15 — Yearly Wrapped follow-up (#101)
+- Added cumulative milestones, credited weekday counts, evidence-based closing lines and a separate owner-only 9:16 PNG on the finale. Preserved the 15-scene, 76-second full fixture. No production operations.
+- Web typecheck, targeted lint, production build, 3,232 tests, four gallery sizes and all eight Edge tests passed. Eight optional PostgreSQL tests skipped without a disposable database. Inspected the 1080×1920 gallery export. Live OAuth and device listening still pending.
 
-- Addressed 14 review findings on PR #343. Bound actions to the expected session owner, protected playback during focus checks, restored retry and history navigation, and corrected expired dismissal and paused unmute. Shared peak-week computation now verifies replay. Off-window credits suppress uncertain results. The operator CLI writes audits only on the explicit transaction and preserves the original failure.
-- Web typecheck, targeted lint, production build, all 3,220 tests in 302 files (five workers, 30s timeouts, disposable PostgreSQL 16), all eight Wrapped Edge tests and the four-size gallery passed. The production-mode synthetic CLI succeeded without application database URLs. A new test initially assumed a fixed scene count and now checks playback directly. Existing profile metadata and tooling warnings remain. Stopped the disposable server. No production changes.
+### 2026-12-20 — Social portraits and secondary badge details (#101)
+
+- Study Buddies pairs the owner portrait with up to three roster-authorized buddies and keeps the calendar for anonymous groups. Verified the pair in the personal preview, mobile PNG and desktop redaction tests. Each secondary badge shows its explanation and evidence from the frozen study history. No schema or scoring changes.
+- Verified a personal localhost story and the 360px layout with two secondary badges. Typecheck, targeted lint, production build, 3,238 tests including PostgreSQL, four gallery sizes and eight Edge tests passed. The preview used read-only profile and roster lookups. No production writes or flag changes.
+
+### 2026-12-20 — Yearly Wrapped social highlights (#101)
+
+- Saved roster counts are independent of standings. Study buddies share at least three positive, non-leave UTC dates in the same team and challenge. Replay and PNG export recheck names. Earlier editions remain readable.
+- Independent SQL agreed across all 49 active histories. Both social scenes qualify for 46 members, 33 have a repeat pairing and 28 tie for most matching days. No production writes or flag changes.
+- Typecheck, targeted lint, production build, four gallery sizes and eight Edge tests passed. All 3,235 web tests including the PostgreSQL lifecycle passed with five workers and a 30s timeout after two unrelated cockpit tests exceeded 5s on the first run.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

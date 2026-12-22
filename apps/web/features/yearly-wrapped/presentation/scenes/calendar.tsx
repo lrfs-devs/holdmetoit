@@ -68,7 +68,7 @@ export function Calendar({
    h: number;
    mini?: boolean;
 }) {
-   const cols = Math.min(months.length, w < 400 ? 4 : 6);
+   const cols = Math.min(months.length, 6);
    const rows = Math.ceil(months.length / cols);
    const label = mini ? 0 : w < 400 ? 13 : 21;
    const step = Math.min(
@@ -149,12 +149,12 @@ export function Heatmap({ s, m, t }: Frame<"heatmap">) {
             months={s.months}
             t={t}
             x={center}
-            y={m ? 300 : 316}
+            y={m && s.rhythm ? 261 : m ? 300 : 316}
             w={m ? 352 : 652}
-            h={m ? 250 : 350}
+            h={m && s.rhythm ? 174 : m ? 250 : 350}
          />
          <g
-            transform={`translate(${center + (m ? 45 : 70)} ${m ? 448 : 535}) scale(${m ? 0.64 : 1})`}
+            transform={`translate(${center + (m ? 45 : 70)} ${m ? (s.rhythm ? 358 : 448) : 535}) scale(${m ? 0.64 : 1})`}
          >
             <Text x={-212} y={0} size={21}>
                Less
@@ -179,9 +179,58 @@ export function Heatmap({ s, m, t }: Frame<"heatmap">) {
                No log
             </Text>
          </g>
-         <Text x={center} y={m ? 474 : 575} size={m ? 13 : 18} fill={muted}>
+         <Text
+            x={center}
+            y={m ? (s.rhythm ? 378 : 474) : 575}
+            size={m ? 13 : 18}
+            fill={muted}
+         >
             Dimmed days fall outside coverage
          </Text>
+         {s.rhythm && (
+            <g
+               transform={`translate(${side} ${m ? 459 : 586})`}
+               opacity={progress(t, 4450, 400)}
+            >
+               <Text x={0} y={m ? -56 : -102} size={m ? 16 : 25} fill={gold}>
+                  {s.rhythm.caption}
+               </Text>
+               {s.rhythm.bars.map(({ label, count, ratio }, i) => {
+                  const height =
+                     ratio * (m ? 20 : 48) * progress(t, 4500 + i * 75, 550);
+                  return (
+                     <g
+                        key={label}
+                        transform={`translate(${(i - 3) * (m ? 46 : 56)} 0)`}
+                     >
+                        <rect
+                           x={-12}
+                           y={-height}
+                           width={24}
+                           height={height}
+                           rx={3}
+                           fill={ratio === 1 ? gold : muted}
+                        />
+                        <Text
+                           x={0}
+                           y={-height - (m ? 10 : 15)}
+                           size={m ? 13 : 19}
+                        >
+                           {String(count)}
+                        </Text>
+                        <Text
+                           x={0}
+                           y={m ? 16 : 23}
+                           size={m ? 13 : 18}
+                           fill={muted}
+                        >
+                           {label}
+                        </Text>
+                     </g>
+                  );
+               })}
+            </g>
+         )}
       </>
    );
 }

@@ -12,7 +12,7 @@ export type Badge = {
       | "Double Take";
    line: string;
    reason: string;
-   secondary?: Assignment["secondary"];
+   secondary?: { title: Assignment["primary"]; line: string; reason: string }[];
    share?: string;
 };
 
@@ -24,14 +24,20 @@ export function editionPersonality(
    if (!f.totalSeconds || !f.activeDays || !f.bestDay) return null;
    const badge = f.badge;
    if (!badge) return personality(f);
-   const primary = achievements(f, cap).find((c) => c.title === badge.primary);
+   const choices = achievements(f, cap);
+   const primary = choices.find((c) => c.title === badge.primary);
    if (!primary) return null;
    const count = badge.recipients;
    return {
       title: primary.title,
       line: primary.line,
       reason: primary.reason,
-      secondary: badge.secondary,
+      secondary: badge.secondary.flatMap((title) => {
+         const match = choices.find((c) => c.title === title);
+         return match
+            ? [{ title, line: match.line, reason: match.reason }]
+            : [];
+      }),
       share:
          members && members >= 3 && count && count <= members
             ? count === 1

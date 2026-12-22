@@ -29,6 +29,10 @@ vi.mock("../data/edition.repository", () => ({
    promotionYear,
    dismissPromotion,
 }));
+const avatar = vi.hoisted(() => vi.fn());
+vi.mock("@/features/auth/data/discord-avatar.service", () => ({
+   fetchDiscordUserAvatarViaOAuth: avatar,
+}));
 const denied = { kind: "unavailable" };
 
 describe("yearly edition session boundary", () => {
@@ -37,6 +41,38 @@ describe("yearly edition session boundary", () => {
       auth.mockResolvedValue({ user: { id: "A", role: "PARTICIPANT" } });
       flag.mockResolvedValue({ rolloutMode: "GLOBAL" });
       readStory.mockResolvedValue(storyFixture("full"));
+   });
+   it("refreshes only the signed-in owner's portrait on each replay", async () => {
+      const original = storyFixture("full");
+      readStory.mockResolvedValue(original);
+      for (const hash of ["abc", "def"]) {
+         const avatarUrl = `https://cdn.discordapp.com/avatars/123/${hash}.png`;
+         avatar.mockResolvedValueOnce({ success: true, avatarUrl });
+         expect(await getMyWrapped(2026, "A")).toMatchObject({
+            kind: "ready",
+            data: { ownerImage: avatarUrl },
+         });
+         expect(avatar).toHaveBeenLastCalledWith("A");
+      }
+      expect(original).toEqual(storyFixture("full"));
+      await refreshMyWrappedForExport(2026, "A");
+      await getMyWrapped(2026, "B");
+      readStory.mockResolvedValue(denied);
+      await getMyWrapped(2026, "A");
+      expect(avatar).toHaveBeenCalledTimes(2);
+   });
+   it("keeps the saved profile on Discord failure or timeout", async () => {
+      avatar.mockRejectedValueOnce(new Error("offline"));
+      expect(await getMyWrapped(2026)).toEqual(storyFixture("full"));
+      vi.useFakeTimers();
+      try {
+         avatar.mockReturnValueOnce(new Promise(() => {}));
+         const story = getMyWrapped(2026);
+         await vi.advanceTimersByTimeAsync(1500);
+         expect(await story).toEqual(storyFixture("full"));
+      } finally {
+         vi.useRealTimers();
+      }
    });
    it.each(["signed out", "disabled", "missing", "not targeted"])(
       "denies all operations when %s",

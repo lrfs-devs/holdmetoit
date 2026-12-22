@@ -31,6 +31,8 @@ export function StoryDialog({
                      data-yearly-wrapped=""
                      data-private="true"
                      className={styles.dialog}
+                     // A near miss below the controls must not discard playback.
+                     onPointerDownOutside={(event) => event.preventDefault()}
                      aria-describedby={undefined}
                   >
                      <Dialog.Title className="sr-only">

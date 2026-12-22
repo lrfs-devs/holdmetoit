@@ -22,6 +22,10 @@ it("uses a monogram on decode failure and ignores non-Discord sources", async ()
          )
       ).toBeUndefined();
       expect(decode).toHaveBeenCalledOnce();
+      await loadPortrait("https://cdn.discordapp.com/embed/avatars/6.png");
+      expect(decode).toHaveBeenCalledOnce();
+      await loadPortrait("https://cdn.discordapp.com/embed/avatars/5.png");
+      expect(decode).toHaveBeenCalledTimes(2);
    } finally {
       vi.unstubAllGlobals();
    }

@@ -15,9 +15,9 @@ async function open(page: Page) {
       "opening"
    );
 }
-async function save(page: Page) {
+async function save(page: Page, label = "Save PNG") {
    const pending = page.waitForEvent("download", { timeout: 10000 });
-   await page.getByLabel("Save PNG").click();
+   await page.getByLabel(label).click();
    const file = await pending;
    const bytes = await readFile(await file.path());
    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
@@ -82,7 +82,9 @@ for (const width of [1366, 360]) {
             const full = storyFixture("full");
             if (full.kind !== "ready") throw Error();
             full.data.ownerImage =
-               "https://cdn.discordapp.com/avatars/123/abcdef.png";
+               width === 360
+                  ? "https://cdn.discordapp.com/embed/avatars/3.png"
+                  : "https://cdn.discordapp.com/avatars/123/abcdef.png";
             const photo = await page.evaluate(() => {
                const canvas = document.createElement("canvas");
                canvas.width = canvas.height = 64;
@@ -92,6 +94,8 @@ for (const width of [1366, 360]) {
                return canvas.toDataURL().split(",")[1];
             });
 
+            full.data.facts.partners[0].avatar =
+               "data:image/png;base64," + photo;
             full.data.facts.unpardonedCount = 1;
             full.data.facts.verifiedTasksDone = 4;
             full.data.facts.events.forEach(
@@ -99,7 +103,7 @@ for (const width of [1366, 360]) {
             );
             const list = composeStory(full);
             if (list.kind !== "ready") throw Error();
-            expect(list.data).toHaveLength(14);
+            expect(list.data).toHaveLength(15);
             const downloads: string[] = [];
             const writes: string[] = [];
             page.on("download", (d) => downloads.push(d.suggestedFilename()));
@@ -111,7 +115,7 @@ for (const width of [1366, 360]) {
                () => full,
                () => Date.now() + 60000
             );
-            await page.route("https://cdn.discordapp.com/avatars/**", (route) =>
+            await page.route("https://cdn.discordapp.com/**", (route) =>
                route.fulfill({
                   contentType: "image/png",
                   headers: { "access-control-allow-origin": "*" },
@@ -130,17 +134,26 @@ for (const width of [1366, 360]) {
                      await expect(
                         page.locator("svg[data-scene]")
                      ).toContainText("Sky");
-                     full.data.facts.partners.forEach((p) => delete p.name);
+                     await expect(
+                        page.locator("svg[data-scene] image")
+                     ).toHaveCount(1);
+                     if (width === 1366)
+                        full.data.facts.partners.forEach((p) => delete p.name);
                   }
                   if (["opening", "personality", "finale"].includes(scene.id))
                      await expect(
                         page.locator("svg[data-scene] image")
                      ).toHaveAttribute("href", /^data:image\/png/);
                   const file = await save(page);
-                  if (scene.id === "teammates")
-                     await expect(
-                        page.locator("svg[data-scene]")
-                     ).not.toContainText("Sky");
+                  if (scene.id === "teammates" || scene.id === "buddies") {
+                     const art = page.locator("svg[data-scene]");
+                     await expect(art.locator("image")).toHaveCount(
+                        width === 1366 ? 0 : scene.id === "buddies" ? 2 : 1
+                     );
+                     if (width === 1366)
+                        await expect(art).not.toContainText("Sky");
+                     else await expect(art).toContainText("Sky");
+                  }
                   expect(file.name).toBe(
                      "holdmetoit-2026-" +
                         String(index + 1).padStart(2, "0") +
@@ -155,6 +168,16 @@ for (const width of [1366, 360]) {
                   expect(downloads).toHaveLength(index + 1);
                });
             }
+            const card = page.locator("svg[data-story-card]");
+            await expect(card).not.toContainText("Sky");
+            await expect(card.locator("image")).toHaveCount(1);
+            const portrait = await save(page, "Save 9:16 story PNG");
+            expect(portrait.name).toBe("holdmetoit-2026-story.png");
+            expect([portrait.width, portrait.height]).toEqual([1080, 1920]);
+            await test.info().attach("story-card.png", {
+               body: Buffer.from(portrait.png, "base64"),
+               contentType: "image/png",
+            });
             expect(writes).toEqual([]);
          }
       );

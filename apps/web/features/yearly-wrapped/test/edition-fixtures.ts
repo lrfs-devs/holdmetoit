@@ -18,10 +18,25 @@ import {
    oneDay,
    repeatedPartners,
    ownerProfile,
+   log,
+   HOUR,
 } from "./fixtures";
 
+function fullHistory() {
+   const teams = repeatedPartners();
+   for (const event of teams) {
+      const [a, b] = event.participants;
+      for (const day of ["2026-12-09", "2026-12-10"]) {
+         a.logs.push(log(day, HOUR));
+         b.logs[0].seconds -= HOUR;
+         b.logs.push(log(day, HOUR));
+      }
+   }
+   return [...longHistory(), comeback(), ...teams];
+}
+
 export function syntheticReport(
-   events = [...longHistory(), comeback(), ...repeatedPartners()]
+   events = fullHistory()
 ): Awaited<ReturnType<typeof readAnnualSource>> {
    const participants = events.flatMap((e) => e.participants);
    return {

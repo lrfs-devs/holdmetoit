@@ -5,6 +5,7 @@ import {
    readStory,
    dismissPromotion,
 } from "../data/edition.repository";
+import { fetchDiscordUserAvatarViaOAuth } from "@/features/auth/data/discord-avatar.service";
 import { withOwner } from "./access";
 import { yearSchema } from "./edition.schemas";
 import type { ReadResult, YearEntry } from "../domain/replay";
@@ -56,7 +57,31 @@ export async function getMyWrapped(
    expectedOwner?: string,
    ...extra: never[]
 ) {
-   return forYear(year, expectedOwner, extra, readStory);
+   return forYear(year, expectedOwner, extra, async (id, year, now) => {
+      const story = await readStory(id, year, now);
+      if (story.kind !== "ready") return story;
+
+      // Only refresh on playback, outside the snapshot transaction. Export
+      // reuses the displayed portrait even if Discord changes mid-story.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+         const avatar = await Promise.race([
+            fetchDiscordUserAvatarViaOAuth(id),
+            new Promise<null>((resolve) => {
+               timer = setTimeout(() => resolve(null), 1500);
+            }),
+         ]);
+         if (!avatar?.success) return story;
+         return {
+            kind: "ready",
+            data: { ...story.data, ownerImage: avatar.avatarUrl },
+         };
+      } catch {
+         return story;
+      } finally {
+         clearTimeout(timer);
+      }
+   });
 }
 
 export async function refreshMyWrappedForExport(

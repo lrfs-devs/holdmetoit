@@ -1,9 +1,15 @@
 import { formatHeatmapDate as date } from "@/features/participant-stats/domain/study-heatmap";
 import { formatSecondsToClock as clock } from "@/features/study-logs/domain/duration";
 import { byKey } from "./edition";
+import { reflections } from "./reflections";
 import { calendar } from "./calendar";
 import { editionPersonality } from "./personality";
-import type { ReadResult, StoryPayload } from "./replay";
+import {
+   socialLeaders,
+   type PartnerCard,
+   type ReadResult,
+   type StoryPayload,
+} from "./replay";
 import type { Cue, Scene, Tile } from "./scene.types";
 
 const short = (key: string) => date(key).split(",")[0];
@@ -11,6 +17,14 @@ const count = (n: number, unit: string) =>
    n + " " + unit + (n === 1 ? "" : "s");
 const describe = (tiles: Tile[]) =>
    tiles.map((t) => t.value + " " + t.label).join(". ");
+
+function peerPortrait(p: PartnerCard) {
+   return p.name?.trim() &&
+      p.avatar &&
+      /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(p.avatar)
+      ? p.avatar
+      : undefined;
+}
 
 export function studyShare(own: number, total: number) {
    const ratio = own / total;
@@ -60,6 +74,11 @@ function v1({
    };
    const months = calendar(f.days, f.bestDay.date);
    const total = clock(f.totalSeconds);
+   const {
+      milestones,
+      rhythm,
+      closing: reflection,
+   } = reflections(f.days, f.longestRun);
    const active = count(f.activeDays, "day");
    const single = f.activeDays === 1;
    const month = months[0].label;
@@ -78,7 +97,13 @@ function v1({
    });
    list.push({
       id: "time",
-      ...frame("Your time on HoldMeToIt", total, 5, ["land", 2000]),
+      ...frame(
+         "Your time on HoldMeToIt",
+         [total, describe(milestones)].filter(Boolean).join(". "),
+         5,
+         ["land", 2000]
+      ),
+      milestones,
       seconds: f.totalSeconds,
       clock: total,
    });
@@ -113,7 +138,14 @@ function v1({
       id: "heatmap",
       ...frame(
          active + " with study time recorded",
-         [spotlight, run].filter(Boolean).join(". "),
+         [
+            spotlight,
+            run,
+            rhythm &&
+               rhythm.bars.map((b) => b.label + " " + b.count).join(", "),
+         ]
+            .filter(Boolean)
+            .join(". "),
          7,
          ["tick", 400],
          ["tap", 1450],
@@ -121,6 +153,7 @@ function v1({
          ["run", 4100]
       ),
       active,
+      rhythm,
       spotlight,
       run,
       months,
@@ -255,10 +288,16 @@ function v1({
          });
       }
    }
-   const shared = f.partners.reduce((n, p) => Math.max(n, p.sharedCount), 0);
+   const {
+      high: shared,
+      teammates: leaders,
+      buddies,
+      visibleBuddies,
+   } = socialLeaders(f.partners);
    if (shared) {
-      const leaders = f.partners.filter((p) => p.sharedCount === shared);
       const names = leaders.slice(0, 3).map((p) => p.name?.trim() || null);
+      const roster =
+         count(f.partners.length, "teammate") + " across your saved rosters";
       const caption =
          leaders.length === 1
             ? "with " + (names[0] || "a teammate")
@@ -270,11 +309,57 @@ function v1({
             caption +
                (leaders.length > 1
                   ? " · " + names.map((n) => n || "Teammate").join(", ")
-                  : ""),
+                  : "") +
+               ". " +
+               roster,
             6,
             ["pair", 2000]
          ),
          count: shared,
+         portraits: leaders.slice(0, 3).map(peerPortrait),
+         names,
+         caption,
+         roster,
+      });
+   }
+   const best = buddies[0]?.buddyDays;
+   if (best) {
+      const days = count(best, "day");
+      const visible = visibleBuddies.map((p) => p.name!.trim());
+      const others = buddies.length - visible.length;
+      const names = visible.length
+         ? visible.join(" · ") + (others ? " +" + others : "")
+         : buddies.length === 1
+           ? "A teammate"
+           : count(buddies.length, "teammate");
+      const caption =
+         buddies.length === 1
+            ? "when you both logged study time"
+            : "of study in common with each of " +
+              count(buddies.length, "teammate");
+      list.push({
+         id: "buddies",
+         ...frame(
+            buddies.length === 1 ? "Your study buddy" : "Your study buddies",
+            names +
+               ". " +
+               days +
+               " " +
+               caption +
+               ". Study logs on the same team in the same challenge.",
+            6,
+            ["pair", 1200]
+         ),
+         days,
+         faces: visibleBuddies.length
+            ? [
+                 { name, portrait },
+                 ...visibleBuddies.map((p, i) => ({
+                    name: visible[i],
+                    portrait: peerPortrait(p),
+                 })),
+              ]
+            : [],
          names,
          caption,
       });
@@ -328,7 +413,10 @@ function v1({
             badge.line + " " + badge.reason,
             badge.share,
             badge.secondary?.length
-               ? "Other strengths · " + badge.secondary.join(", ")
+               ? "Other strengths · " +
+                 badge.secondary
+                    .map((d) => d.title + ". " + d.line + " " + d.reason)
+                    .join(". ")
                : "",
          ]
             .filter(Boolean)
@@ -378,6 +466,9 @@ function v1({
         short(f.bestDay.date) +
         " · " +
         clock(f.bestDay.seconds);
+   const closing = list.some((s) => s.id === "comeback")
+      ? "You fell behind pace and still reached your goal."
+      : reflection;
    const streak = single
       ? ""
       : "Longest streak · " + count(f.longestRun, "day");
@@ -391,6 +482,7 @@ function v1({
             streak,
             badge.title,
             highlight,
+            closing,
             cover.caption,
          ]
             .filter(Boolean)
@@ -404,6 +496,8 @@ function v1({
       active,
       months,
       personality: badge.title,
+      closing,
+      badges: badge.secondary?.map((b) => b.title) ?? [],
       highlight,
       streak,
       portrait,
