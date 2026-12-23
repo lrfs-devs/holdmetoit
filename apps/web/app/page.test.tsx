@@ -65,6 +65,7 @@ vi.mock(
 );
 
 import HomePage from "./page";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 
 function deferred<T>() {
    let resolve!: (value: T) => void;
@@ -219,6 +220,25 @@ describe("HomePage data loading", () => {
          ).challengeFeedbackForm
       ).toBeNull();
    });
+
+   it.each([false, true])(
+      "keeps Wrapped independent of Christmas Home (%s)",
+      async (enabled) => {
+         mocks.isFeatureEnabled.mockImplementation(
+            async (key) => key === FEATURE_FLAG_KEYS.christmasHome && enabled
+         );
+         mocks.getParticipantCockpit.mockResolvedValue(null);
+         mocks.getUserCategorizedTasks.mockResolvedValue(null);
+         mocks.findLatestAvailableChallenge.mockResolvedValue(null);
+         mocks.findLatestCompletedChallengeForWrapped.mockResolvedValue(null);
+
+         const html = renderToStaticMarkup(await HomePage({}));
+         expect(html.includes('aria-hidden="true"')).toBe(enabled);
+         expect(mocks.homeCockpitView.mock.calls[0]?.[0]).toMatchObject({
+            promotionYear: 2026,
+         });
+      }
+   );
 
    it("loads public upcoming challenge for unauthenticated visitors and passes to HomeCockpitView", async () => {
       mocks.auth.mockResolvedValue(null);

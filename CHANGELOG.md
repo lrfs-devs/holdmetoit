@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-24
+
+### Christmas on Home [user]
+
+Evergreen sprigs, ornaments and Christmas lights frame the Home greeting. Snow falls across the screen, fading softly over the text. Turn on reduced motion to keep the decorations still.
+
 ## 2026-12-23
 
 ### Yearly Wrapped Home countdown [internal]
