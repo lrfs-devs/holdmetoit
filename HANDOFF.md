@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-22 (R4 release checks)\
+> **Last Updated:** 2026-12-23 (R4 dependency audit)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -21,7 +21,7 @@ Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https:
 | Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
 | Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts.                 |
 | Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
-| Yearly Wrapped R4                   | Tested 9e500ae. Hold for CI, peer approval and live checks.                                                                                |
+| Yearly Wrapped R4                   | Production audit clean locally. Peer approval and live checks pending.                                                                     |
 | Yearly Wrapped R3                   | Edge passed both integrated journeys and all ten export and playback tests. Live Discord and device checks remain open.                    |
 | Yearly Wrapped R2                   | Disposable 2026 edition validated against the frozen export. Production still requires a fresh revision and an operator.                   |
 | Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac.                                                                                              |
@@ -177,7 +177,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Verify PR #343 CI and peer approval. Investigate intermittent Weekly selection after reload and complete R3 live checks before release. Leave flags, countdown and deployment to the release teammate.
+> Confirm the latest PR #343 checks and obtain peer approval. Investigate intermittent Weekly selection after reload and complete R3 live checks before release. Leave flags, countdown and deployment to the release teammate.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
 >
@@ -195,6 +195,10 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-23 - R4 dependency audit
+
+- Scoped the mysql2 3.25.0 override to Prisma 7.10.1 for GHSA-f763-mv98-7rv9. Production audit reports zero vulnerabilities. Prisma validation and client generation passed. Recheck the override when upgrading Prisma.
 
 ### 2026-12-22 - R4 release checks
 
@@ -222,9 +226,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - Web typecheck and production build passed. Wrapped, Home and profile tests passed 158 cases. The full web suite passed 3,575 with four workers. Both runs skipped eight PostgreSQL cases because WRAPPED_TEST_URL was unset.
 - All 24 inline threads resolved. Peer review required. Coordinate changes to app/page.tsx and flag configuration with the countdown owner.
 
-### 2026-12-22 - Christmas Eve planning and Home date hydration
-
-- Home supplies one UTC date for both headers, the fallback task calendar, log modal and snooze check. Challenge day selection stays independent.
-- Edge showed no hydration errors on signed-in Home or at 360px as a guest with the preview server on December 25 and browser on December 22. Wrapped opened from Home. All 26 focused tests passed. Next, check the active challenge day boundary during release testing.
+Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

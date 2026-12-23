@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-23
+
+### Prisma dependency security fix [internal]
+
+Updated Prisma's transitive mysql2 driver to 3.25.0 to address GHSA-f763-mv98-7rv9. Prisma and the PostgreSQL schema are unchanged.
+
 ## 2026-12-22
 
 ### Wrapped export checks [internal]
