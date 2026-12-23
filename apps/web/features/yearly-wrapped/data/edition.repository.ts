@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/core/db";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    communitySchema,
    parseConfig,
@@ -43,21 +44,54 @@ function configOf(row: Metadata) {
       templateVersion: row.templateVersion,
    });
 }
-function released(now: Date) {
+const PUBLISHED_EDITION = {
+   state: "PUBLISHED",
+   rulesVersion: 1,
+   templateVersion: 1,
+} as const;
+
+// Runtime admin override for the yearly Wrapped disclosure instant. A null
+// value (or a settings lookup failure) falls back to the edition's own schedule.
+async function readDisclosureOverride(): Promise<Date | null> {
+   try {
+      const { wrappedDisclosureAt } = await getEffectiveYptSettings();
+      if (!wrappedDisclosureAt) return null;
+      const at = new Date(wrappedDisclosureAt);
+      return Number.isFinite(at.getTime()) ? at : null;
+   } catch {
+      return null;
+   }
+}
+
+// hidden=true means a global disclosure override is set but still in the future.
+// Otherwise `where` carries the edition state/time fragment to AND into the query.
+async function releaseGate(
+   now: Date
+): Promise<
+   | { hidden: true }
+   | { hidden: false; where: Prisma.YearlyWrappedEditionWhereInput }
+> {
+   const override = await readDisclosureOverride();
+   if (override) {
+      if (now.getTime() < override.getTime()) return { hidden: true };
+      // The override instant has arrived and is authoritative: do not constrain
+      // the row-level releaseAt so an admin can also advance a reveal.
+      return { hidden: false, where: { ...PUBLISHED_EDITION } };
+   }
    return {
-      state: "PUBLISHED",
-      releaseAt: { lte: now },
-      rulesVersion: 1,
-      templateVersion: 1,
-   } as const;
+      hidden: false,
+      where: { ...PUBLISHED_EDITION, releaseAt: { lte: now } },
+   };
 }
 
 export async function listYears(
    userId: string,
    now: Date
 ): Promise<ReadResult<YearEntry[]>> {
+   const gate = await releaseGate(now);
+   if (gate.hidden) return { kind: "empty" };
    const rows = await prisma.yearlyWrappedEdition.findMany({
-      where: { ...released(now), snapshots: { some: { userId } } },
+      where: { ...gate.where, snapshots: { some: { userId } } },
       select: metadata,
       orderBy: { year: "desc" },
    });
@@ -141,10 +175,12 @@ export async function readStory(
    year: number,
    now: Date
 ): Promise<ReadResult<StoryPayload>> {
+   const gate = await releaseGate(now);
+   if (gate.hidden) return { kind: "unavailable" } as const;
    const result = await prisma.$transaction(
       async (tx) => {
          const row = await tx.yearlyWrappedSnapshot.findFirst({
-            where: { userId, edition: { year, ...released(now) } },
+            where: { userId, edition: { year, ...gate.where } },
             select: {
                facts: true,
                edition: {
@@ -217,9 +253,11 @@ async function promotion(
    now: Date,
    year?: number
 ) {
+   const gate = await releaseGate(now);
+   if (gate.hidden) return null;
    const rows = await tx.yearlyWrappedEdition.findMany({
       where: {
-         ...released(now),
+         ...gate.where,
          year,
          homeUntil: { gt: now },
          snapshots: { some: { userId } },

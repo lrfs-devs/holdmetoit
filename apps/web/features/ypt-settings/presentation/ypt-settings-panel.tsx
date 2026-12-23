@@ -63,6 +63,26 @@ function formatClockBrief(totalSeconds: number): string {
       .join(":");
 }
 
+// The admin field edits an absolute instant in UTC. datetime-local has no
+// timezone marker, so a naive value is interpreted as UTC on the way back in.
+function isoToUtcLocalInput(iso: string | null | undefined): string {
+   if (!iso) return "";
+   const ms = Date.parse(iso);
+   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 16) : "";
+}
+
+function utcLocalInputToIso(value: string): string | null {
+   const trimmed = value.trim();
+   if (!trimmed) return null;
+   const withZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(trimmed)
+      ? trimmed
+      : trimmed.length === 16
+        ? `${trimmed}:00.000Z`
+        : `${trimmed}.000Z`;
+   const ms = Date.parse(withZone);
+   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
 function SettingTooltip({ text }: { text: string }) {
    return (
       <Tooltip>
@@ -881,6 +901,51 @@ export function YptSettingsPanel() {
                            })
                         }
                      />
+                  </div>
+               </div>
+            </section>
+
+            {/* Yearly Wrapped disclosure override */}
+            <section className="space-y-4 rounded-2xl border border-border-default bg-surface-primary p-5 shadow-xl">
+               <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle bg-surface-nested text-text-secondary">
+                     <Clock className="h-3.5 w-3.5" />
+                  </div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
+                     Yearly Wrapped
+                  </h3>
+               </div>
+
+               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
+                     <FieldHeader
+                        label="Wrapped Disclosure time"
+                        source={viewModel.sources.wrappedDisclosureAt}
+                        tooltip="Overrides when the yearly Wrapped unlocks for participants. Leave empty to use the edition's built-in release time (2026-12-24 00:00 UTC). This does not edit the published edition or its evidence digest. The yearly_wrapped feature flag and publication state still apply."
+                        onReset={() =>
+                           void handleResetField("wrappedDisclosureAt")
+                        }
+                        resetting={resettingField === "wrappedDisclosureAt"}
+                     />
+                     <Input
+                        type="datetime-local"
+                        aria-label="Wrapped Disclosure time"
+                        value={isoToUtcLocalInput(draft.wrappedDisclosureAt)}
+                        onChange={(e) =>
+                           setDraft({
+                              ...draft,
+                              wrappedDisclosureAt: utcLocalInputToIso(
+                                 e.target.value
+                              ),
+                           })
+                        }
+                        className="sm:max-w-64"
+                     />
+                     <p className="text-meta text-text-tertiary">
+                        {draft.wrappedDisclosureAt
+                           ? `Saved instant: ${draft.wrappedDisclosureAt} (UTC).`
+                           : "Using the edition's built-in release time (2026-12-24 00:00 UTC)."}
+                     </p>
                   </div>
                </div>
             </section>

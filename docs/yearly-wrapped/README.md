@@ -10,6 +10,16 @@ Before publication, verify that the stored 2026 `releaseAt` equals `2026-12-24T0
 
 Phase 3 adds a private player at `/wrapped/2026`. Phase 4 adds optional audio and local PNG downloads to that player. Home and the owner’s Profile now share the same on-demand player. The Challenge Wrapped lifecycle is unchanged.
 
+## Runtime disclosure override
+
+The stored edition `releaseAt` stays the canonical, digest-protected artifact: do not edit the row in place (it invalidates the evidence digest and `assertEdition`). To shift when participants can actually open Wrapped without regenerating or editing the edition, a DEV admin can set **Wrapped Disclosure time** in DevBoard → Platform Settings (`YptCronSettings.wrappedDisclosureAt`, a single nullable UTC instant).
+
+- Empty / `null` (default): reads use the published edition's own `releaseAt <= now` schedule.
+- Future instant: every Wrapped read (archive list, story/player and Home promotion) stays hidden until that time, even if the edition `releaseAt` has passed — the supported way to delay a reveal.
+- Reached or past instant: an already-`PUBLISHED` edition is revealed immediately, including before its baked-in `releaseAt` — the supported way to advance a reveal.
+- The override replaces only the time comparison in the read gate (`releaseGate` in `features/yearly-wrapped/data/edition.repository.ts`). It does not bypass the `yearly_wrapped_v1` feature flag, `PUBLISHED` state, owner/session checks, snapshot evidence validation or the separate `homeUntil` Home promotion window. A settings lookup failure fails open to the built-in edition schedule.
+- Clearing the field (Reset or an empty save) returns to the edition schedule; the change is recorded in the existing Platform Settings audit log. This is a global setting (one Wrapped event per year), not per edition.
+
 ## Study rhythm, milestones and portrait export
 
 The player derives these details during composition from ordered, deduplicated UTC days in the private edition. Existing editions require no migration or regeneration for these changes. No additional reads or writes are needed for playback.
