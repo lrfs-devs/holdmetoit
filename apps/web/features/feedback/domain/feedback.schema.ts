@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
-   isInternalPageUrl,
    toSafeLogRocketUrl,
+   toSafePageUrl,
 } from "@/features/feedback/domain/feedback-links";
 
 export const feedbackTypeEnum = z.enum(["bug", "enhancement"]);
@@ -22,10 +22,7 @@ export const createFeedbackSchema = z.object({
       .string()
       .trim()
       .max(1024, "URL cannot exceed 1024 characters")
-      .refine(
-         (value) => isInternalPageUrl(value),
-         "URL must be a page within the app"
-      ),
+      .transform((value) => toSafePageUrl(value)),
    logrocketSessionId: z
       .string()
       .trim()

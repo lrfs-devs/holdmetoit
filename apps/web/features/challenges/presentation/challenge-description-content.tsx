@@ -6,10 +6,12 @@ import {
    resolveChallengeDescription,
    type DescriptionInline,
 } from "@/features/challenges/domain/challenge-description";
+import type { ChallengeFormat } from "@/features/challenges/domain/challenge-lifecycle";
 import { cn } from "@/lib/utils";
 
 interface ChallengeDescriptionContentProps {
    source?: string | null;
+   format: ChallengeFormat;
    className?: string;
 }
 
@@ -48,10 +50,11 @@ function renderInline(nodes: DescriptionInline[], keyPrefix: string) {
 /** Renders the constrained challenge description syntax safely. */
 export function ChallengeDescriptionContent({
    source,
+   format,
    className,
 }: ChallengeDescriptionContentProps) {
    const blocks = parseChallengeDescription(
-      resolveChallengeDescription(source)
+      resolveChallengeDescription(source, format)
    );
 
    return (

@@ -15,6 +15,7 @@ import {
 import type { CockpitViewModel } from "@/features/study-logs/data/cockpit-data";
 import type { UserCategorizedTasks } from "@/features/tasks/domain/task.types";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
+import { WrappedHomeCard } from "@/features/yearly-wrapped/presentation/wrapped-home-card";
 import { DashboardWrapped } from "@/features/wrapped/presentation/dashboard-wrapped";
 import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
@@ -24,6 +25,8 @@ import {
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 
 export interface HomeCockpitViewProps {
+   utcDateKey: string;
+   promotionYear?: number | null;
    displayName?: string;
    challengeId?: string;
    todayLoggedSeconds?: number;
@@ -59,12 +62,14 @@ export interface HomeCockpitViewProps {
    profileUrl?: string;
    initialCollapsedCategoryIds?: string[];
    initialIsRolloverSnoozed?: boolean;
+   cspNonce?: string;
    challengeFeedbackForm?: PendingPlatformFeedback | null;
    studyLimits?: CockpitViewModel["studyLimits"];
 }
 
 /** Renders the authenticated home cockpit and its participant workflows. */
 export function HomeCockpitView({
+   utcDateKey,
    displayName = "Unauthenticated",
    challengeId = "",
    todayLoggedSeconds = 0,
@@ -72,11 +77,13 @@ export function HomeCockpitView({
    cockpit,
    upcomingChallenge,
    wrappedChallenge,
+   promotionYear,
    userTasks,
    isAdmin,
    profileUrl,
    initialCollapsedCategoryIds,
    initialIsRolloverSnoozed,
+   cspNonce,
    challengeFeedbackForm = null,
    studyLimits,
 }: HomeCockpitViewProps) {
@@ -125,7 +132,7 @@ export function HomeCockpitView({
 
    const effectiveUserTasks = userTasks ?? cockpit?.userTasks;
 
-   const formattedDate = new Date().toLocaleDateString("en-US", {
+   const formattedDate = new Date(utcDateKey).toLocaleDateString("en-US", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -147,12 +154,15 @@ export function HomeCockpitView({
    if (!isLoggedIn) {
       return (
          <GuestCockpitView
+            formattedDate={formattedDate}
+            utcDateKey={utcDateKey}
             displayName={effectiveDisplayName}
             upcomingChallenge={upcomingChallenge}
             wrappedChallenge={wrappedChallenge}
             isAdmin={effectiveIsAdmin}
             initialCollapsedCategoryIds={initialCollapsedCategoryIds}
             initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+            cspNonce={cspNonce}
          />
       );
    }
@@ -201,6 +211,13 @@ export function HomeCockpitView({
             />
          )}
 
+         {user?.id && promotionYear && (
+            <WrappedHomeCard
+               key={user.id + ":" + promotionYear}
+               owner={user.id}
+               year={promotionYear}
+            />
+         )}
          {/* Dynamic Cockpit Banner Card (Variants 1–7) */}
          {isLoggedIn && (
             <CockpitBannerCard
@@ -225,6 +242,7 @@ export function HomeCockpitView({
 
          {/* Categorized Task Checklist (Daily & Weekly Todos) */}
          <CockpitTasksSection
+            utcDateKey={utcDateKey}
             isLoggedIn={isLoggedIn}
             userId={user?.id || cockpit?.participant.userId || null}
             userTasks={effectiveUserTasks}
@@ -250,6 +268,7 @@ export function HomeCockpitView({
             isAdmin={effectiveIsAdmin}
             initialCollapsedCategoryIds={initialCollapsedCategoryIds}
             initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+            cspNonce={cspNonce}
          />
 
          <DailyHoursModal
@@ -257,9 +276,7 @@ export function HomeCockpitView({
             challengeId={activeChallengeId}
             isOpen={isHoursModalOpen}
             onClose={() => setIsHoursModalOpen(false)}
-            todayDate={
-               cockpit?.todayDate || new Date().toISOString().slice(0, 10)
-            }
+            todayDate={cockpit?.todayDate || utcDateKey}
             todayDayNumber={cockpit?.todayDayNumber ?? 1}
             yesterdayDate={cockpit?.yesterdayDate}
             yesterdayDayNumber={cockpit?.yesterdayDayNumber}

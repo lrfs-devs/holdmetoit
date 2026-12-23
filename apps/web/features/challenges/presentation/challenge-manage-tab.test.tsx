@@ -56,6 +56,7 @@ vi.mock("@/features/challenges/api/challenge-admin.actions", () => ({
    kickoffChallengeAction: vi.fn(),
    lockChallengeResultsAction: vi.fn(),
    reassignParticipantTeamAction: vi.fn(),
+   resetChallengeTeamsAction: vi.fn(),
    removeChallengeParticipantAction: vi.fn(),
    unlockChallengeResultsAction: vi.fn(),
    updateChallengeAction: vi.fn(),
@@ -241,6 +242,25 @@ describe("ChallengeManageTab - Roster Search & State Persistence (Issue #92)", (
       // Page 1 should NOT contain p9 or p10
       expect(html).not.toContain("Iris West");
       expect(html).not.toContain("Morgan Freeman");
+   });
+
+   it("shows the reset-all-teams button only for team-based challenges", () => {
+      const teamChallengeHtml = renderToStaticMarkup(
+         createElement(ChallengeManageTab, { challenge: mockChallenge })
+      );
+      expect(teamChallengeHtml).toContain(
+         'data-testid="manage-reset-teams-button"'
+      );
+      expect(teamChallengeHtml).toContain("Reset all teams");
+
+      const soloChallengeHtml = renderToStaticMarkup(
+         createElement(ChallengeManageTab, {
+            challenge: { ...mockChallenge, format: "SOLOS" },
+         })
+      );
+      expect(soloChallengeHtml).not.toContain(
+         'data-testid="manage-reset-teams-button"'
+      );
    });
 
    it("filters roster by initialRosterSearch prop and shows matching participant", () => {

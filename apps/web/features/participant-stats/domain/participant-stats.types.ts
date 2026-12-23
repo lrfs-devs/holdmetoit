@@ -92,6 +92,7 @@ export interface ParticipantAccountabilityStats {
    requiredDailyPaceClock: string;
    requiredDailyPaceHuman: string;
    daysRemaining: number;
+   isCompleted?: boolean;
    isPunished: boolean;
    isPardoned: boolean;
    pardonReason: string | null;

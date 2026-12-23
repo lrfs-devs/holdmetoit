@@ -54,6 +54,7 @@ import {
    kickoffChallengeAction,
    lockChallengeResultsAction,
    reassignParticipantTeamAction,
+   resetChallengeTeamsAction,
    removeChallengeParticipantAction,
    unlockChallengeResultsAction,
    updateChallengeAction,
@@ -112,6 +113,9 @@ export function ChallengeManageTab({
    const [isPending, startTransition] = useTransition();
    const [isDeleting, setIsDeleting] = useState(false);
    const [showDeleteModal, setShowDeleteModal] = useState(false);
+   const [showResetTeamsDialog, setShowResetTeamsDialog] = useState(false);
+   const [isResettingTeams, setIsResettingTeams] = useState(false);
+   const [resetTeamsError, setResetTeamsError] = useState<string | null>(null);
    const [reassigningId, setReassigningId] = useState<string | null>(null);
    const [removeTarget, setRemoveTarget] =
       useState<ScoreboardStandingEntry | null>(null);
@@ -410,7 +414,12 @@ export function ChallengeManageTab({
    const [isSaving, setIsSaving] = useState(false);
    const isUploading = isBannerUploading || isPfpUploading;
    const isBusy =
-      isPending || isSaving || isUploading || isDeleting || isRemoving;
+      isPending ||
+      isSaving ||
+      isUploading ||
+      isDeleting ||
+      isRemoving ||
+      isResettingTeams;
 
    useEffect(() => {
       setSavedImages({
@@ -628,6 +637,51 @@ export function ChallengeManageTab({
          router.refresh();
       } else {
          setFeedback({ type: "error", message: res.message });
+      }
+   };
+
+   const handleResetAllTeams = async () => {
+      setIsResettingTeams(true);
+      setResetTeamsError(null);
+      setFeedback(null);
+
+      try {
+         const res = await resetChallengeTeamsAction({
+            challengeId: challenge.id,
+         });
+
+         if (!res.ok) {
+            setResetTeamsError(res.message);
+            return;
+         }
+
+         setParticipantTeamMap((previous) => {
+            const next = { ...previous };
+            for (const participant of challenge.standings) {
+               next[participant.participantId] = "no-assigned";
+            }
+            return next;
+         });
+         setRosterSearch("");
+         setRosterTeamFilter("ALL");
+         setRosterPage(1);
+         updateUrlParams({ search: "", team: "ALL", page: 1 });
+         setShowResetTeamsDialog(false);
+         setResetTeamsError(null);
+         setFeedback({
+            type: "success",
+            message:
+               res.data?.unassignedCount === 0
+                  ? "All participants are already unassigned."
+                  : `${res.data?.unassignedCount ?? 0} participant${res.data?.unassignedCount === 1 ? "" : "s"} moved to the unassigned roster.`,
+         });
+         router.refresh();
+      } catch {
+         setResetTeamsError(
+            "Could not reset team assignments. Please try again."
+         );
+      } finally {
+         setIsResettingTeams(false);
       }
    };
 
@@ -874,6 +928,7 @@ export function ChallengeManageTab({
                      </Label>
                      <ChallengeDescriptionEditor
                         id="manage-challenge-description"
+                        format={challenge.format}
                         value={description}
                         onChange={setDescription}
                         disabled={isBusy}
@@ -1063,10 +1118,35 @@ export function ChallengeManageTab({
                      </p>
                   </div>
 
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-elevated border border-border-default text-text-tertiary self-start sm:self-auto">
-                     {filteredRoster.length} of {visibleStandings.length}{" "}
-                     scholars
-                  </span>
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                     {challenge.format !== "SOLOS" && (
+                        <Button
+                           type="button"
+                           variant="outline"
+                           data-testid="manage-reset-teams-button"
+                           onClick={() => {
+                              setResetTeamsError(null);
+                              setShowResetTeamsDialog(true);
+                           }}
+                           disabled={
+                              isBusy || Boolean(challenge.resultsLockedAt)
+                           }
+                           title={
+                              challenge.resultsLockedAt
+                                 ? "Team assignments cannot be reset after results are locked."
+                                 : "Move all participants to the unassigned roster."
+                           }
+                           className="h-9 w-full gap-1.5 rounded-xl border-feedback-error/40 bg-feedback-error-bg text-xs font-semibold text-feedback-error-text hover:bg-feedback-error-bg sm:w-auto"
+                        >
+                           <RotateCcw className="h-3.5 w-3.5" />
+                           Reset all teams
+                        </Button>
+                     )}
+                     <span className="self-start rounded-full border border-border-default bg-surface-elevated px-2.5 py-0.5 text-xs font-semibold text-text-tertiary sm:self-auto">
+                        {filteredRoster.length} of {visibleStandings.length}{" "}
+                        scholars
+                     </span>
+                  </div>
                </div>
 
                {challenge.standings.length > 0 && (
@@ -1605,6 +1685,60 @@ export function ChallengeManageTab({
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                      )}
                      Yes, Withdraw Participant
+                  </AlertDialogAction>
+               </AlertDialogFooter>
+            </AlertDialogContent>
+         </AlertDialog>
+
+         {/* Reset Team Assignments Confirmation */}
+         <AlertDialog
+            open={showResetTeamsDialog}
+            onOpenChange={(open) => {
+               if (isResettingTeams) return;
+               setShowResetTeamsDialog(open);
+               if (open) setResetTeamsError(null);
+            }}
+         >
+            <AlertDialogContent>
+               <AlertDialogHeader>
+                  <AlertDialogTitle className="flex items-center gap-3">
+                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-feedback-error/30 bg-feedback-error-bg text-feedback-error-text">
+                        <AlertTriangle className="h-5 w-5" />
+                     </span>
+                     Reset all team assignments?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                     Every participant currently assigned to a team will move to
+                     the unassigned roster. Teams, enrollments, study hours,
+                     targets, and weekly goals will remain unchanged. You can
+                     assign participants again afterwards.
+                  </AlertDialogDescription>
+               </AlertDialogHeader>
+               {resetTeamsError && (
+                  <p
+                     role="alert"
+                     className="rounded-xl border border-feedback-error-text/40 bg-feedback-error-bg p-3 text-sm text-feedback-error-text"
+                  >
+                     {resetTeamsError}
+                  </p>
+               )}
+               <AlertDialogFooter>
+                  <AlertDialogCancel disabled={isResettingTeams}>
+                     Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                     data-testid="manage-reset-teams-confirm"
+                     onClick={(event) => {
+                        event.preventDefault();
+                        void handleResetAllTeams();
+                     }}
+                     disabled={isResettingTeams}
+                     className="gap-2"
+                  >
+                     {isResettingTeams && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                     )}
+                     {isResettingTeams ? "Resetting teams…" : "Reset all teams"}
                   </AlertDialogAction>
                </AlertDialogFooter>
             </AlertDialogContent>

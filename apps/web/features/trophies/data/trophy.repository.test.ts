@@ -5,6 +5,7 @@ import {
    adminAdjustTrophies,
    getTrophyLeaderboard,
    getUserCompetitiveStats,
+   settleChallengeTrophies,
 } from "./trophy.repository";
 import { prisma } from "@/core/db";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
@@ -281,6 +282,50 @@ describe("Trophy Repository", () => {
          expect(prisma.user.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
                orderBy: [{ trophyBalance: "desc" }, { id: "asc" }],
+            })
+         );
+      });
+   });
+
+   describe("settleChallengeTrophies", () => {
+      it("does not award win or penalize loss trophies for unassigned participants", async () => {
+         vi.mocked(prisma.trophyTransaction.findUnique).mockResolvedValue(null);
+         vi.mocked(prisma.user.findUnique).mockResolvedValue({
+            trophyBalance: 100,
+            displayName: "Scholar",
+            username: "scholar",
+         } as any);
+         vi.mocked(prisma.trophyTransaction.create).mockResolvedValue({
+            id: "tx_1",
+            userId: "u_win",
+            amount: 25,
+            balanceAfter: 125,
+            type: "CHALLENGE_WIN",
+         } as any);
+
+         const result = await settleChallengeTrophies(
+            {
+               challengeId: "c_1",
+               challengeTitle: "Team Battle",
+               winningTeamIds: ["t_1"],
+               totalTeamsCount: 2,
+               participants: [
+                  { id: "p_win", userId: "u_win", teamId: "t_1" },
+                  { id: "p_unassigned", userId: "u_unassigned", teamId: null },
+               ],
+               savedParticipantIds: ["p_win", "p_unassigned"],
+            },
+            prisma as any
+         );
+
+         expect(result.settledCount).toBe(1);
+         expect(prisma.trophyTransaction.create).toHaveBeenCalledTimes(1);
+         expect(prisma.trophyTransaction.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+               data: expect.objectContaining({
+                  userId: "u_win",
+                  type: "CHALLENGE_WIN",
+               }),
             })
          );
       });

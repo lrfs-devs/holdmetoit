@@ -3,8 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
+   promotion: vi.fn(),
    auth: vi.fn(),
    cookies: vi.fn(),
+   headers: vi.fn(),
    getParticipantCockpit: vi.fn(),
    getUserCategorizedTasks: vi.fn(),
    findLatestAvailableChallenge: vi.fn(),
@@ -16,7 +18,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/core/auth", () => ({ auth: mocks.auth }));
-vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
+vi.mock("next/headers", () => ({
+   cookies: mocks.cookies,
+   headers: mocks.headers,
+}));
 vi.mock("@/features/auth/domain/preview-mode", () => ({
    PARTICIPANT_PREVIEW_COOKIE: "preview",
    getEffectiveAdminState: vi.fn(() => ({
@@ -45,6 +50,9 @@ vi.mock("@/features/challenges/data/challenge.repository", () => ({
 }));
 vi.mock("@/features/leaderboard/data/leaderboard-data", () => ({
    getChallengeScoreboard: mocks.getChallengeScoreboard,
+}));
+vi.mock("@/features/yearly-wrapped/api/access", () => ({
+   myWrappedPromotionYear: mocks.promotion,
 }));
 vi.mock("@/features/feature-flags/api/server", () => ({
    isFeatureEnabled: mocks.isFeatureEnabled,
@@ -75,6 +83,10 @@ describe("HomePage data loading", () => {
       mocks.cookies.mockResolvedValue({
          get: vi.fn().mockReturnValue(undefined),
       });
+      mocks.headers.mockResolvedValue({
+         get: vi.fn().mockReturnValue(null),
+      });
+      mocks.promotion.mockResolvedValue(2026);
       mocks.isFeatureEnabled.mockResolvedValue(false);
       mocks.getActiveChallengeFeedbackForm.mockResolvedValue(null);
    });
@@ -136,9 +148,11 @@ describe("HomePage data loading", () => {
          "user-1"
       );
       const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
+         promotionYear: number;
          wrappedChallenge: unknown;
          challengeFeedbackForm: unknown;
       };
+      expect(viewProps.promotionYear).toBe(2026);
       expect(viewProps.wrappedChallenge).toEqual({ id: "chal-wrapped" });
       expect(viewProps.challengeFeedbackForm).toBeNull();
    });

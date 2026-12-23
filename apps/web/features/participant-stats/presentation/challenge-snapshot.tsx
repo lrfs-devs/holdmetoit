@@ -198,7 +198,10 @@ export function ChallengeSnapshot({
 
          {/* 4. Accountability & Deficit Status (Enrolled Only) */}
          {!isFallback && (
-            <ParticipantAccountability accountability={accountability} />
+            <ParticipantAccountability
+               accountability={accountability}
+               isChallengeCompleted={profile.challengeStatus === "COMPLETED"}
+            />
          )}
 
          {/* 5. Challenge-Linked Weekly Goals Checklist (Enrolled Only) */}

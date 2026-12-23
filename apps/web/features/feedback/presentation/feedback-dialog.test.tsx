@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { FeedbackDialog } from "./feedback-dialog";
 
+vi.mock("@/features/feedback/api/feedback-attachments.actions", () => ({
+   discardFeedbackAttachmentAction: vi.fn(),
+   requestFeedbackAttachmentUploadAction: vi.fn(),
+   confirmFeedbackAttachmentAction: vi.fn(),
+}));
+
 vi.mock("next/navigation", () => ({
    usePathname: () => "/active-challenge",
 }));

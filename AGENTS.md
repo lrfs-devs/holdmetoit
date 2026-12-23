@@ -3,7 +3,7 @@
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
 > **Repository:** Absolute source of truth. All contributing human engineers and AI agents are equal peers.  
 > **Rule:** No single agent owns the codebase. Quality gates and stack laws apply unconditionally.  
-> **Last Updated:** 2026-09-05
+> **Last Updated:** 2026-12-07
 
 ---
 
@@ -84,9 +84,12 @@ Every agent or developer beginning a task must follow this exact sequential chec
 | :---------------- | :------------------------------------------ | :----------------------------------- |
 | `main`            | Production-ready, deployable release code   | Peer review + all E2E journeys green |
 | `dev`             | Shared integration branch for active sprint | All unit/integration tests passing   |
+| `krish`           | Krish's working branch                      | Pull requests into `dev`             |
 | `feature/<slice>` | Vertical slice development branch           | Slice Definition of Done satisfied   |
 | `fix/<slice>`     | Hotfixes and defect resolutions             | Targeted regression test passing     |
 | `prototyping`     | Early exploratory mockups and wireframes    | Team review / visual alignment       |
+
+Krish uses Codex and Antigravity on `krish`, sometimes in parallel. Both follow this file and use `HANDOFF.md` to record the current work, verification results, and next step. Before starting, check `git status` and the handoff, then bring `dev` into `krish` when the checkout is clean. When both tools are active, work on separate files or take turns on overlapping files. Preserve edits from the other session.
 
 ### 4.2 Conventional Commits
 
@@ -205,9 +208,9 @@ These nine foundational laws govern all implementation choices. They apply uncon
 
 ### Law L6: Three-Condition Accountability Invariant
 
-- **Rule:** At event conclusion (host lock), a participant is saved only when **ALL three** hold: (1) every challenge-linked weekly task is completed, (2) the declared target hours are met, and (3) their team is a winning team. A team wins when **no other team has strictly more combined hours** — equal totals never punish (every team at the maximum counts as a winner). If any condition fails, the participant is flagged `PUNISHED` **regardless of team**.
-- **Rationale:** Studying without clear goals is aimless; declaring goals without studying is hollow; and personal effort must still contribute to the team result. Accountability demands all three commitments together, while ties are draws — not defeats.
-- **Forbidden Anti-Pattern:** Granting a pass when hours are met but challenge-linked weekly tasks are ignored; punishing participants of a team when combined hours are tied.
+- **Rule:** At event conclusion (host lock), a team-assigned participant is saved only when **ALL three** hold: (1) every challenge-linked weekly task is completed, (2) the declared target hours are met, and (3) their team is a winning team. A team wins when **no other team has strictly more combined hours** — equal totals never punish (every team at the maximum counts as a winner). Unassigned participants (`teamId == null`, as well as `SOLOS` participants) have no team and qualify as saved when conditions (1) and (2) hold. If any applicable condition fails, the participant is flagged `PUNISHED` **regardless of team**.
+- **Rationale:** Studying without clear goals is aimless; declaring goals without studying is hollow; and personal effort must still contribute to the team result when assigned to a team. Accountability demands all applicable commitments together, while ties are draws — not defeats — and unassigned participants are not penalized for lacking a house.
+- **Forbidden Anti-Pattern:** Granting a pass when hours are met but challenge-linked weekly tasks are ignored; punishing participants of a team when combined hours are tied; automatically failing unassigned participants on the winning-team condition.
 
 ### Law L7: Pure Domain Isolation (Inward Dependency Rule)
 

@@ -2,6 +2,8 @@
 
 import { auth } from "@/core/auth";
 import { hasAdminPrivileges } from "@/features/auth/domain/auth-roles";
+import { isFeatureEnabled } from "@/features/feature-flags/api/server";
+import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
 import { canViewFullProfileHistory } from "../domain/profile-privacy";
 import { checkAreAcceptedFriends } from "../data/profile-privacy.repository";
 import { getChallengeSnapshotForUser } from "../data/global-profile.repository";
@@ -34,10 +36,11 @@ export async function getChallengeSnapshotAction(
    const viewerId = session?.user?.id ?? null;
    const viewerRole = session?.user?.role ?? null;
 
-   const isAcceptedFriend = await checkAreAcceptedFriends(
-      viewerId,
-      targetUserId.trim()
-   );
+   // Friendship only counts while the friends feature is enabled
+   // (`friends_system_v1`); when it is off nothing queries the Friendship table.
+   const isAcceptedFriend = (await isFeatureEnabled(FEATURE_FLAG_KEYS.friends))
+      ? await checkAreAcceptedFriends(viewerId, targetUserId.trim())
+      : false;
 
    const hasAccess = canViewFullProfileHistory({
       viewerId,

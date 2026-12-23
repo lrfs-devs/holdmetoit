@@ -34,6 +34,29 @@ function supabaseImagePatterns() {
    }
 }
 
+const SECURITY_HEADERS = [
+   {
+      key: "X-Frame-Options",
+      value: "DENY",
+   },
+   {
+      key: "Strict-Transport-Security",
+      value: "max-age=63072000; includeSubDomains; preload",
+   },
+   {
+      key: "X-Content-Type-Options",
+      value: "nosniff",
+   },
+   {
+      key: "Referrer-Policy",
+      value: "strict-origin-when-cross-origin",
+   },
+   {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+   },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
    reactStrictMode: true,
@@ -56,6 +79,17 @@ const nextConfig = {
          // 3 MB punishment image + multipart overhead (Vercel caps requests at 4.5 MB).
          bodySizeLimit: "4mb",
       },
+   },
+   /**
+    * Applies baseline HTTP security response headers across all routes.
+    */
+   async headers() {
+      return [
+         {
+            source: "/(.*)",
+            headers: SECURITY_HEADERS,
+         },
+      ];
    },
    /**
     * Returns permanent mappings from legacy URLs to the current application routes.

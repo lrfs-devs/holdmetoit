@@ -1,5 +1,7 @@
-import { cookies } from "next/headers";
+import { myWrappedPromotionYear } from "@/features/yearly-wrapped/api/access";
+import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
+import { CSP_NONCE_HEADER } from "@/core/security/csp";
 import {
    getEffectiveAdminState,
    PARTICIPANT_PREVIEW_COOKIE,
@@ -79,6 +81,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       eligibleWrapped,
       isPlatformFormEnabled,
       platformSettings,
+      headerStore,
+      promotionYear,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -94,7 +98,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          ? isFeatureEnabled(FEATURE_FLAG_KEYS.platformForm)
          : Promise.resolve(false),
       getEffectiveYptSettings(),
+      headers(),
+      userId ? myWrappedPromotionYear() : null,
    ]);
+
+   const cspNonce = headerStore.get(CSP_NONCE_HEADER) ?? undefined;
 
    const userTasks = cockpit?.userTasks ?? fetchedUserTasks;
    const upcomingChallenge =
@@ -138,15 +146,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       cockpit?.challengeId ? { challengeId: cockpit.challengeId } : undefined
    );
 
+   const utcDateKey = new Date().toISOString().slice(0, 10);
    const rawSnoozeCookie = cookieStore.get(ROLLOVER_SNOOZE_COOKIE)?.value;
    let initialIsRolloverSnoozed = false;
    if (rawSnoozeCookie) {
       try {
          const parsed = JSON.parse(decodeURIComponent(rawSnoozeCookie));
-         const todayDateKey =
-            cockpit?.todayDate || new Date().toISOString().slice(0, 10);
-         const utcDateKey = new Date().toISOString().slice(0, 10);
-         const validDates = new Set([todayDateKey, utcDateKey]);
+         const validDates = new Set([utcDateKey]);
          if (cockpit?.todayDate) validDates.add(cockpit.todayDate);
 
          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -169,6 +175,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <div className="min-h-[calc(100vh-4rem)] bg-surface-page text-text-primary">
          <main className="w-full">
             <HomeCockpitView
+               utcDateKey={utcDateKey}
+               promotionYear={promotionYear}
                displayName={displayName}
                challengeId={cockpit?.challengeId ?? upcomingChallenge?.id ?? ""}
                todayLoggedSeconds={cockpit?.todayLoggedSeconds ?? 0}
@@ -182,6 +190,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                profileUrl={profileUrl}
                initialCollapsedCategoryIds={initialCollapsedCategoryIds}
                initialIsRolloverSnoozed={initialIsRolloverSnoozed}
+               cspNonce={cspNonce}
                challengeFeedbackForm={challengeFeedbackForm}
                studyLimits={{
                   maxCountedDailyStudySeconds:

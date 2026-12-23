@@ -328,8 +328,8 @@ export async function lockChallengeResults(
 
          const isInWinningTeam =
             isSoloChallenge ||
-            (participant.teamId != null &&
-               winningTeamIds.includes(participant.teamId));
+            participant.teamId == null ||
+            winningTeamIds.includes(participant.teamId);
 
          const outcome = evaluateLockOutcome({
             targetSeconds: participant.targetSeconds,
@@ -638,86 +638,95 @@ export async function adminEnrollParticipant(params: {
    reason: string;
    admin: { id: string; username: string };
 }) {
-   const [challenge, existing, team] = await Promise.all([
-      prisma.challenge.findUnique({
-         where: { id: params.challengeId },
-      }),
-      prisma.challengeParticipant.findUnique({
-         where: {
-            challengeId_userId: {
-               challengeId: params.challengeId,
-               userId: params.userId,
+   return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
+
+      const [challenge, existing, team] = await Promise.all([
+         tx.challenge.findUnique({
+            where: { id: params.challengeId },
+         }),
+         tx.challengeParticipant.findUnique({
+            where: {
+               challengeId_userId: {
+                  challengeId: params.challengeId,
+                  userId: params.userId,
+               },
             },
+         }),
+         tx.team.findUnique({
+            where: { id: params.teamId },
+            include: {
+               _count: {
+                  select: {
+                     participants: { where: { isWithdrawn: false } },
+                  },
+               },
+            },
+         }),
+      ]);
+
+      if (!challenge) {
+         throw new Error("Challenge not found.");
+      }
+
+      if (existing) {
+         throw new Error("User is already enrolled in this challenge.");
+      }
+
+      if (!team || team.challengeId !== params.challengeId) {
+         throw new Error("Selected team does not belong to this challenge.");
+      }
+
+      if (
+         challenge.format !== "SOLOS" &&
+         team.maxMembers != null &&
+         team._count.participants >= team.maxMembers
+      ) {
+         throw new Error(
+            `Team ${team.name} is full (max ${team.maxMembers} member${team.maxMembers === 1 ? "" : "s"}).`
+         );
+      }
+
+      const participant = await tx.challengeParticipant.create({
+         data: {
+            userId: params.userId,
+            challengeId: params.challengeId,
+            teamId: params.teamId,
+            targetSeconds: params.targetSeconds ?? 0,
+            status: "NORMAL",
          },
-      }),
-      prisma.team.findUnique({
-         where: { id: params.teamId },
          include: {
-            _count: {
-               select: { participants: true },
-            },
+            team: true,
+            challenge: true,
+            user: true,
          },
-      }),
-   ]);
+      });
 
-   if (!challenge) {
-      throw new Error("Challenge not found.");
-   }
-
-   if (existing) {
-      throw new Error("User is already enrolled in this challenge.");
-   }
-
-   if (!team || team.challengeId !== params.challengeId) {
-      throw new Error("Selected team does not belong to this challenge.");
-   }
-
-   if (
-      challenge.format !== "SOLOS" &&
-      team.maxMembers &&
-      team._count.participants >= team.maxMembers
-   ) {
-      throw new Error(
-         `Team ${team.name} is full (max ${team.maxMembers} member${team.maxMembers === 1 ? "" : "s"}).`
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "ROSTER_EDIT",
+            targetEntityId: participant.id,
+            targetEntityType: "PARTICIPANT",
+            targetEntityName:
+               participant.user?.displayName ||
+               participant.user?.username ||
+               "Participant",
+            challengeId: params.challengeId,
+            previousValue: null,
+            newValue: {
+               userId: params.userId,
+               teamId: params.teamId,
+               targetSeconds: params.targetSeconds ?? 0,
+            },
+            auditReason: params.reason.trim(),
+         },
+         { transactionClient: tx }
       );
-   }
 
-   const participant = await prisma.challengeParticipant.create({
-      data: {
-         userId: params.userId,
-         challengeId: params.challengeId,
-         teamId: params.teamId,
-         targetSeconds: params.targetSeconds ?? 0,
-         status: "NORMAL",
-      },
-      include: {
-         team: true,
-         challenge: true,
-         user: true,
-      },
+      return participant;
    });
-
-   await recordAuditEvent({
-      actorId: params.admin.id,
-      actorUsername: params.admin.username,
-      actionType: "ROSTER_EDIT",
-      targetEntityId: participant.id,
-      targetEntityType: "PARTICIPANT",
-      targetEntityName:
-         participant.user?.displayName ||
-         participant.user?.username ||
-         "Participant",
-      challengeId: params.challengeId,
-      previousValue: null,
-      newValue: {
-         userId: params.userId,
-         teamId: params.teamId,
-         targetSeconds: params.targetSeconds ?? 0,
-      },
-      auditReason: params.reason.trim(),
-   });
-
-   return participant;
 }
 
 export interface UpdateAdminChallengeInput {
@@ -889,26 +898,110 @@ export async function reassignParticipantTeam(params: {
    reason?: string;
    admin: { id: string; username: string };
 }) {
-   const participant = await prisma.challengeParticipant.findUnique({
+   const participantRef = await prisma.challengeParticipant.findUnique({
       where: { id: params.participantId },
-      include: { team: true, user: true, challenge: true },
+      select: { challengeId: true },
    });
 
-   if (!participant) {
+   if (!participantRef) {
       throw new Error("Participant not found.");
    }
 
-   const isUnassigning =
-      params.newTeamId === "no-assigned" || !params.newTeamId;
+   return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${participantRef.challengeId} FOR UPDATE`;
 
-   if (isUnassigning) {
-      if (!participant.teamId) {
+      const participant = await tx.challengeParticipant.findUnique({
+         where: { id: params.participantId },
+         include: { team: true, user: true, challenge: true },
+      });
+
+      if (!participant) {
+         throw new Error("Participant not found.");
+      }
+
+      const isUnassigning =
+         params.newTeamId === "no-assigned" || !params.newTeamId;
+
+      if (isUnassigning) {
+         if (!participant.teamId) {
+            return participant;
+         }
+
+         const updatedParticipant = await tx.challengeParticipant.update({
+            where: { id: params.participantId },
+            data: { teamId: null },
+            include: { team: true, user: true },
+         });
+
+         const participantName =
+            participant.user?.displayName ||
+            participant.user?.username ||
+            "Participant";
+
+         await recordAuditEvent(
+            {
+               actorId: params.admin.id,
+               actorUsername: params.admin.username,
+               actionType: "ROSTER_EDIT",
+               targetEntityId: participant.id,
+               targetEntityType: "PARTICIPANT",
+               targetEntityName: participantName,
+               challengeId: participant.challengeId,
+               previousValue: {
+                  teamId: participant.teamId,
+                  teamName: participant.team?.name ?? "Not Assigned",
+               },
+               newValue: {
+                  teamId: null,
+                  teamName: "Not Assigned",
+               },
+               auditReason:
+                  params.reason?.trim() ||
+                  `Host moved ${participantName} to unassigned roster`,
+            },
+            { transactionClient: tx }
+         );
+
+         return updatedParticipant;
+      }
+
+      if (participant.teamId === params.newTeamId) {
          return participant;
       }
 
-      const updatedParticipant = await prisma.challengeParticipant.update({
+      const destinationTeam = await tx.team.findUnique({
+         where: { id: params.newTeamId },
+         include: {
+            _count: {
+               select: {
+                  participants: { where: { isWithdrawn: false } },
+               },
+            },
+         },
+      });
+
+      if (
+         !destinationTeam ||
+         destinationTeam.challengeId !== participant.challengeId
+      ) {
+         throw new Error(
+            "Selected destination team does not belong to this challenge."
+         );
+      }
+
+      if (
+         participant.challenge?.format !== "SOLOS" &&
+         destinationTeam.maxMembers != null &&
+         destinationTeam._count.participants >= destinationTeam.maxMembers
+      ) {
+         throw new Error(
+            `Team ${destinationTeam.name} is full (max ${destinationTeam.maxMembers} member${destinationTeam.maxMembers === 1 ? "" : "s"}).`
+         );
+      }
+
+      const updatedParticipant = await tx.challengeParticipant.update({
          where: { id: params.participantId },
-         data: { teamId: null },
+         data: { teamId: params.newTeamId },
          include: { team: true, user: true },
       });
 
@@ -917,93 +1010,121 @@ export async function reassignParticipantTeam(params: {
          participant.user?.username ||
          "Participant";
 
-      await recordAuditEvent({
-         actorId: params.admin.id,
-         actorUsername: params.admin.username,
-         actionType: "ROSTER_EDIT",
-         targetEntityId: participant.id,
-         targetEntityType: "PARTICIPANT",
-         targetEntityName: participantName,
-         challengeId: participant.challengeId,
-         previousValue: {
-            teamId: participant.teamId,
-            teamName: participant.team?.name ?? "Not Assigned",
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "ROSTER_EDIT",
+            targetEntityId: participant.id,
+            targetEntityType: "PARTICIPANT",
+            targetEntityName: participantName,
+            challengeId: participant.challengeId,
+            previousValue: {
+               teamId: participant.teamId,
+               teamName: participant.team?.name ?? "Not Assigned",
+            },
+            newValue: {
+               teamId: updatedParticipant.teamId,
+               teamName: updatedParticipant.team?.name ?? destinationTeam.name,
+            },
+            auditReason:
+               params.reason?.trim() ||
+               `Host reassigned ${participantName} from ${participant.team?.name ?? "Not Assigned"} to ${destinationTeam.name}`,
          },
-         newValue: {
-            teamId: null,
-            teamName: "Not Assigned",
-         },
-         auditReason:
-            params.reason?.trim() ||
-            `Host moved ${participantName} to unassigned roster`,
-      });
+         { transactionClient: tx }
+      );
 
       return updatedParticipant;
-   }
-
-   if (participant.teamId === params.newTeamId) {
-      return participant;
-   }
-
-   const destinationTeam = await prisma.team.findUnique({
-      where: { id: params.newTeamId },
-      include: {
-         _count: { select: { participants: true } },
-      },
    });
+}
 
-   if (
-      !destinationTeam ||
-      destinationTeam.challengeId !== participant.challengeId
-   ) {
-      throw new Error(
-         "Selected destination team does not belong to this challenge."
+export async function resetChallengeTeams(params: {
+   challengeId: string;
+   admin: { id: string; username: string };
+}): Promise<{ unassignedCount: number }> {
+   return prisma.$transaction(async (tx) => {
+      const challengeRows = await tx.$queryRaw<
+         Array<{ id: string; title: string }>
+      >`
+         SELECT "id", "title" FROM "Challenge"
+         WHERE "id" = ${params.challengeId}
+            AND "isDeleted" = false
+            AND "resultsLockedAt" IS NULL
+         FOR UPDATE
+      `;
+      const challenge = challengeRows[0];
+      if (!challenge) {
+         throw new Error("Challenge was not found or its results are locked.");
+      }
+
+      const assignedParticipants = await tx.challengeParticipant.findMany({
+         where: { challengeId: params.challengeId, teamId: { not: null } },
+         include: { team: true, user: true },
+      });
+      if (assignedParticipants.length === 0) {
+         return { unassignedCount: 0 };
+      }
+
+      await tx.challengeParticipant.updateMany({
+         where: { challengeId: params.challengeId, teamId: { not: null } },
+         data: { teamId: null },
+      });
+
+      const assignmentsByTeam = new Map<
+         string | null,
+         {
+            teamId: string | null;
+            teamName: string;
+            members: { participantId: string; participantName: string }[];
+         }
+      >();
+
+      for (const participant of assignedParticipants) {
+         const teamId = participant.teamId;
+         const teamAssignments = assignmentsByTeam.get(teamId) ?? {
+            teamId,
+            teamName: participant.team?.name ?? "Not Assigned",
+            members: [],
+         };
+         teamAssignments.members.push({
+            participantId: participant.id,
+            participantName:
+               participant.user?.displayName ||
+               participant.user?.username ||
+               "Participant",
+         });
+         assignmentsByTeam.set(teamId, teamAssignments);
+      }
+
+      const previousTeams = Array.from(assignmentsByTeam.values());
+      const unassignedCount = assignedParticipants.length;
+      await recordAuditEvent(
+         {
+            actorId: params.admin.id,
+            actorUsername: params.admin.username,
+            actionType: "ROSTER_RESET",
+            targetEntityId: challenge.id,
+            targetEntityType: "CHALLENGE",
+            targetEntityName: challenge.title,
+            challengeId: params.challengeId,
+            previousValue: {
+               assignedParticipantCount: unassignedCount,
+               teamCount: previousTeams.length,
+               teams: previousTeams,
+            },
+            newValue: {
+               assignedParticipantCount: 0,
+               unassignedParticipantCount: unassignedCount,
+               teamId: null,
+               teamName: "Not Assigned",
+            },
+            auditReason: `Reset team assignments for ${unassignedCount} participant(s) across ${previousTeams.length} team(s); all are now unassigned.`,
+         },
+         { transactionClient: tx }
       );
-   }
 
-   if (
-      participant.challenge?.format !== "SOLOS" &&
-      destinationTeam.maxMembers &&
-      destinationTeam._count.participants >= destinationTeam.maxMembers
-   ) {
-      throw new Error(
-         `Team ${destinationTeam.name} is full (max ${destinationTeam.maxMembers} member${destinationTeam.maxMembers === 1 ? "" : "s"}).`
-      );
-   }
-
-   const updatedParticipant = await prisma.challengeParticipant.update({
-      where: { id: params.participantId },
-      data: { teamId: params.newTeamId },
-      include: { team: true, user: true },
+      return { unassignedCount };
    });
-
-   const participantName =
-      participant.user?.displayName ||
-      participant.user?.username ||
-      "Participant";
-
-   await recordAuditEvent({
-      actorId: params.admin.id,
-      actorUsername: params.admin.username,
-      actionType: "ROSTER_EDIT",
-      targetEntityId: participant.id,
-      targetEntityType: "PARTICIPANT",
-      targetEntityName: participantName,
-      challengeId: participant.challengeId,
-      previousValue: {
-         teamId: participant.teamId,
-         teamName: participant.team?.name ?? "Not Assigned",
-      },
-      newValue: {
-         teamId: updatedParticipant.teamId,
-         teamName: updatedParticipant.team?.name ?? destinationTeam.name,
-      },
-      auditReason:
-         params.reason?.trim() ||
-         `Host reassigned ${participantName} from ${participant.team?.name ?? "Not Assigned"} to ${destinationTeam.name}`,
-   });
-
-   return updatedParticipant;
 }
 
 export interface AdminUpdateParticipantTargetParams {

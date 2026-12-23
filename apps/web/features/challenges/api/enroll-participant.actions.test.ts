@@ -63,6 +63,30 @@ describe("enrollInChallengeAction (FEAT-CHAL-02)", () => {
       });
    });
 
+   it("persists a fractional-hour target as exact integer seconds", async () => {
+      vi.mocked(requireSessionModule.requireSessionUser).mockResolvedValue({
+         id: "u_1",
+      } as never);
+
+      vi.mocked(
+         participantRepoModule.enrollParticipantInChallenge
+      ).mockResolvedValue({ id: "part_new" } as never);
+
+      const result = await enrollInChallengeAction({
+         challengeId: "c_1",
+         hours: 24,
+         minutes: 30,
+         seconds: 0,
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(
+         participantRepoModule.enrollParticipantInChallenge
+      ).toHaveBeenCalledWith(
+         expect.objectContaining({ targetSeconds: 88_200 })
+      );
+   });
+
    it("rejects when unauthenticated", async () => {
       vi.mocked(requireSessionModule.requireSessionUser).mockRejectedValue(
          new (requireSessionModule as any).AuthError(

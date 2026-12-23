@@ -63,6 +63,7 @@ export default async function RootLayout({
       FEATURE_FLAG_KEYS.globalLeaderboard,
       FEATURE_FLAG_KEYS.logrocket,
       FEATURE_FLAG_KEYS.platformForm,
+      FEATURE_FLAG_KEYS.friends,
    ]);
 
    const rawRevisions = getLatestChangelogRevisions();
@@ -75,8 +76,12 @@ export default async function RootLayout({
       <html
          lang="en"
          className={`dark ${fontSans.variable} ${fontDisplay.variable}`}
+         suppressHydrationWarning
       >
-         <body className="min-h-screen overflow-x-clip bg-surface-page text-text-primary font-sans antialiased selection:bg-surface-nested selection:text-white">
+         <body
+            suppressHydrationWarning
+            className="min-h-screen overflow-x-clip bg-surface-page text-text-primary font-sans antialiased selection:bg-surface-nested selection:text-white"
+         >
             <TooltipProvider delayDuration={200}>
                <LogRocketProvider
                   user={session?.user ?? null}
@@ -92,6 +97,7 @@ export default async function RootLayout({
                      isActualAdmin={isActualAdmin}
                      isPreviewActive={isPreviewActive}
                      showPokemonNav={flags[FEATURE_FLAG_KEYS.pokemon]}
+                     showFriendsNav={flags[FEATURE_FLAG_KEYS.friends]}
                      showLeaderboardNav={
                         flags[FEATURE_FLAG_KEYS.globalLeaderboard]
                      }

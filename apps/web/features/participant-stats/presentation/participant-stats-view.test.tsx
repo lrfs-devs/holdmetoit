@@ -537,4 +537,91 @@ describe("ParticipantStatsView", () => {
          "This scholar has not declared any challenge-linked weekly goals for this event."
       );
    });
+
+   it("renders Pace Satisfied instead of 00:00:00 / day when target is met", () => {
+      const completedStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "COMPLETED",
+         },
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 0,
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            isCompleted: true,
+            statusBadge: "Completed",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={completedStats} />
+      );
+
+      expect(html).toContain("Pace Satisfied");
+      expect(html).toContain(
+         "Challenge concluded — target commitment satisfied"
+      );
+      expect(html).not.toContain("00:00:00 / day");
+   });
+
+   it("renders Event Concluded instead of 00:00:00 / day when event finalized with remaining deficit", () => {
+      const finalizedDeficitStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "COMPLETED",
+         },
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 7200,
+            deficitClock: "02:00:00",
+            deficitHuman: "2h",
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            isCompleted: true,
+            isPunished: true,
+            statusBadge: "Punished",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={finalizedDeficitStats} />
+      );
+
+      expect(html).toContain("Event Concluded");
+      expect(html).toContain("Challenge finalized — 2h short of target");
+      expect(html).not.toContain("00:00:00 / day");
+   });
+
+   it("renders active-event fallback instead of Event Concluded when pace is zero on an active event with deficit", () => {
+      const activeZeroPaceStats: ParticipantStatsViewModel = {
+         ...mockStats,
+         profile: {
+            ...mockStats.profile,
+            challengeStatus: "ACTIVE",
+         },
+         accountability: {
+            ...mockStats.accountability,
+            deficitSeconds: 7200,
+            deficitClock: "02:00:00",
+            deficitHuman: "2h",
+            requiredDailyPaceSeconds: 0,
+            daysRemaining: 0,
+            isCompleted: false,
+            isPunished: false,
+            statusBadge: "Catch-Up",
+         },
+      };
+
+      const html = renderToStaticMarkup(
+         <ParticipantStatsView stats={activeZeroPaceStats} />
+      );
+
+      expect(html).toContain("Final Stretch");
+      expect(html).toContain("2h needed before challenge concludes");
+      expect(html).not.toContain("Event Concluded");
+      expect(html).not.toContain("00:00:00 / day");
+   });
 });

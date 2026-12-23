@@ -222,14 +222,13 @@ describe("mention and link neutralization", () => {
       expect(body).toContain("**Reported by:** @\u200beveryone");
    });
 
-   it("neutralizes mentions in the page path", () => {
+   it("preserves @ handles in the page path inside a code span", () => {
       const body = buildGitHubIssueBody({
          ...baseInput,
-         url: "/profile/@octocat",
+         url: "/@octocat",
       });
 
-      expect(body).not.toContain("@octocat");
-      expect(body).toContain("**Page:** `/`");
+      expect(body).toContain("**Page:** `/@octocat`");
    });
 
    it.each([

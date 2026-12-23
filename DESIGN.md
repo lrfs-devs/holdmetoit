@@ -186,6 +186,10 @@ never shift during updates.
 
 ---
 
+### Yearly Wrapped discovery
+
+Use an elevated rounded card above the cockpit banner with the year, a prominent play button, a quiet dismiss control and a reminder of where to replay. The owner’s Wrapped tab uses the same selected treatment as History and Settings. Wrap tabs and archive actions at narrow widths. Each edition shows its year and UTC coverage date. Keep artwork and sound inside the player and start only on explicit activation. Offer a loading indicator, a helpful first-year state and an inline retry on failure.
+
 ## 5. Mobile Layout & Responsiveness (360px+)
 
 1. **Strict 360px Viewport Guard:** Zero horizontal overflow across all views (`min-w-0`, `truncate`, `overflow-x-auto`).

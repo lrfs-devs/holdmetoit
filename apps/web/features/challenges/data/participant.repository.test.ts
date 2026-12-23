@@ -10,32 +10,30 @@ import {
    withdrawParticipant,
 } from "@/features/challenges/data/participant.repository";
 
-const transactionMock = {
-   $queryRaw: vi.fn().mockResolvedValue([{ id: "chal_1" }]),
-   challengeParticipant: {
-      updateMany: vi.fn(),
-   },
-};
-
-vi.mock("@/core/db", () => ({
-   prisma: {
-      challenge: {
-         findUnique: vi.fn(),
-      },
-      team: {
-         findUnique: vi.fn(),
-      },
+const prismaMock = vi.hoisted(() => {
+   const mock = {
+      challenge: { findUnique: vi.fn() },
+      team: { findUnique: vi.fn() },
       challengeParticipant: {
          findFirst: vi.fn(),
          findUnique: vi.fn(),
          create: vi.fn(),
          update: vi.fn(),
+         updateMany: vi.fn(),
       },
-      $transaction: vi.fn(async (callback: (tx: unknown) => unknown) =>
-         callback(transactionMock)
-      ),
-   },
-}));
+      $queryRaw: vi.fn().mockResolvedValue([{ id: "chal_1" }]),
+      $transaction: vi.fn(),
+   };
+
+   mock.$transaction.mockImplementation(
+      async (callback: (tx: typeof mock) => unknown) => callback(mock)
+   );
+
+   return mock;
+});
+const transactionMock = prismaMock;
+
+vi.mock("@/core/db", () => ({ prisma: prismaMock }));
 
 vi.mock("@/features/audit/data/audit-log.repository", () => ({
    recordAuditEvent: vi.fn(),
@@ -239,6 +237,12 @@ describe("participant repository", () => {
          });
 
          expect(result).toEqual(createdParticipant);
+         expect(transactionMock.$queryRaw).toHaveBeenCalledOnce();
+         expect(
+            transactionMock.$queryRaw.mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.challenge.findUnique).mock.invocationCallOrder[0]
+         );
          expect(prisma.challengeParticipant.create).toHaveBeenCalledWith({
             data: {
                userId: "u_1",
@@ -316,6 +320,7 @@ describe("participant repository", () => {
          });
 
          expect(result).toEqual(updatedParticipant);
+         expect(transactionMock.$queryRaw).toHaveBeenCalledOnce();
          expect(prisma.challengeParticipant.create).not.toHaveBeenCalled();
          expect(prisma.challengeParticipant.update).toHaveBeenCalledWith({
             where: { id: "part_existing" },
@@ -338,7 +343,8 @@ describe("participant repository", () => {
                actionType: "PARTICIPANT_REENROLLED",
                targetEntityId: "part_existing",
                challengeId: "c_1",
-            })
+            }),
+            { transactionClient: expect.anything() }
          );
       });
 
@@ -449,6 +455,22 @@ describe("participant repository", () => {
                targetSeconds: 126000,
             })
          ).rejects.toThrow("Team Solar is full (max 2 members).");
+         expect(prisma.team.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({
+               include: {
+                  _count: {
+                     select: {
+                        participants: { where: { isWithdrawn: false } },
+                     },
+                  },
+               },
+            })
+         );
+         expect(
+            transactionMock.$queryRaw.mock.invocationCallOrder[0]
+         ).toBeLessThan(
+            vi.mocked(prisma.team.findUnique).mock.invocationCallOrder[0]
+         );
       });
 
       it("allows enrollment in team even if maxMembers limit reached when challenge format is SOLOS", async () => {

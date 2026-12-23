@@ -9,7 +9,6 @@ import {
    type RawYptSettingsRow,
 } from "../domain/ypt-settings.domain";
 import type { UpdateYptSettingsInput } from "../domain/ypt-settings.schema";
-import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 import {
    YPT_SETTING_FIELDS,
    type EffectiveYptSettings,
@@ -252,11 +251,6 @@ export async function updateYptCronSettings(
                   );
                }
 
-               const normalizedTargetBounds = ensureWholeHourTargetRange(
-                  effectiveMinTarget,
-                  effectiveMaxTarget
-               );
-
                const data: Record<string, unknown> = {
                   updatedById: actor.id,
                };
@@ -315,13 +309,6 @@ export async function updateYptCronSettings(
                if (input.capChallengeHoursAtTarget !== undefined) {
                   data.capChallengeHoursAtTarget =
                      input.capChallengeHoursAtTarget;
-               }
-
-               // Persist a widened upper bound when the effective range leaves no
-               // whole-hour target for the enrollment modal to submit.
-               if (normalizedTargetBounds.maxSeconds !== effectiveMaxTarget) {
-                  data.maxWeeklyTargetSeconds =
-                     normalizedTargetBounds.maxSeconds;
                }
 
                const saved = await tx.yptCronSettings.upsert({

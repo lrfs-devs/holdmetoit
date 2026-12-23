@@ -1,4 +1,5 @@
 import {
+   capChallengeTargetSeconds,
    capDailyStudySeconds,
    DurationRangeError,
    formatSecondsToClock,
@@ -213,6 +214,21 @@ export interface DayRankedEntry {
    todayRank: number;
    dayLoggedSeconds: number;
    dayLoggedClock: string;
+   cumulativeLoggedSeconds: number;
+   cumulativeLoggedClock: string;
+}
+
+export interface CumulativeDayOptions {
+   challengeStartAt?: Date | string;
+   todayDateKey?: string;
+   maxCountedSeconds?: number;
+   capAtTarget?: boolean;
+}
+
+export interface CumulativeDayRankedEntry {
+   cumulativeDayRank: number;
+   cumulativeLoggedSeconds: number;
+   cumulativeLoggedClock: string;
 }
 
 /**
@@ -253,9 +269,121 @@ export function getParticipantDayLoggedSeconds<
 }
 
 /**
+ * Calculates cumulative counted study seconds logged by an entry up through targetDateKey (Law L7, Law L8).
+ * Sums daily-capped study logs for dates `<= targetDateKey` (and `>= challengeStartAt` Day 1 when provided),
+ * optionally clamping the cumulative total to `targetSeconds` when `capAtTarget` is enabled.
+ */
+export function getParticipantCumulativeDayLoggedSeconds<
+   T extends {
+      dailyLogs?: Record<string, number>;
+      todayLoggedSeconds?: number;
+      totalLoggedSeconds?: number;
+      targetSeconds?: number;
+   },
+>(entry: T, targetDateKey: string, options?: CumulativeDayOptions): number {
+   let cumulativeSeconds = 0;
+
+   if (entry.dailyLogs) {
+      const startDateKey = options?.challengeStartAt
+         ? getChallengeDayDateKey(options.challengeStartAt, 1)
+         : undefined;
+
+      for (const [dateKey, rawSeconds] of Object.entries(entry.dailyLogs)) {
+         if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+            continue;
+         }
+         if (dateKey > targetDateKey) {
+            continue;
+         }
+         if (startDateKey && dateKey < startDateKey) {
+            continue;
+         }
+         const daySeconds = Math.max(0, Math.floor(rawSeconds ?? 0));
+         cumulativeSeconds += capDailyStudySeconds(
+            daySeconds,
+            options?.maxCountedSeconds
+         );
+      }
+   } else if (options?.todayDateKey && targetDateKey !== options.todayDateKey) {
+      cumulativeSeconds = 0;
+   } else {
+      cumulativeSeconds = Math.max(
+         0,
+         Math.floor(entry.totalLoggedSeconds ?? entry.todayLoggedSeconds ?? 0)
+      );
+   }
+
+   if (options?.capAtTarget && entry.targetSeconds !== undefined) {
+      const safeTarget = Math.max(0, Math.floor(entry.targetSeconds));
+      return capChallengeTargetSeconds(cumulativeSeconds, safeTarget, true);
+   }
+
+   return cumulativeSeconds;
+}
+
+/**
+ * Ranks leaderboard entries descending by cumulative study seconds logged up to targetDateKey (Law L7, Law L8).
+ * Primary: cumulative study seconds up to targetDateKey descending.
+ * Secondary tie-breaker: weeklyTasksCompletedCount descending.
+ * Tertiary tie-breaker: displayName alphabetical ascending.
+ */
+export function rankByCumulativeDaySeconds<
+   T extends {
+      dailyLogs?: Record<string, number>;
+      todayLoggedSeconds?: number;
+      totalLoggedSeconds?: number;
+      targetSeconds?: number;
+      weeklyTasksCompletedCount?: number;
+      displayName?: string;
+   },
+>(
+   entries: readonly T[],
+   targetDateKey: string,
+   challengeStartAt?: Date | string,
+   options?: Omit<CumulativeDayOptions, "challengeStartAt">
+): (T & CumulativeDayRankedEntry)[] {
+   const cumulativeOptions: CumulativeDayOptions = {
+      ...options,
+      challengeStartAt,
+   };
+
+   const withTotals = entries.map((entry) => ({
+      entry,
+      cumulativeLoggedSeconds: getParticipantCumulativeDayLoggedSeconds(
+         entry,
+         targetDateKey,
+         cumulativeOptions
+      ),
+   }));
+
+   withTotals.sort((a, b) => {
+      if (b.cumulativeLoggedSeconds !== a.cumulativeLoggedSeconds) {
+         return b.cumulativeLoggedSeconds - a.cumulativeLoggedSeconds;
+      }
+
+      const aTasks = a.entry.weeklyTasksCompletedCount ?? 0;
+      const bTasks = b.entry.weeklyTasksCompletedCount ?? 0;
+      if (bTasks !== aTasks) {
+         return bTasks - aTasks;
+      }
+
+      const aName = a.entry.displayName ?? "";
+      const bName = b.entry.displayName ?? "";
+      return aName.localeCompare(bName);
+   });
+
+   return withTotals.map(({ entry, cumulativeLoggedSeconds }, index) => ({
+      ...entry,
+      cumulativeDayRank: index + 1,
+      cumulativeLoggedSeconds,
+      cumulativeLoggedClock: formatSecondsToClock(cumulativeLoggedSeconds),
+   }));
+}
+
+/**
  * Ranks leaderboard entries descending by study seconds logged on targetDateKey (Law L7, Law L8).
  * Primary: day study seconds descending.
- * Secondary tie-breaker: cumulative totalLoggedSeconds descending.
+ * Secondary tie-breaker: cumulative seconds as of targetDateKey (when tieBreakByCumulative) or totalLoggedSeconds descending.
  * Tertiary tie-breaker: displayName alphabetical ascending.
  */
 export function rankByDaySeconds<
@@ -263,57 +391,77 @@ export function rankByDaySeconds<
       dailyLogs?: Record<string, number>;
       todayLoggedSeconds?: number;
       totalLoggedSeconds?: number;
+      targetSeconds?: number;
       displayName?: string;
    },
 >(
    entries: readonly T[],
    targetDateKey: string,
-   options?: { todayDateKey?: string; maxCountedSeconds?: number }
+   options?: {
+      todayDateKey?: string;
+      maxCountedSeconds?: number;
+      challengeStartAt?: Date | string;
+      capAtTarget?: boolean;
+      tieBreakByCumulative?: boolean;
+   }
 ): (T & DayRankedEntry)[] {
-   const sorted = [...entries].sort((a, b) => {
-      const aDaySec = getParticipantDayLoggedSeconds(
-         a,
-         targetDateKey,
-         options?.todayDateKey,
-         options?.maxCountedSeconds
-      );
-      const bDaySec = getParticipantDayLoggedSeconds(
-         b,
-         targetDateKey,
-         options?.todayDateKey,
-         options?.maxCountedSeconds
-      );
+   const cumulativeOptions: CumulativeDayOptions = {
+      challengeStartAt: options?.challengeStartAt,
+      todayDateKey: options?.todayDateKey,
+      maxCountedSeconds: options?.maxCountedSeconds,
+      capAtTarget: options?.capAtTarget,
+   };
 
-      if (bDaySec !== aDaySec) {
-         return bDaySec - aDaySec;
-      }
-
-      const aTotal = a.totalLoggedSeconds ?? 0;
-      const bTotal = b.totalLoggedSeconds ?? 0;
-      if (bTotal !== aTotal) {
-         return bTotal - aTotal;
-      }
-
-      const aName = a.displayName ?? "";
-      const bName = b.displayName ?? "";
-      return aName.localeCompare(bName);
-   });
-
-   return sorted.map((entry, index) => {
+   const enriched = entries.map((entry) => {
       const dayLoggedSeconds = getParticipantDayLoggedSeconds(
          entry,
          targetDateKey,
          options?.todayDateKey,
          options?.maxCountedSeconds
       );
+      const cumulativeLoggedSeconds = getParticipantCumulativeDayLoggedSeconds(
+         entry,
+         targetDateKey,
+         cumulativeOptions
+      );
       return {
+         entry,
+         dayLoggedSeconds,
+         cumulativeLoggedSeconds,
+      };
+   });
+
+   enriched.sort((a, b) => {
+      if (b.dayLoggedSeconds !== a.dayLoggedSeconds) {
+         return b.dayLoggedSeconds - a.dayLoggedSeconds;
+      }
+
+      const aTotal = options?.tieBreakByCumulative
+         ? a.cumulativeLoggedSeconds
+         : (a.entry.totalLoggedSeconds ?? 0);
+      const bTotal = options?.tieBreakByCumulative
+         ? b.cumulativeLoggedSeconds
+         : (b.entry.totalLoggedSeconds ?? 0);
+      if (bTotal !== aTotal) {
+         return bTotal - aTotal;
+      }
+
+      const aName = a.entry.displayName ?? "";
+      const bName = b.entry.displayName ?? "";
+      return aName.localeCompare(bName);
+   });
+
+   return enriched.map(
+      ({ entry, dayLoggedSeconds, cumulativeLoggedSeconds }, index) => ({
          ...entry,
          dayRank: index + 1,
          todayRank: index + 1,
          dayLoggedSeconds,
          dayLoggedClock: formatSecondsToClock(dayLoggedSeconds),
-      };
-   });
+         cumulativeLoggedSeconds,
+         cumulativeLoggedClock: formatSecondsToClock(cumulativeLoggedSeconds),
+      })
+   );
 }
 
 /**
@@ -574,6 +722,55 @@ export function calculateTeamDayScores<
          teamId: team.id,
          dayLoggedSeconds,
          dayLoggedClock: formatSecondsToClock(dayLoggedSeconds),
+      };
+   });
+}
+
+export interface TeamCumulativeDayScore {
+   teamId: string;
+   cumulativeLoggedSeconds: number;
+   cumulativeLoggedClock: string;
+}
+
+/**
+ * Aggregates participant cumulative study seconds up to targetDateKey by team (Law L1, Law L7, Law L8).
+ */
+export function calculateTeamCumulativeDayScores<
+   T extends {
+      teamId: string;
+      dailyLogs?: Record<string, number>;
+      todayLoggedSeconds?: number;
+      totalLoggedSeconds?: number;
+      targetSeconds?: number;
+   },
+>(
+   teams: readonly TeamRef[],
+   entries: readonly T[],
+   targetDateKey: string,
+   options?: CumulativeDayOptions
+): TeamCumulativeDayScore[] {
+   const totals = new Map<string, number>();
+   const activeTeams = teams.filter((t) => !t.isDeleted);
+   for (const team of activeTeams) {
+      totals.set(team.id, 0);
+   }
+
+   for (const entry of entries) {
+      const seconds = getParticipantCumulativeDayLoggedSeconds(
+         entry,
+         targetDateKey,
+         options
+      );
+      const current = totals.get(entry.teamId) ?? 0;
+      totals.set(entry.teamId, current + seconds);
+   }
+
+   return activeTeams.map((team) => {
+      const cumulativeLoggedSeconds = totals.get(team.id) ?? 0;
+      return {
+         teamId: team.id,
+         cumulativeLoggedSeconds,
+         cumulativeLoggedClock: formatSecondsToClock(cumulativeLoggedSeconds),
       };
    });
 }

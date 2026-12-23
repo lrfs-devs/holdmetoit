@@ -17,7 +17,7 @@ import {
    hasAdminPrivileges,
    isDevRole,
 } from "@/features/auth/domain/auth-roles";
-import { PreviewModeHotkey } from "@/features/auth/presentation/preview-mode-hotkey";
+import { PreviewModeToggle } from "@/features/auth/presentation/preview-mode-toggle";
 import {
    resolveViewerRevision,
    type ChangelogRevisionScope,
@@ -174,6 +174,7 @@ export function AppHeader({
    isActualAdmin,
    isPreviewActive,
    showPokemonNav = true,
+   showFriendsNav = true,
    showLeaderboardNav = true,
    showWalletNav = true,
    changelogRevisions,
@@ -182,6 +183,7 @@ export function AppHeader({
    isActualAdmin?: boolean;
    isPreviewActive?: boolean;
    showPokemonNav?: boolean;
+   showFriendsNav?: boolean;
    showLeaderboardNav?: boolean;
    showWalletNav?: boolean;
    changelogRevisions?: ChangelogRevisions;
@@ -250,6 +252,16 @@ export function AppHeader({
                   )}
                </Link>
 
+               {user && showFriendsNav && (
+                  <Link
+                     href="/friends"
+                     data-testid="friends-nav-link"
+                     className="text-xs sm:text-sm font-medium text-nav-text hover:text-nav-active transition-colors border-l border-border-default pl-2 sm:pl-3 shrink-0"
+                  >
+                     Friends
+                  </Link>
+               )}
+
                {showWalletNav && (
                   <Link
                      href="/wallet"
@@ -302,17 +314,16 @@ export function AppHeader({
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+               <PreviewModeToggle
+                  isActualAdmin={resolvedIsActualAdmin}
+                  isPreviewActive={previewActive}
+               />
                <UserNav
                   user={effectiveUser}
                   redirectTo="/"
                   isPreviewActive={previewActive}
                />
             </div>
-
-            <PreviewModeHotkey
-               isActualAdmin={resolvedIsActualAdmin}
-               isPreviewActive={previewActive}
-            />
          </div>
       </header>
    );

@@ -232,4 +232,22 @@ describe("ChallengeSummaryTab", () => {
       );
       expect(html).not.toContain("Your wrapped");
    });
+
+   it("renders Unassigned share and Saved verdict for unassigned participant who met individual criteria", () => {
+      const standing = buildStanding({
+         teamId: "no-assigned",
+         teamName: "Unassigned",
+      });
+      const challenge = buildChallenge({
+         standings: [standing],
+      });
+
+      const html = renderToStaticMarkup(
+         <ChallengeSummaryTab challenge={challenge} />
+      );
+
+      expect(html).toContain("Unassigned share");
+      expect(html).toContain("100%");
+      expect(html).toContain("Saved");
+   });
 });

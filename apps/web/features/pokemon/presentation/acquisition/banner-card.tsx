@@ -74,7 +74,7 @@ export function BannerCard({
       setErrorMessage(null);
 
       // Generate unique client-side idempotency key for this attempt
-      const idempotencyKey = `pull:${banner.id}:${Date.now()}:${Math.random().toString(36).slice(2, 9)}`;
+      const idempotencyKey = `pull:${banner.id}:${Date.now()}:${crypto.randomUUID()}`;
 
       try {
          const res = await pullPokemonAction({

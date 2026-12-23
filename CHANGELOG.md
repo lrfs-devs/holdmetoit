@@ -5,7 +5,155 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-23
+
+### Prisma dependency security fix [internal]
+
+Updated Prisma's transitive mysql2 driver to 3.25.0 to address GHSA-f763-mv98-7rv9. Prisma and the PostgreSQL schema are unchanged.
+
+## 2026-12-22
+
+### Wrapped export checks [internal]
+
+Browser tests now compare downloaded PNGs with the player when the owner’s portrait fails to load and teammates are anonymous.
+
+### Yearly Wrapped release time [internal]
+
+New 2026 editions unlock on December 24 at 00:00 UTC (05:30 IST). Regenerate any draft created with the earlier launch time before publication.
+
+### Consistent dates on Home [user]
+
+The Home header and Daily Todos use the same UTC date on first load, even when your device clock differs from the server. Active challenges keep their own day schedule.
+
+## 2026-12-20
+
+### Yearly Wrapped stays open between taps [user]
+
+Tapping just outside Pause or Back no longer closes your story. Use the close button or Escape to exit.
+
+### Your study rhythm and a portrait keepsake [user]
+
+Yearly Wrapped highlights the dates you reached study milestones and the weekdays you returned most often. Your finale includes a personal message and a 9:16 image you can save with your stats and badges.
+
+### Discord portraits and badge details in Yearly Wrapped [user]
+
+Teammates now appear with their Discord photos when available. The Study Buddy slide shows your photo beside theirs, including in the downloaded card. Each secondary badge explains what you earned and shows the study stat behind it.
+
+### Your teammates and study buddies in Yearly Wrapped [user]
+
+See who landed on your team most often and how many challenges you shared. If you and a teammate logged study on at least three of the same days in shared challenges, your story also highlights who matched the most days with you.
+
+### Participant preview after reload [internal]
+
+The preview button stays disabled until the keyboard shortcut is ready after a page reload.
+
+## 2026-12-19
+
+### Your Yearly Wrapped study personality [user]
+
+New Wrapped stories highlight your strongest study pattern and up to two other achievements. The personality card shows what earned your title and how many members share it when the group has at least three members.
+
+### Current Discord photo in Yearly Wrapped [user]
+
+Opening a story from Home or your archive now checks for your latest Discord picture, including default avatars. Downloaded cards keep the picture you saw during playback.
+
+### Participant preview controls [internal]
+
+Admins and developers can switch views using the eye beside their profile or Ctrl+Shift+U (Cmd+Shift+U on Mac). Ctrl/Cmd+P stays available for printing.
+
+## 2026-12-16
+
+### Friends and friends-only profile details
+
+Behind the `friends_system_v1` flag (seeded disabled), so nothing changes for users until it is enabled; add a `[user]` entry at rollout. When enabled, you can add friends from their profile and manage requests, friends and blocks on the new **Friends** page, with a Discord DM for new and accepted requests. Study activity, career stats, Pokémon collection counts and challenge results on a profile are now visible only to you, your friends, and hosts or admins. Others see name, avatar, trophy rank and challenges completed, and shared profile links no longer preview study time or streaks.
+
+## 2026-12-15
+
+### Retry a challenge snapshot [user]
+
+If a challenge fails to load in Profile → History, you can retry it without refreshing the page. Selecting it again also retries the request.
+
+### Yearly Wrapped story and keepsake update [internal]
+
+The gated player now uses the owner’s portrait, adds three personality tags and shows personal study time as a share of eligible community totals. The finale includes a dated best day, streak and miniature calendar. Playback and PNGs omit leave labels and the punishment scene. The soundtrack now builds through milestones and resolves on the final card. Keyboard navigation resumes after an access check.
+
+### Yearly Wrapped review fixes [internal]
+
+The private player checks the original account on every read and export, pauses during access checks and supports retry after interruptions. Browser navigation restores the selected challenge. Verification now checks peak weeks against daily records and omits scores when coverage is incomplete. Operator commands use the selected database without loading application credentials.
+
+## 2026-12-14
+
+### Your Yearly Wrapped archive [user]
+
+When your edition is available, play it from Home or **Profile → Wrapped**. Save any card as a PNG. Dismissing the Home invitation keeps your story in your private archive.
+
+### Yearly Wrapped sound and PNG downloads [internal]
+
+The private preview now plays optional music and scene cues, remembers mute and saves the current card locally. Downloads recheck access and teammate visibility. The feature remains disabled by default.
+
+### Yearly Wrapped player preview [internal]
+
+Added a private story player with up to 15 scenes, keyboard and touch controls, reduced-motion playback and a replayable final card. The existing feature flag and release date still gate access. No edition has been released.
+
+### Auto-Team Planning and Roster Audit Improvements [internal]
+
+Admins can auto-create balanced Team and Duo rosters from unassigned participants; Solo challenges remain excluded. Presets combine declared daily targets and counted study pace from up to three recent finalized battles, with responsive member-by-preset comparisons for team averages, balance summaries, historical details, and configured team colors. Applying a preset now rejects stale assignments, and roster capacity checks exclude withdrawn participants and synchronize concurrent enrollment or reassignment. Balance summaries cover all teams and preserve sub-minute differences; reset progress and failures stay visible in the confirmation dialog. Bulk resets create one challenge-level audit entry with prior assignments grouped by team; individual roster changes remain separately logged.
+
+### Yearly Wrapped verified task counts [internal]
+
+Verified weekly tasks still count when a leave entry makes competitive scores unavailable. Withdrawn participants and events outside the eligible lock window remain excluded.
+
+## 2026-12-13
+
+### Private Yearly Wrapped editions [internal]
+
+Added versioned snapshots, audited generation and publication, and owner-only replay, export refresh and promotion dismissal. Teammate names require current shared roster access. The new flag defaults to disabled. No edition has been released.
+
+### Yearly Wrapped statistics and cutoff verification [internal]
+
+Added an offline calculation and verification tool for the 2026 edition through December 11 UTC. It reconciles member and community time across overlapping challenges and checks settled outcomes separately. The verifier rejects re-enrollments that obscure earlier activity and withholds claims when leave, roster or target evidence is uncertain. Member playback remains unpublished.
+
+## 2026-12-11
+
+### Profile Overview default tab & daily study activity heatmap [user]
+
+Opening a scholar profile (`/@username`) now defaults to the **Overview** tab instead of Challenge History, removes the redundant "Back to Challenge Leaderboard" link from Challenge History, and adds a GitHub-style 53-week **Study Activity** heatmap on Overview showing each day's study duration on hover or tap.
+
+### Gate Pokédex profile card behind pokemon feature flag [internal]
+
+Evaluated `FEATURE_FLAG_KEYS.pokemon` (`pokemon_system_v1`) on `/@[userHandle]` and gated the `Pokédex Collection` career card in `GlobalProfileView` behind `isPokemonEnabled` (`GH #340`).
+
+## 2026-12-09
+
+### Sign in to attach files to bug reports [user]
+
+Attaching screenshots or videos to a bug report now requires signing in with Discord. Guests can still send text-only feedback.
+
+### Feedback attachment upload hardening [internal]
+
+Signed upload URLs are now issued only to signed-in users, verification rejects (and discards, when unreferenced) objects whose stored `Content-Type` does not match the file extension or that are older than the one-hour link window, and a `CRON_SECRET`-protected route (`/api/cron/feedback-attachments`) sweeps unreferenced uploads older than two hours, resuming from a persisted offset on each run. Bucket-level MIME and size limits and the cron schedule are deployment settings (`GH #229` / `SEC-07`).
+
 ## 2026-12-08
+
+### Fractional weekly challenge targets [user]
+
+Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
+### Feedback submissions from scholar profile pages [internal]
+
+Fixed the feedback dialog rejecting profile paths such as `/@username` with "URL must be a page within the app". Invalid, foreign, or preview-origin page URLs now fall back to `/` instead of blocking feedback submission.
+
+### Security response headers and nonce-based CSP [internal]
+
+Added baseline HTTP security response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`) in `apps/web/next.config.mjs`, added per-request nonce-based `Content-Security-Policy-Report-Only` generation (with optional `CSP_ENFORCE=true`) in `apps/web/proxy.ts` and `apps/web/core/security/csp.ts` allowing Supabase, Discord, Pokémon/YPT image CDNs, and LogRocket script/connect/worker origins, and wired the request nonce into the cockpit rollover inline script (`GH #232` / `SEC-10`).
+
+### Cumulative hours & synced podium/matchup in Leaderboard Day Selector [user]
+
+Switching days in the challenge leaderboard's **Today's LB** / Day Selector now displays **Cumulative (as of Day X / Today)** alongside daily hours in the standings table and mobile cards, and updates the Top 3 podium and head-to-head team matchup cards to reflect cumulative progress through the selected day.
+
+### Unassigned scholars in team battles & accountability pace clarity [user]
+
+Unassigned participants in team battles are now evaluated on their individual target hours and weekly tasks instead of failing automatically for having no team, Challenge Wrapped accurately shows their solo or unassigned group contribution share, and accountability stats now clearly display **Pace Satisfied** or **Event Concluded** instead of `00:00:00 / day` once goals are met or a challenge ends.
 
 ### Unified Challenge & Platform Feedback with 1–5 ratings [user]
 
@@ -20,6 +168,10 @@ Unified Challenge Feedback into `PlatformFeedbackForm` (`kind = CHALLENGE`, `Pla
 Challenge feedback invitations now explain that admins can identify written responses, already-submitted scoped feedback is not offered again, and a dismissal failure keeps the Wrapped prompt available to retry.
 
 ## 2026-12-07
+
+### Challenge description templates by format [user]
+
+Team vs Team, Duos, and Solos challenges now have their own description templates and format badges. Hosts can edit the starting text or restore the recommended template.
 
 ### Weekly target cap on challenge leaderboards [user]
 

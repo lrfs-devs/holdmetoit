@@ -21,7 +21,6 @@ import {
    type YptSettingsOverrides,
    type YptSettingsSources,
 } from "./ypt-settings.types";
-import { ensureWholeHourTargetRange } from "@/features/challenges/domain/target-hours.validation";
 
 export interface RawYptSettingsRow {
    ingestEnabled?: boolean | null;
@@ -212,13 +211,6 @@ export function resolveYptSettings(
       maxWeeklyTargetSeconds
    );
 
-   // Legacy rows may store a narrow range with no whole-hour target; widen the
-   // upper bound so the whole-hour enrollment input always has a valid choice.
-   const weeklyTargetBounds = ensureWholeHourTargetRange(
-      minWeeklyTargetSeconds,
-      maxWeeklyTargetSeconds
-   );
-
    const effective: EffectiveYptSettings = {
       ingestEnabled: overrides.ingestEnabled ?? fallbacks.ingestEnabled,
       yptGroupIds: overrides.yptGroupIds ?? fallbacks.yptGroupIds,
@@ -264,8 +256,8 @@ export function resolveYptSettings(
          1,
          3_600
       ),
-      minWeeklyTargetSeconds: weeklyTargetBounds.minSeconds,
-      maxWeeklyTargetSeconds: weeklyTargetBounds.maxSeconds,
+      minWeeklyTargetSeconds,
+      maxWeeklyTargetSeconds,
       capChallengeHoursAtTarget:
          overrides.capChallengeHoursAtTarget ??
          fallbacks.capChallengeHoursAtTarget,
