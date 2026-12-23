@@ -5,6 +5,7 @@ export const FEATURE_FLAG_KEYS = {
    globalLeaderboard: "global_leaderboard_v1",
    logrocket: "logrocket_v1",
    platformForm: "platform_form",
+   yearlyWrapped: "yearly_wrapped_v1",
    friends: "friends_system_v1",
 } as const;
 

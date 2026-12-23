@@ -1,22 +1,40 @@
 # HANDOFF.md — Engineering Operational Relay & Milestone Tracker
 
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
-> **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
-> **Integration/Deploy Branch:** `dev` (branch base `aea9d90`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`
+> **Repository:** `github.com/lrfs-devs/holdmetoit`\
+> **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-20 (Session 238 — Preview regression tests)
+> **Last Updated:** 2026-12-23 (R4 dependency audit)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
 
 ## 1. Current State at a Glance
 
-| Gate                                                         | Result (2026-10-18 — Session 132 + `dev` merge @ `e257d2d`)                                                                                                                                                                                                                                                                                                            |
-| :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`                                          | ✅ 0 errors                                                                                                                                                                                                                                                                                                                                                            |
-| `npm run lint`                                               | ✅ 0 errors (design-token guard: no hex / no primitive access / no legacy aliases)                                                                                                                                                                                                                                                                                     |
-| `npm test`                                                   | ✅ 211 files green (2079/2079 tests passing)                                                                                                                                                                                                                                                                                                                           |
-| `npm run build`                                              | ✅ 18 routes + Edge Middleware compiled (production build clean including `/leaderboard`, `/admin`, `/wallet`, `/pokemon`, `/pokedex`, `/devboard`, `/changelog`)                                                                                                                                                                                                      |
+Yearly Wrapped Phases 1–5 are together on `krish` for review ([PR #343](https://github.com/lrfs-devs/holdmetoit/pull/343)). The owner and teammate portraits, social highlights, badge explanations, weekday chart, milestones, personal closing and portrait download are included. Verify the live OAuth path before release. Physical listening remains unverified. Entry points are owner-only and disabled by default. Challenge Wrapped retains its existing lifecycle.
+
+| Milestone                           | Status                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                        |
+| Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Confirm production edition operator before launch.                                  |
+| Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore.  |
+| Yearly Wrapped 2026, Phase 2 (#101) | Private editions, audited writes, owner reads, export refresh and dismissal verified on synthetic records. The flag defaults to disabled.  |
+| Yearly Wrapped 2026, Phase 3 (#101) | Private player and synthetic browser gallery implemented. Backdrop clicks preserve playback on desktop and mobile layouts.                 |
+| Yearly Wrapped 2026, Phase 4 (#101) | Gesture-controlled music, cues and local PNG downloads added to the private player.                                                        |
+| Yearly Wrapped R4                   | Production audit clean locally. Peer approval and live checks pending.                                                                     |
+| Yearly Wrapped R3                   | Edge passed both integrated journeys and all ten export and playback tests. Live Discord and device checks remain open.                    |
+| Yearly Wrapped R2                   | Disposable 2026 edition validated against the frozen export. Production still requires a fresh revision and an operator.                   |
+| Yearly Wrapped R1                   | Complete locally at 9b6874a with dev 17a3bac.                                                                                              |
+| Yearly Wrapped, Phase 5             | Home promotion and Profile archive implemented behind the disabled flag. Production migration, publication and enablement remain separate. |
+| Yearly Wrapped ranked badges        | 14 primary titles verified. New drafts freeze the ranked results. Existing archives remain readable.                                       |
+| Yearly Wrapped social highlights    | Saved rosters and shared logging dates verified offline. New draft required. No change to competitive outcomes.                            |
+| Yearly Wrapped personal highlights  | Implemented in the existing scenes. No changes to frozen facts, scoring or playback duration.                                              |
+| Yearly Wrapped pre-merge review     | Home and archives refresh the Discord portrait on open. Live OAuth verification and physical listening pending.                            |
+
+Earlier platform milestones follow. See the current session below for verification results.
+
+| Milestone                                                    | Earlier status                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phase 0 feature parity (vs `FEATURES.md`)                    | ✅ **100%** — Solo auto-punishment math, uncapped solo capacity, ⚡ Solo Scholar branding, Host Pardon modal (`FEAT-PUN-04`), Punishment Wall (`FEAT-PUN-02`), Solo lifecycle E2E suite; canonical route redirects + edge guard landed from `dev`                                                                                                                      |
 | Phase 0 Milestone Gate 1 (`ROADMAP.md` §3.4)                 | ❌ Not passed: no live pilot challenge has run; Vercel deployment not recorded in the repo                                                                                                                                                                                                                                                                             |
 | Phase 1 (Economy Foundation)                                 | ✅ 100% Shipped & Verified: Wallets, immutable append-only ledger, study rewards (100 coins/hr with fractional carry), available vs. reserved balance tracking                                                                                                                                                                                                         |
@@ -28,6 +46,8 @@
 | Phase 6 (ypt-js Integration & Automated Study Sync)          | ✅ 100% Shipped & Verified (Session 137 rework): a shared YPT **service account** (`YPT_EMAIL`/`YPT_PASSWORD`/`YPT_GROUP_IDS`) reads the group roster; users pick their own account from the list (no email/password), DEV-only approval, and **no per-user tokens**. Live study-hour sync (1 coin / 36s, fractional carry) now runs through the service account.      |
 
 ### 1.1 Live Routes
+
+The preview route `/wrapped/2026` requires the current owner session and `yearly_wrapped_v1`. The action enforces release time. See the [synthetic browser instructions](docs/yearly-wrapped/README.md#browser-verification-with-synthetic-facts).
 
 | Route                                         | Purpose                                                                                                                                                                            | Access                                                   |
 | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
@@ -97,7 +117,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 | Capability                                            | Location                                                            | Notes                                                                                                                                                                                                                  |
 | :---------------------------------------------------- | :------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Categorized Daily/Weekly to-do board with drag & drop | `features/tasks/`, `cockpit-tasks-section.tsx`                      | Offline-first IndexedDB (`holdmetoit_db`), debounced background sync, guest→user migration on login                                                                                                                    |
-| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | ADMIN/DEV header toggle and Ctrl/Cmd+Shift+U shortcut on the feature branch                                                                                                                                            |
+| Global Participant Preview Mode                       | `components/ui/header.tsx`, `preview-mode.ts`                       | ADMIN/DEV header toggle and Ctrl/Cmd+Shift+U shortcut                                                                                                                                                                  |
 | Feedback & bug reporting                              | `features/feedback/`, `app/api/feedback/route.ts`                   | Floating trigger button, `FB-XX` codes, bug-report image/video attachments (Supabase `feedback-attachments/`), Discord embeds, GitHub issues (fine-grained PAT), Jira Cloud issues (API token), LogRocket session link |
 | LogRocket observability                               | `core/observability/`                                               | Session replay, `error.tsx` / `global-error.tsx` boundaries                                                                                                                                                            |
 | Structured diagnostics logging                        | `core/observability/logger.ts`, `core/observability/domain/`        | Unified server/client logger (pure `domain/` model + Vitest), `LOG_LEVEL` filtering, one-line JSON on the server; instrumented across all server actions, routes, auth events and error boundaries                     |
@@ -155,43 +175,57 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ## 6. Immediate Next Step (For Incoming Agent)
 
 > [!IMPORTANT]
-> **NEXT:** Confirm live Discord sign-in on the preview deployment and review PR #350 before merging to `dev`.
-> **Friends:** PR #347 merged. Before enabling, apply migrations `20261216000000_add_friendship` and `20261216010000_friendship_block_and_cooldown` and run `npm run db:seed:flags`; the feature ships dormant behind `friends_system_v1` (DISABLED). Then roll out `TARGETED` → `GLOBAL`, checking `/friends`, Add Friend and a non-friend profile with two real Discord accounts.
+> **EXACT NEXT STEP (For Incoming Agent):**
+>
+> Confirm the latest PR #343 checks and obtain peer approval. Investigate intermittent Weekly selection after reload and complete R3 live checks before release. Leave flags, countdown and deployment to the release teammate.
+>
+> Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization.
+>
+> **DS PROGRAM TRACK (separate from the product gate above):**
+> Continue design-system Phase D/E — see `docs/design-system/README.md` §6.1–6.2.
+> Order: ✅ DevBoard `Tabs` · ✅ `Label` (67) → **next:** `Skeleton` (~20) →
+> `ScrollArea` (9) / `Avatar` (31, decide `next/image`) / `Separator` (3) / `Progress` (1)
+> → per-page 9-state coverage → a11y/360px/motion sweeps → DevBoard "Design" styleguide.
+>
+> **TASKER TRACK (Session 163):** register commands in the dev guild
+> (`npm run deploy:tasker-commands -- --guild <id>`), smoke-test `/task`, `/category`, `/help`,
+> `/yapperize`, then review the `TASKER_SOURCE_DATABASE_URL` dry run before applying the
+> legacy task backfill. Archive `~/Projects/tasker` only after parity is confirmed.
 
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
-> Retain only the five most recent active sessions below; older history is summarized after them.
+### 2026-12-23 - R4 dependency audit
 
-### Session 233 — 2026-12-13 (Caliber-Based Auto-Team Balancing)
+- Scoped the mysql2 3.25.0 override to Prisma 7.10.1 for GHSA-f763-mv98-7rv9. Production audit reports zero vulnerabilities. Prisma validation and client generation passed. Recheck the override when upgrading Prisma.
 
-- **Changes:** Added pure 60/40 caliber scoring from declared daily targets and the latest three eligible finalized battles; caps, zero-log days, no-history fallback, and a batched filtered history query are covered. The modal shows targets, averages, battle counts, and expandable history without nested interactive elements. Updated tests and docs; no schema migration.
-- **Local seed:** Added 40 synthetic unassigned members with generated names and 7–28h weekly targets to challenge `cmxg2kc1q0000edsb6nf4yh2l` in local `holdmetoit6`; no Discord IDs or history logs.
-- **Verification:** Targeted tests 24 passed; typecheck passed; full web tests 286 files / 3,049 tests passed; build passed; lint 0 errors / 11 existing warnings; `git diff --check` passed.
-- **Working state:** `apps/web/next-env.d.ts` has an unrelated local diff importing `.next/dev` route types and is excluded from this feature commit. `bun.lock` is absent and its original contents are unavailable; no replacement was generated.
+### 2026-12-22 - R4 release checks
 
-### Session 235 — 2026-12-14 (Member x Preset Matrix in Auto Team Modal)
+- Tested 9e500ae with dev 17a3bac included. Web typecheck, lint (12 warnings), 3,584 tests including eight PostgreSQL cases and production build passed.
+- Edge passed all 12 Wrapped tests twice. Full runs passed 37/38 and 35/38 (two skipped after a serial failure). Weekly stayed hidden at 360px in weekly-lock, then bulk-add after reload. All six task tests passed together without retries on a fresh database. All 38 passed across runs. No clean full run.
+- All 24 prior review threads resolved. Peer approval outstanding. Hold release for review, CI, mobile checks, live Discord, physical listening and operator verification of the migration and new draft. Production unchanged.
 
-- **Changes:** The auto team creation modal now renders the design mock's member x preset matrix: member rows sorted by weekly target desc (tie-break by participantId) with Member / Weekly target / Daily target / Recent battles columns, one preset column per preset, preset header chips ("Even split" or "X min gap") plus per-team average weekly target lines, member cells showing the team each member joins in that preset (or "—"), and a summary line for the selected preset. Team dots use each team's configured `Team.color` through the shared palette helper, with deterministic fallback colors. New pure domain function `buildAutoTeamMatrix` in `apps/web/features/challenges/domain/auto-team-creation.ts`; modal tests, feature docs, and changelog updated; no schema change.
-- **Validation:** Auto-team modal/API/repository/domain tests 34 passed; full web suite 286 files / 3,053 tests passed; `npm run typecheck:web` and `npm run build:web` passed; `npm run lint:web` reported 0 errors and 11 existing warnings; Prettier and `git diff --check` passed.
-- **Working state:** The Session 235 matrix redesign and review fixes are committed and pushed; the merge from `dev` at `91f86f6` is conflict-resolved and validated. The merge commit and push remain.
+### 2026-12-22 - R3 playback and exports
 
-### Session 236 — 2026-12-16 (Friend Requests and Profile Privacy, GH #145)
+- Web typecheck, focused ESLint and production build passed. Two cockpit tests timed out at five seconds on the first run. All 3,584 tests passed on rerun with four workers and a 30-second timeout, including eight PostgreSQL cases.
+- Edge passed Home → download → cross-session dismissal → Profile replay → flag rollback and visitor isolation at 360×640 and 1366×768 on disposable PostgreSQL. The synthetic gallery passed all 15 scenes at those sizes plus 1920×1080 and 683×384.
+- All ten standalone tests passed. Compared every scene with its PNG at both widths and verified 1080×1920 downloads. Added failed portrait and anonymous peer comparisons for opening, teammates, buddies and finale. Pause, replay, retry, mute, visibility, silent fallback and interrupted saves passed. No player changes needed.
+- Before release, sign in through live Discord and confirm current owner and eligible peer portraits in playback and PNGs. Check control edges on a physical phone and listen through headphones and phone speakers for balance, transitions and resume behavior.
 
-- **Changes:** `Friendship` model, actions and Discord DMs; `/friends`, Add Friend, header link; server-side profile redaction (`toPublicProfile`); link previews limited to public fields.
-- **Validation:** Web typecheck, 3,383 tests and lint (0 errors, 12 warnings) passed. Production build passed only with `next/font/google` stubbed (no network). The friendship migration applied to local Postgres; the signed-in app was not exercised end to end. Friend components checked at 360px with stubbed actions.
-- **Feature flag:** everything is behind `friends_system_v1` (see `docs/friends/README.md` §6). Flag OFF = legacy profile (no friends-only redaction), friend actions return `FEATURE_DISABLED`; a request needs the flag enabled for the recipient too.
-- **Review fixes:** pending-request cap counted inside the transaction; paginated `/friends` lists; reciprocal blocks stored independently (`reciprocalBlock`); decline cooldown kept through block/unblock (`declinedRequesterId`; new migration `20261216010000_friendship_block_and_cooldown`); Block offered for sent and cooldown states; sick-badge expiry applied in `toPublicProfile`; `next-env.d.ts` reverted to the base revision.
+### 2026-12-22 - R2 data and privacy
 
-### Session 237 — 2026-12-19 (Participant preview controls)
+- Changed the 2026 launch to December 24 at 00:00 UTC (05:30 IST). Kept the January 7 IST Home expiry. Reject stale drafts and regenerate with the current builder.
+- Verified the export checksum and restored it locally for SELECT-only access. Independent SQL, manifest and disposable draft agreed on 49 owners and 28,678,303 seconds through December 11 UTC. All 1,163 positive member-days matched individually. Verified the stored launch and validated without publishing.
+- Used the documented schema baseline plus the actual Wrapped migration after an older migration required a missing study_logs_v2 relation on an empty database. Full migration replay remains unverified.
+- Web typecheck, targeted lint, production build and all 3,584 tests passed with no skips. Eight PostgreSQL cases covered the stored timestamp, denial at the old launch and immediately before UTC midnight, access at midnight, account changes, revoked rosters and missing peers. Synthetic cases covered ties and sparse histories.
 
-- Added a header toggle and replaced the print shortcut with Ctrl/Cmd+Shift+U. The authorized server action owns cookie updates.
-- Web typecheck and production build passed. All 3,457 web tests passed with four workers and a 30s timeout after two initial task test timeouts. Brave at 360px and 1280px passed with simulated roles and actions. Live OAuth remains unverified.
+### 2026-12-22 - R1 integration
 
-### Session 238 — 2026-12-20 (Preview regression tests)
+- Verified all 52 original files against the rehearsal. Only the handoff and generated Next declarations differed from ce0e3cf. Imported scoped commits and merged origin/dev at 9b6874a. The tree matches 67dde17 and preserves Friends visibility, profile remounts, owner-only Wrapped, both flags and participant preview.
+- Web typecheck and production build passed. Wrapped, Home and profile tests passed 158 cases. The full web suite passed 3,575 with four workers. Both runs skipped eight PostgreSQL cases because WRAPPED_TEST_URL was unset.
+- All 24 inline threads resolved. Peer review required. Coordinate changes to app/page.tsx and flag configuration with the countdown owner.
 
-- Reproduced missed keyboard input immediately after reload. Keep the toggle disabled until its listener is installed.
-- Brave passed five scenarios with seeded ADMIN sessions and again with DEV sessions against isolated PostgreSQL. Covered reloads, delayed and failed requests, retry, mobile URL cleanup, guest and participant controls. Live Discord OAuth was outside the fixture. Web typecheck, targeted lint, all 3,457 unit tests and the production build passed.
+Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 
-> Older session details were pruned per §9.3; the current state and milestone matrix above remain the operational source of truth.
+Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.

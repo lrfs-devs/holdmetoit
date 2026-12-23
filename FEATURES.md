@@ -304,6 +304,14 @@ All features are strictly tagged with their planned deployment phase:
 
 ---
 
+### §8.7 Yearly Wrapped [P1] — gated
+
+Eligible members can start a private annual story from Home during the promotion or from **Profile → Wrapped** after release. The 2026 edition covers recorded activity through December 11 UTC. Home and replay unlock December 24, 2026 at 00:00 UTC (05:30 IST). Home runs through January 6 inclusive in Asia/Kolkata. Dismissal applies to one account and year across devices. The archive keeps released years newest first with the coverage date, replay and local PNG downloads. Only the owner can view it, including when the viewer is a host. Opening, closing and dismissing Yearly Wrapped leave Challenge Wrapped and feedback untouched. See the [operator guide](docs/yearly-wrapped/README.md).
+
+The private story highlights the teammates who appear most often with you on saved team rosters. Study Buddies highlights teammates with the most matching study dates, starting at three. Each match requires both people to log study for the same challenge on the same UTC date. Ties share the spotlight. Names and Discord portraits require current roster access on replay and PNG export. Unavailable photos fall back to initials. Each secondary badge shows its description and the member’s supporting stat.
+
+The time card traces cumulative study milestones. The heatmap shows weekday counts when a weekday repeats. The finale adds a personal closing line and a separate 9:16 PNG with the owner's portrait, name, personality, badges, study totals and calendar. Saving never posts to another service.
+
 ## 9. Module Specifications: Discord Broadcaster & Bot
 
 ### §9.1 1-Click Formatted Markdown Summary Copy `[P0]` (Removed)

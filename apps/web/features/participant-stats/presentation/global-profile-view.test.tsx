@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getChallengeSnapshotAction } from "../api/global-profile.actions";
 import { GlobalProfileView } from "./global-profile-view";
 import type { GlobalUserProfile } from "../domain/global-profile.types";
 
@@ -345,6 +346,7 @@ describe("GlobalProfileView", () => {
    });
 
    it("opens history tab when selectedChallengeId is provided and does not render back-to-challenge link", () => {
+      mockSearchParams = new URLSearchParams("challengeId=chal_recent");
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -371,6 +373,65 @@ describe("GlobalProfileView", () => {
       mockSearchParams = new URLSearchParams();
    });
 
+   it.each([
+      [true, true, true],
+      [false, true, false],
+      [true, false, false],
+   ])(
+      "gates direct archive for ownership %s and flag %s",
+      (own, enabled, visible) => {
+         mockSearchParams = new URLSearchParams("tab=wrapped");
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isOwnProfile={own}
+               wrappedEnabled={enabled}
+            />
+         );
+         expect(html.includes("Wrapped archive")).toBe(visible);
+         expect(html.includes("tab-wrapped")).toBe(visible);
+         mockSearchParams = new URLSearchParams();
+      }
+   );
+   it("restores the URL selection and discards another challenge's snapshot error", async () => {
+      vi.mocked(getChallengeSnapshotAction).mockResolvedValue({
+         success: false,
+         message: "Older unavailable",
+      });
+      const view = (
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+      mockSearchParams = new URLSearchParams(
+         "tab=history&challengeId=chal_older"
+      );
+      const { rerender } = render(view);
+      await screen.findByText("Older unavailable");
+      vi.mocked(getChallengeSnapshotAction).mockResolvedValueOnce({
+         success: false,
+         message: "Still unavailable",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Retry snapshot" }));
+      await screen.findByText("Still unavailable");
+      expect(getChallengeSnapshotAction).toHaveBeenCalledWith(
+         mockProfile.user.id,
+         "chal_older"
+      );
+      mockSearchParams = new URLSearchParams(
+         "tab=history&challengeId=chal_recent"
+      );
+      rerender(
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+      expect(screen.queryByText("Still unavailable")).toBeNull();
+      expect(screen.getByText(/Select a challenge above/)).toBeTruthy();
+      mockSearchParams = new URLSearchParams();
+   });
    it("restores challengeId when switching back to Challenge History after Overview cleans URL params", () => {
       window.history.replaceState(
          null,

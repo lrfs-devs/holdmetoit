@@ -9,6 +9,11 @@ import { RolloutMode, UserRole, type PrismaClient } from "@prisma/client";
  */
 export const SYSTEM_FEATURE_FLAGS = [
    {
+      key: "yearly_wrapped_v1",
+      name: "Yearly Wrapped",
+      description: "Gates private yearly playback, downloads and promotion.",
+   },
+   {
       key: "pokemon_system_v1",
       name: "Pokémon System",
       description:
