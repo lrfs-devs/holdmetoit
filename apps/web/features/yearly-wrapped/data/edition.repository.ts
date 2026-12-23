@@ -15,6 +15,7 @@ import {
    type StoryPayload,
    type YearEntry,
 } from "../domain/replay";
+import type { WrappedPromotionEntry } from "../domain/annual.types";
 
 const metadata = {
    year: true,
@@ -247,17 +248,16 @@ export async function readStory(
    return result;
 }
 
-async function promotion(
-   tx: Prisma.TransactionClient,
+async function promotionStatus(
+   client: Prisma.TransactionClient,
    userId: string,
    now: Date,
    year?: number
-) {
-   const gate = await releaseGate(now);
-   if (gate.hidden) return null;
-   const rows = await tx.yearlyWrappedEdition.findMany({
+): Promise<WrappedPromotionEntry | null> {
+   const override = await readDisclosureOverride();
+   const rows = await client.yearlyWrappedEdition.findMany({
       where: {
-         ...gate.where,
+         ...PUBLISHED_EDITION,
          year,
          homeUntil: { gt: now },
          snapshots: { some: { userId } },
@@ -267,19 +267,33 @@ async function promotion(
    });
    for (const row of rows) {
       if (!configOf(row)) continue;
-      if (
-         year !== undefined ||
-         !(await tx.yearlyWrappedDismissal.findUnique({
+      // Home promotion (no explicit year) skips years the owner dismissed.
+      // The dismiss action passes a year and intentionally bypasses this.
+      if (year === undefined) {
+         const dismissed = await client.yearlyWrappedDismissal.findUnique({
             where: { userId_year: { userId, year: row.year } },
             select: { year: true },
-         }))
-      )
-         return row.year;
+         });
+         if (dismissed) continue;
+      }
+      const effective = override ?? row.releaseAt;
+      const unlocksAt = effective.toISOString();
+      const locked = now.getTime() < effective.getTime();
+      return { year: row.year, locked, unlocksAt };
    }
    return null;
 }
+
+// Released-only year for the existing promotion contract and lifecycle tests.
 export function promotionYear(userId: string, now: Date) {
-   return promotion(prisma, userId, now);
+   return promotionStatus(prisma, userId, now).then((status) =>
+      status && !status.locked ? status.year : null
+   );
+}
+
+// Full home entry (includes the locked countdown state) for the UI.
+export function promotionEntry(userId: string, now: Date) {
+   return promotionStatus(prisma, userId, now);
 }
 export function dismissPromotion(
    userId: string,
@@ -287,8 +301,8 @@ export function dismissPromotion(
    now: Date
 ): Promise<ReadResult<true>> {
    return prisma.$transaction(async (tx) => {
-      if (!(await promotion(tx, userId, now, year)))
-         return { kind: "unavailable" } as const;
+      const status = await promotionStatus(tx, userId, now, year);
+      if (!status || status.locked) return { kind: "unavailable" } as const;
       await tx.yearlyWrappedDismissal.upsert({
          where: { userId_year: { userId, year } },
          create: { userId, year, dismissedAt: now },

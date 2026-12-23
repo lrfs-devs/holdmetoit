@@ -95,3 +95,11 @@ export type AnnualReport = {
    members: Map<string, MemberFactsV1>;
    community: CommunityV1;
 };
+
+export interface WrappedPromotionEntry {
+   year: number;
+   /** True while the effective disclosure instant is still in the future. */
+   locked: boolean;
+   /** Effective disclosure instant: admin wrappedDisclosureAt override ?? edition releaseAt. */
+   unlocksAt: string;
+}

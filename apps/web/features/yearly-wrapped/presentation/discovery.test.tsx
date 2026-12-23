@@ -16,6 +16,9 @@ vi.mock("../api/edition.actions", () => ({
    getMyWrappedSession: vi.fn(),
    refreshMyWrappedForExport: vi.fn(),
 }));
+vi.mock("next/navigation", () => ({
+   useRouter: () => ({ refresh: vi.fn() }),
+}));
 beforeEach(() => {
    vi.mocked(getMyWrappedSession).mockResolvedValue({
       kind: "ready",
@@ -97,4 +100,21 @@ it("keeps an expired invitation hidden", async () => {
    );
    expect(screen.queryByRole("alert")).toBeNull();
    expect(screen.queryByLabelText("Yearly Wrapped")).toBeNull();
+});
+
+it("shows the disclosure countdown and hides Play while locked", () => {
+   render(
+      <WrappedHomeCard
+         owner="A"
+         year={2026}
+         locked
+         unlocksAt="2999-12-24T00:00:00.000Z"
+      />
+   );
+   expect(screen.getByRole("timer")).toBeTruthy();
+   expect(screen.getByText(/keeping count/i)).toBeTruthy();
+   expect(screen.getByText(/Unwrapping in/i)).toBeTruthy();
+   expect(screen.queryByText("Your 2026 in study")).toBeNull();
+   expect(screen.queryByText(/Play your/)).toBeNull();
+   expect(screen.queryByLabelText("Dismiss Yearly Wrapped")).toBeNull();
 });

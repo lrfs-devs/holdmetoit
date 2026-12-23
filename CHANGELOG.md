@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-23
 
+### Yearly Wrapped Home countdown [internal]
+
+Before disclosure, the Home **Your {year} in study** card shows a live `Unlocks in …` countdown to the effective release time (the Platform Settings disclosure override or the edition release) instead of Play. It revalidates from the server at zero and on tab resume; the archive, player and downloads stay locked and the feature flag hides the teaser. No migration.
+
 ### Runtime Wrapped disclosure time setting [internal]
 
 Admins can override when the yearly Wrapped unlocks from DevBoard → Platform Settings → **Wrapped Disclosure time**. The global instant gates Wrapped reads at runtime (a future time delays reveal; a reached or past time reveals immediately) without editing the immutable published edition row or its evidence digest. Leave it empty to keep the edition's built-in release schedule. The `yearly_wrapped_v1` flag, publication state, owner/session checks and evidence validation still apply; saves and field resets are audit-logged.

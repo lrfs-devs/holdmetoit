@@ -52,7 +52,7 @@ vi.mock("@/features/leaderboard/data/leaderboard-data", () => ({
    getChallengeScoreboard: mocks.getChallengeScoreboard,
 }));
 vi.mock("@/features/yearly-wrapped/api/access", () => ({
-   myWrappedPromotionYear: mocks.promotion,
+   myWrappedPromotionEntry: mocks.promotion,
 }));
 vi.mock("@/features/feature-flags/api/server", () => ({
    isFeatureEnabled: mocks.isFeatureEnabled,
@@ -86,7 +86,11 @@ describe("HomePage data loading", () => {
       mocks.headers.mockResolvedValue({
          get: vi.fn().mockReturnValue(null),
       });
-      mocks.promotion.mockResolvedValue(2026);
+      mocks.promotion.mockResolvedValue({
+         year: 2026,
+         locked: false,
+         unlocksAt: "2026-12-24T00:00:00.000Z",
+      });
       mocks.isFeatureEnabled.mockResolvedValue(false);
       mocks.getActiveChallengeFeedbackForm.mockResolvedValue(null);
    });
@@ -148,11 +152,18 @@ describe("HomePage data loading", () => {
          "user-1"
       );
       const viewProps = mocks.homeCockpitView.mock.calls[0]?.[0] as {
-         promotionYear: number;
+         promotionEntry: {
+            year: number;
+            locked: boolean;
+            unlocksAt: string;
+         };
          wrappedChallenge: unknown;
          challengeFeedbackForm: unknown;
       };
-      expect(viewProps.promotionYear).toBe(2026);
+      expect(viewProps.promotionEntry).toMatchObject({
+         year: 2026,
+         locked: false,
+      });
       expect(viewProps.wrappedChallenge).toEqual({ id: "chal-wrapped" });
       expect(viewProps.challengeFeedbackForm).toBeNull();
    });
