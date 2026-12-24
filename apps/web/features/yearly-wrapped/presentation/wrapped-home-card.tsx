@@ -54,7 +54,7 @@ function LockedCountdown({
    return (
       <div className="space-y-1">
          <p className="text-sm font-medium text-text-secondary">
-            We've been keeping count 👀
+            We’ve been keeping count 👀
          </p>
          <p
             role="timer"
