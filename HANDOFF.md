@@ -179,10 +179,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Review the local Wrapped diff and validate session masking with synthetic data before requesting approval to push. The release teammate owns configuration and deployment.
+> Request peer review of Wrapped playback. Before rollout, the release teammate should confirm production configuration and verify session replay masking with synthetic data.
 >
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
+> Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization. Disclosure timing is now runtime-controllable without an edition-row edit via DevBoard → Platform Settings → **Wrapped Disclosure time** (2026-12-23, branch `cc/the-yearly-wrapped-feature-uses`); the PR #343 release gate above is otherwise unchanged.
 > Keep yearly_wrapped_v1 disabled until separately authorized. The release teammate owns deployment, countdown and flags. Verify live Discord portraits in playback and PNGs, physical phone controls and audio on a targeted account before broad enablement. The flag respects the UTC release time.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Do not regenerate revision 1.
@@ -204,10 +205,16 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ### 2026-12-24 - Wrapped playback isolation
 
-- The authorized closing replaces the progress bar and count with an unnumbered envelope. Opening it reveals the letter and pixel art on the seasonal Wrapped backdrop. Keep recipient settings and copy outside Git.
+- Integrated the Home countdown from dev. Keep the launcher hidden while locked and keep personalized content outside Git.
 
 - Isolated transient content from story payloads, previews, events and downloads. Added owner rechecks and synthetic browser coverage.
-- Web typecheck, focused lint, production build and 3,597 tests passed. Eight PostgreSQL tests skipped without a disposable target. All 13 synthetic Edge cases passed across runs, including identical 360px screenshots on denial. Server configuration keys were absent from static client assets. Live session recording and physical devices remain unverified.
+- Web typecheck, focused lint, production build and 3,606 tests passed. Eight database tests skipped. All 13 Edge cases passed across runs, including a rerun of the 360px PNG comparison. Live recording and physical devices remain unverified.
+
+### 2026-12-23 - Runtime Wrapped disclosure time setting
+
+- Added a nullable global `wrappedDisclosureAt` override to Platform Settings (`YptCronSettings`, DevBoard → Platform Settings, field title "Wrapped Disclosure time"). The Wrapped read gate (`releaseGate` in `features/yearly-wrapped/data/edition.repository.ts`) hides all Wrapped reads while a future override is set and reveals once it is reached; empty/null keeps the edition's own `releaseAt` schedule. The override never mutates the immutable edition row or its evidence digest and does not bypass the `yearly_wrapped_v1` flag, `PUBLISHED` state, owner/session or evidence checks; settings lookup failures fail open to the edition schedule.
+- Migration `20261223000000_add_wrapped_disclosure_setting`; wired through Zod/resolver/types/repository audit + field reset and a UTC `datetime-local` admin field. Added domain + panel test coverage. Web typecheck, full `vitest run` (3,576 passed; 8 PostgreSQL cases skipped without `WRAPPED_TEST_URL`) and `next build` (with placeholder build-time DB env) are green. Integrated into dev. Production migration, publication and rollout remain separately authorized.
+- Added the countdown-only Home state: `myWrappedPromotionEntry()` / `promotionStatus()` return `{ year, locked, unlocksAt }` (effective override ?? releaseAt); the locked Home card ticks `Unlocks in Nd HH:MM:SS` via pure `domain/release-countdown.ts`, hides Play + dismiss, and `router.refresh()` revalidates at zero/on resume. `promotionYear()` / `myWrappedPromotionYear()` stay released-only for the lifecycle test; archive/player remain gated. Full suite 3,581 passed (8 PG skipped), typecheck and build green; no new migration.
 
 ### 2026-12-24 - Christmas Home
 
@@ -227,13 +234,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - Edge passed 38/38 in one run without retries, including all 12 Wrapped cases and both previously intermittent Weekly flows at 360px. No fix applied. The protected preview was inaccessible through the connected Vercel account. Production unchanged.
 
 - Scoped the mysql2 3.25.0 override to Prisma 7.10.1 for GHSA-f763-mv98-7rv9. Production audit reports zero vulnerabilities. Prisma validation and client generation passed. Recheck the override when upgrading Prisma.
-
-### 2026-12-22 - R3 playback and exports
-
-- Web typecheck, focused ESLint and production build passed. Two cockpit tests timed out at five seconds on the first run. All 3,584 tests passed on rerun with four workers and a 30-second timeout, including eight PostgreSQL cases.
-- Edge passed Home → download → cross-session dismissal → Profile replay → flag rollback and visitor isolation at 360×640 and 1366×768 on disposable PostgreSQL. The synthetic gallery passed all 15 scenes at those sizes plus 1920×1080 and 683×384.
-- All ten standalone tests passed. Compared every scene with its PNG at both widths and verified 1080×1920 downloads. Added failed portrait and anonymous peer comparisons for opening, teammates, buddies and finale. Pause, replay, retry, mute, visibility, silent fallback and interrupted saves passed. No player changes needed.
-- Before release, sign in through live Discord and confirm current owner and eligible peer portraits in playback and PNGs. Check control edges on a physical phone and listen through headphones and phone speakers for balance, transitions and resume behavior.
 
 Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 

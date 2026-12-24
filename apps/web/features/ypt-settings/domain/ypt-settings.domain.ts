@@ -39,6 +39,7 @@ export interface RawYptSettingsRow {
    minWeeklyTargetSeconds?: number | null;
    maxWeeklyTargetSeconds?: number | null;
    capChallengeHoursAtTarget?: boolean | null;
+   wrappedDisclosureAt?: Date | string | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -118,6 +119,7 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
       maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
       capChallengeHoursAtTarget: true,
+      wrappedDisclosureAt: null,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -180,6 +182,10 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          typeof row?.capChallengeHoursAtTarget === "boolean"
             ? row.capChallengeHoursAtTarget
+            : null,
+      wrappedDisclosureAt:
+         row?.wrappedDisclosureAt instanceof Date
+            ? row.wrappedDisclosureAt.toISOString()
             : null,
    };
 
@@ -261,6 +267,8 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          overrides.capChallengeHoursAtTarget ??
          fallbacks.capChallengeHoursAtTarget,
+      wrappedDisclosureAt:
+         overrides.wrappedDisclosureAt ?? fallbacks.wrappedDisclosureAt,
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -286,6 +294,7 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
       maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
       capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
+      wrappedDisclosureAt: resolveSource("wrappedDisclosureAt"),
    };
 
    return { effective, overrides, fallbacks, sources };

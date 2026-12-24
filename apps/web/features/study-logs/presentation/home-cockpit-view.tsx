@@ -16,6 +16,7 @@ import type { CockpitViewModel } from "@/features/study-logs/data/cockpit-data";
 import type { UserCategorizedTasks } from "@/features/tasks/domain/task.types";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
 import { WrappedHomeCard } from "@/features/yearly-wrapped/presentation/wrapped-home-card";
+import type { WrappedPromotionEntry } from "@/features/yearly-wrapped/domain/annual.types";
 import { DashboardWrapped } from "@/features/wrapped/presentation/dashboard-wrapped";
 import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 import {
@@ -26,7 +27,7 @@ import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile
 
 export interface HomeCockpitViewProps {
    utcDateKey: string;
-   promotionYear?: number | null;
+   promotionEntry?: WrappedPromotionEntry | null;
    displayName?: string;
    challengeId?: string;
    todayLoggedSeconds?: number;
@@ -77,7 +78,7 @@ export function HomeCockpitView({
    cockpit,
    upcomingChallenge,
    wrappedChallenge,
-   promotionYear,
+   promotionEntry,
    userTasks,
    isAdmin,
    profileUrl,
@@ -211,11 +212,13 @@ export function HomeCockpitView({
             />
          )}
 
-         {user?.id && promotionYear && (
+         {user?.id && promotionEntry && (
             <WrappedHomeCard
-               key={user.id + ":" + promotionYear}
+               key={user.id + ":" + promotionEntry.year}
                owner={user.id}
-               year={promotionYear}
+               year={promotionEntry.year}
+               locked={promotionEntry.locked}
+               unlocksAt={promotionEntry.unlocksAt}
             />
          )}
          {/* Dynamic Cockpit Banner Card (Variants 1–7) */}
