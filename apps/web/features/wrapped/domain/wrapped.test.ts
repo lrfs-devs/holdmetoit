@@ -547,3 +547,36 @@ describe("buildChallengeWrappedViewModel", () => {
       expect(wrapped.viewer?.contributionPercentage).toBe(100);
    });
 });
+
+describe("duel summary after a forfeit", () => {
+   it("follows settlement, not the raw hour totals", () => {
+      const view = buildChallengeWrappedViewModel(
+         buildChallenge({
+            duelWinningTeamIds: ["team-b"],
+            teams: [
+               buildTeam({ id: "team-a", totalLoggedSeconds: 90_000 }),
+               buildTeam({ id: "team-b", totalLoggedSeconds: 72_000 }),
+            ],
+            standings: [
+               buildStanding({
+                  participantId: "part-a",
+                  teamId: "team-a",
+                  totalLoggedSeconds: 90_000,
+                  status: "PUNISHED",
+               }),
+               buildStanding({
+                  participantId: "part-b",
+                  userId: "user-b",
+                  teamId: "team-b",
+               }),
+            ],
+         }),
+         "part-b"
+      );
+
+      expect(view.viewer?.verdict).toBe("saved");
+      expect(
+         view.teams.filter((team) => team.isWinner).map((team) => team.id)
+      ).toEqual(["team-b"]);
+   });
+});
