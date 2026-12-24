@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/state/empty-state";
 import { ErrorState } from "@/components/state/error-state";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { ChallengeButton } from "@/features/duels/presentation/challenge-button";
 import { buildUserProfileUrl } from "@/features/participant-stats/domain/profile-url";
 import {
    loadMoreFriendsAction,
@@ -51,9 +52,11 @@ interface LoadedMore {
 export function FriendsView({
    overview,
    errorMessage,
+   duelsEnabled = false,
 }: {
    overview: FriendsOverview;
    errorMessage?: string;
+   duelsEnabled?: boolean;
 }) {
    const router = useRouter();
    const [loadedMore, setLoadedMore] = useState<LoadedMore | null>(null);
@@ -182,12 +185,20 @@ export function FriendsView({
                                        {name}
                                     </span>
                                  </Link>
-                                 <RelationshipActions
-                                    userId={user.id}
-                                    name={name}
-                                    relationship={{ state }}
-                                    onChanged={() => router.refresh()}
-                                 />
+                                 <div className="flex flex-wrap items-center gap-2">
+                                    {duelsEnabled && key === "friends" ? (
+                                       <ChallengeButton
+                                          userId={user.id}
+                                          name={name}
+                                       />
+                                    ) : null}
+                                    <RelationshipActions
+                                       userId={user.id}
+                                       name={name}
+                                       relationship={{ state }}
+                                       onChanged={() => router.refresh()}
+                                    />
+                                 </div>
                               </li>
                            );
                         })}

@@ -91,7 +91,7 @@ function ChallengeHeroActions({ challenge }: ChallengeHeroBannerProps) {
    const [isEnrollModalOpen, setIsEnrollModalOpen] = useState(false);
    const { currentUser } = challenge;
 
-   if (currentUser.isEnrolled) {
+   if (currentUser.isEnrolled || challenge.isDuel) {
       return null;
    }
 

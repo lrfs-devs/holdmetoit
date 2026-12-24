@@ -274,6 +274,7 @@ function buildParticipantWrapped(input: {
    dailyTotals: Map<string, number>; // dateKey -> sum across participants
    days: Array<{ dateKey: string; label: string; dayNumber: number }>;
    challengeFormat?: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
+   isSettledDuel?: boolean;
 }): ParticipantWrappedViewModel {
    const {
       standing,
@@ -285,6 +286,7 @@ function buildParticipantWrapped(input: {
       dailyTotals,
       days,
       challengeFormat,
+      isSettledDuel,
    } = input;
 
    const isSolo = challengeFormat === "SOLOS";
@@ -319,7 +321,16 @@ function buildParticipantWrapped(input: {
       isInWinningTeam,
    });
 
-   const verdict: WrappedVerdict =
+   // A duel's stored verdict is final; the team rule does not apply to it.
+   const settledVerdict: WrappedVerdict | null = !isSettledDuel
+      ? null
+      : standing.paceStatus === "excused"
+        ? "excused"
+        : standing.isPunished
+          ? "punished"
+          : "saved";
+
+   const computedVerdict: WrappedVerdict =
       standing.paceStatus === "excused"
          ? "excused"
          : standing.paceStatus === "punished" && (hasTeam || outcome.isPunished)
@@ -327,6 +338,7 @@ function buildParticipantWrapped(input: {
            : outcome.isPunished
              ? "punished"
              : "saved";
+   const verdict = settledVerdict ?? computedVerdict;
 
    const bestDaySeconds = days.reduce((best, day) => {
       const duration = standing.dailyLogs?.[day.dateKey] ?? 0;
@@ -440,12 +452,14 @@ export function buildChallengeWrappedViewModel(
       isWinner: false,
    }));
 
-   const winningTeamIds = resolveWinningTeamIds(
-      teams.map((team) => ({
-         teamId: team.id,
-         totalSeconds: team.totalLoggedSeconds,
-      }))
-   );
+   const winningTeamIds =
+      challenge.duelWinningTeamIds ??
+      resolveWinningTeamIds(
+         teams.map((team) => ({
+            teamId: team.id,
+            totalSeconds: team.totalLoggedSeconds,
+         }))
+      );
 
    const winningTeamIdSet = new Set(winningTeamIds);
    for (const team of teams) {
@@ -511,6 +525,7 @@ export function buildChallengeWrappedViewModel(
            dailyTotals,
            days,
            challengeFormat: challenge.format,
+           isSettledDuel: challenge.duelWinningTeamIds !== undefined,
         })
       : null;
 

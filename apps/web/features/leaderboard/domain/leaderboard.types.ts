@@ -56,6 +56,8 @@ export interface ScoreboardStandingEntry {
    weeklyTasksCompletedCount: number;
    weeklyTasksTotalCount: number;
    paceStatus: ParticipantPaceStatus;
+   /** Stored punishment verdict; `status` is the study-log status. */
+   isPunished?: boolean;
    paceLabel: string;
    status?: string | null;
    deficitSeconds: number;
@@ -74,6 +76,9 @@ export interface ChallengeScoreboardViewModel {
    eventBannerUrl: string | null;
    punishmentPfpUrl: string | null;
    format: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
+   isDuel?: boolean;
+   /** Set for locked duels, whose winner is not just the higher total. */
+   duelWinningTeamIds?: string[];
    status: "UPCOMING" | "ACTIVE" | "COMPLETED";
    isDeleted?: boolean;
    deletionTime?: string | null;

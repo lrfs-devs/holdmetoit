@@ -8,6 +8,7 @@ export const FEATURE_FLAG_KEYS = {
    platformForm: "platform_form",
    yearlyWrapped: "yearly_wrapped_v1",
    friends: "friends_system_v1",
+   duels: "duels_v1",
 } as const;
 
 export type FeatureFlagKey =

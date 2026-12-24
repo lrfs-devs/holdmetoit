@@ -49,6 +49,12 @@ export const SYSTEM_FEATURE_FLAGS = [
          "Gates the admin feedback builder, the user feedback popup, and response collection.",
    },
    {
+      key: "duels_v1",
+      name: "1v1 Duels",
+      description:
+         "Gates duel invites, accepting them (which creates the head-to-head arena), the duel actions and their Discord DMs. Enable friends_system_v1 first: only friends can be challenged.",
+   },
+   {
       key: "friends_system_v1",
       name: "Friends System",
       description:

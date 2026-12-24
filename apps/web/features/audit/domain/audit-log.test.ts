@@ -110,3 +110,16 @@ describe("audit log domain (FEAT-AUDIT-01)", () => {
       expect(parsed.events[0].targetEntityId).toBe("c_1");
    });
 });
+
+describe("createAuditEnvelope without a user", () => {
+   it("keeps a null actor for scheduled jobs", () => {
+      const event = createAuditEnvelope({
+         actorId: null,
+         actorUsername: "system",
+         actionType: "CHALLENGE_CREATED",
+         targetEntityId: "c_1",
+         targetEntityType: "CHALLENGE",
+      });
+      expect(event.actorId).toBeNull();
+   });
+});

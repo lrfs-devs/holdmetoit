@@ -13,6 +13,9 @@ import { FriendsView } from "./friends-view";
 import { RelationshipActions } from "./relationship-actions";
 
 const refresh = vi.fn();
+vi.mock("@/features/duels/api/duel.actions", () => ({
+   sendDuelInviteAction: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("../api/friendship.actions", () => ({
    getFriendshipStateAction: vi.fn(),

@@ -386,6 +386,7 @@ describe("participant repository", () => {
 
          expect(prisma.challenge.findUnique).toHaveBeenCalledWith({
             where: { id: "c_deleted" },
+            include: { duel: { select: { id: true } } },
          });
       });
 

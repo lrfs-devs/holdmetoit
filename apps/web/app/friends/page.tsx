@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/core/auth";
 import { EmptyState } from "@/components/state/empty-state";
@@ -33,11 +34,18 @@ export default async function FriendsPage() {
    }
 
    const result = await getFriendsOverviewAction();
+   const duelsEnabled = await isFeatureEnabled(FEATURE_FLAG_KEYS.duels);
 
    return (
       <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6">
          <h1 className="text-2xl font-extrabold text-white">Friends</h1>
+         {duelsEnabled ? (
+            <Link href="/duels" className="text-sm text-white underline">
+               View duel invites
+            </Link>
+         ) : null}
          <FriendsView
+            duelsEnabled={duelsEnabled}
             overview={result.data}
             errorMessage={result.ok ? undefined : result.message}
          />

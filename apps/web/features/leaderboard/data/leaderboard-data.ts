@@ -1,3 +1,4 @@
+import { settleDuel } from "@/features/duels/domain/duel-settlement";
 import { prisma } from "@/core/db";
 import {
    calculateInclusiveDaysRemaining,
@@ -45,6 +46,7 @@ export type {
 };
 
 export interface RawChallengePayload {
+   duel?: { id: string } | null;
    id: string;
    title: string;
    description?: string | null;
@@ -194,8 +196,11 @@ export function buildScoreboardViewModel(
       ? 0
       : Math.min(totalDays, getChallengeDayNumber(challenge.startAt, now));
 
+   // A locked duel keeps its forfeiter, who must show in the results.
+   const isSettledDuel =
+      Boolean(challenge.duel) && challenge.resultsLockedAt != null;
    const activeParticipants = challenge.participants.filter(
-      (p) => !p.isWithdrawn
+      (p) => isSettledDuel || !p.isWithdrawn
    );
 
    // 1. Participant logs mapping for team aggregations (Law L1):
@@ -442,6 +447,7 @@ export function buildScoreboardViewModel(
       return {
          participantId: p.id,
          userId: p.userId,
+         isPunished: isPunishedRecord,
          displayName:
             p.user.displayName ?? p.user.name ?? p.user.username ?? "Anonymous",
          username: p.user.username,
@@ -496,6 +502,31 @@ export function buildScoreboardViewModel(
       })
    );
 
+   let duelWinningTeamIds: string[] | undefined;
+   if (isSettledDuel && standings.length === 2) {
+      const [a, b] = standings.map((row) => ({
+         participantId: row.participantId,
+         userId: row.userId,
+         teamId: row.teamId,
+         targetSeconds: row.targetSeconds,
+         scoredSeconds: row.dailyCappedTotalLoggedSeconds ?? 0,
+         weeklyTasks: Array.from(
+            { length: row.weeklyTasksTotalCount ?? 0 },
+            (_, i) => ({
+               status:
+                  i < (row.weeklyTasksCompletedCount ?? 0)
+                     ? "COMPLETED"
+                     : "TODO",
+            })
+         ),
+         hasForfeited: challenge.participants.some(
+            (p) => p.id === row.participantId && p.isWithdrawn
+         ),
+         isExcused: row.paceStatus === "excused",
+      }));
+      duelWinningTeamIds = settleDuel(a, b).winningTeamIds;
+   }
+
    // 5. Punishment Wall data (FEAT-PUN-02, FEAT-PUN-03, FEAT-PUN-01)
    const isEventCompleted = status === "COMPLETED";
    const currentUserParticipant = currentUserId
@@ -533,6 +564,8 @@ export function buildScoreboardViewModel(
       eventBannerUrl: challenge.eventBannerUrl,
       punishmentPfpUrl: challenge.punishmentPfpUrl,
       format: challenge.format,
+      isDuel: Boolean(challenge.duel),
+      duelWinningTeamIds,
       status,
       isDeleted: challenge.isDeleted ?? false,
       resultsLockedAt: challenge.resultsLockedAt
@@ -596,6 +629,7 @@ async function getCachedChallengeScoreboardPayload(challengeId: string) {
          const challenge = await prisma.challenge.findFirst({
             where: { id: challengeId, isDeleted: false },
             include: {
+               duel: { select: { id: true } },
                teams: {
                   where: { isDeleted: false },
                   orderBy: { sortOrder: "asc" },
@@ -746,10 +780,12 @@ export async function getChallengeScoreboard(
 
    // Use the lock-time cap snapshot when persisted; fall back to effective settings
    // (default true) so already-ended challenges are also capped unless explicitly locked false.
-   const capChallengeHoursAtTarget = resolveScoreboardCapChallengeHoursAtTarget(
-      challenge,
-      settings.capChallengeHoursAtTarget
-   );
+   const capChallengeHoursAtTarget = challenge.duel
+      ? false
+      : resolveScoreboardCapChallengeHoursAtTarget(
+           challenge,
+           settings.capChallengeHoursAtTarget
+        );
 
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
       maxCountedDailyStudySeconds,

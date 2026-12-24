@@ -1,3 +1,5 @@
+import { runSerializableTransaction } from "@/core/db/transaction-retry";
+import { assertNoDuelReservation } from "@/features/duels/data/duel-reservation";
 import { prisma } from "@/core/db";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 import { calculateChallengeStatus } from "@/features/challenges/domain/challenge-lifecycle";
@@ -145,12 +147,14 @@ export async function enrollParticipantInChallenge(params: {
 }) {
    const hasTeam = Boolean(params.teamId && params.teamId !== "no-assigned");
 
-   return prisma.$transaction(async (tx) => {
+   // Serializable, so this cannot race with a duel being accepted.
+   return runSerializableTransaction(prisma, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
 
       const [challenge, existing, team] = await Promise.all([
          tx.challenge.findUnique({
             where: { id: params.challengeId },
+            include: { duel: { select: { id: true } } },
          }),
          tx.challengeParticipant.findUnique({
             where: {
@@ -186,6 +190,11 @@ export async function enrollParticipantInChallenge(params: {
          throw new Error("Challenge not found.");
       }
 
+      // A duel's roster is fixed, and re-enrolling would undo a forfeit.
+      if (challenge.duel) {
+         throw new Error("Duels are limited to the two invited players.");
+      }
+
       if (calculateChallengeStatus(challenge) === "COMPLETED") {
          throw new Error("Cannot enroll in a completed challenge.");
       }
@@ -213,6 +222,8 @@ export async function enrollParticipantInChallenge(params: {
             );
          }
       }
+
+      await assertNoDuelReservation(tx, params.userId, challenge);
 
       if (existing?.isWithdrawn) {
          const now = new Date();

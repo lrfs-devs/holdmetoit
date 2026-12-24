@@ -1,3 +1,5 @@
+import { runSerializableTransaction } from "@/core/db/transaction-retry";
+import { assertNoDuelReservation } from "@/features/duels/data/duel-reservation";
 import { prisma } from "@/core/db";
 import {
    evaluateLockOutcome,
@@ -32,9 +34,20 @@ import {
    settleChallengeTrophies,
    reverseChallengeTrophies,
 } from "@/features/trophies/data/trophy.repository";
+import { settleDuel } from "@/features/duels/domain/duel-settlement";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
+
+/** A duel's two sides are what both players agreed to, so they stay fixed. */
+async function assertNotDuel(
+   client: Pick<typeof prisma, "duel">,
+   challengeId: string
+) {
+   if (await client.duel?.findUnique({ where: { challengeId } })) {
+      throw new Error("The teams and players in a duel cannot be changed.");
+   }
+}
 
 export async function listAllChallengesForAdmin() {
    return listAllChallenges();
@@ -198,8 +211,13 @@ export async function kickoffChallenge(
 
 export async function lockChallengeResults(
    challengeId: string,
-   actor: { id: string; username: string },
-   options?: { settleTrophies?: boolean; settleRewards?: boolean }
+   actor: { id: string | null; username: string },
+   options?: {
+      settleTrophies?: boolean;
+      settleRewards?: boolean;
+      /** For jobs: only an ended challenge that no admin has reopened. */
+      scheduled?: boolean;
+   }
 ) {
    return prisma.$transaction(async (tx) => {
       // 1. Serialise lock / unlock / withdrawal / input writers on this challenge.
@@ -209,6 +227,7 @@ export async function lockChallengeResults(
       const challenge = await tx.challenge.findUnique({
          where: { id: challengeId },
          include: {
+            duel: { select: { id: true } },
             teams: { where: { isDeleted: false }, select: { id: true } },
             participants: {
                include: {
@@ -234,12 +253,28 @@ export async function lockChallengeResults(
          (participant) => participant.userId
       );
 
+      // Checked under the row lock: an admin may have extended or reopened it.
+      if (options?.scheduled) {
+         const reopened = await tx.auditLog.findFirst({
+            where: { challengeId, actionType: "CHALLENGE_UNLOCKED" },
+            select: { id: true },
+         });
+         if (reopened || challenge.endAt.getTime() > Date.now()) {
+            throw new Error(
+               "This duel is no longer due for automatic locking."
+            );
+         }
+      }
+
       // 3. Guarded transition: exactly one caller can claim the lock.
       //    Settlement must fail closed: read settings strictly through the
       //    transaction so a failed query rolls back before finalizing results.
       const settings = await getEffectiveYptSettingsStrict(tx);
       const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
-      const capAtTarget = settings.capChallengeHoursAtTarget;
+      // Duels never cap at target: extra hours decide the head-to-head.
+      const capAtTarget = challenge.duel
+         ? false
+         : settings.capChallengeHoursAtTarget;
 
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
@@ -271,7 +306,11 @@ export async function lockChallengeResults(
                     challengeId,
                     taskType: "WEEKLY",
                     isDeleted: false,
-                    userId: { in: participantUserIds },
+                    userId: {
+                       in: challenge.duel
+                          ? challenge.participants.map((p) => p.userId)
+                          : participantUserIds,
+                    },
                  },
                  select: { userId: true, status: true },
               })
@@ -312,7 +351,7 @@ export async function lockChallengeResults(
          challenge.teams.some((team) => team.id === aggregate.teamId)
       );
 
-      const winningTeamIds = resolveWinningTeamIds(teamTotals);
+      let winningTeamIds = resolveWinningTeamIds(teamTotals);
 
       const punishedParticipantIds: string[] = [];
       const savedParticipantIds: string[] = [];
@@ -352,6 +391,44 @@ export async function lockChallengeResults(
          }
       }
 
+      // Duels settle by their own rules (a forfeit always loses).
+      if (challenge.duel && challenge.participants.length === 2) {
+         const [a, b] = challenge.participants.map((participant) => ({
+            participantId: participant.id,
+            userId: participant.userId,
+            teamId: participant.teamId ?? "no-assigned",
+            targetSeconds: participant.targetSeconds,
+            scoredSeconds: sumLoggedSeconds(
+               participant.isWithdrawn
+                  ? filterLogsBeforeWithdrawal(
+                       participant.dailyStudyLogs ?? [],
+                       participant.withdrawalAt
+                    )
+                  : (participant.dailyStudyLogs ?? []),
+               maxCountedSeconds
+            ),
+            weeklyTasks: weeklyTasksByUser.get(participant.userId) ?? [],
+            hasForfeited: participant.isWithdrawn,
+            isExcused:
+               participant.status === "EXCUSED" ||
+               participant.punishmentRecords.some(
+                  (record) => record.isPardoned
+               ),
+         }));
+         const settled = settleDuel(a, b);
+         winningTeamIds = settled.winningTeamIds;
+         punishedParticipantIds.splice(
+            0,
+            punishedParticipantIds.length,
+            ...settled.punishedParticipantIds
+         );
+         savedParticipantIds.splice(
+            0,
+            savedParticipantIds.length,
+            ...settled.savedParticipantIds
+         );
+      }
+
       if (savedParticipantIds.length > 0) {
          await tx.challengeParticipant.updateMany({
             where: { id: { in: savedParticipantIds } },
@@ -382,6 +459,7 @@ export async function lockChallengeResults(
 
       // 3. Challenge economic rewards settlement (Stage 3)
       if (
+         !challenge.duel &&
          options?.settleRewards !== false &&
          Boolean(challenge.rewardCoins) &&
          challenge.rewardCoins > 0 &&
@@ -438,7 +516,8 @@ export async function lockChallengeResults(
       await settleChallengeWagers(challengeId, winningTeamIds, tx);
 
       // 5. Trophy settlement (Phase 5)
-      if (options?.settleTrophies !== false) {
+      // Duels pay no trophies, whether locked by the job or by an admin.
+      if (!challenge.duel && options?.settleTrophies !== false) {
          await settleChallengeTrophies(
             {
                challengeId,
@@ -638,7 +717,7 @@ export async function adminEnrollParticipant(params: {
    reason: string;
    admin: { id: string; username: string };
 }) {
-   return prisma.$transaction(async (tx) => {
+   return runSerializableTransaction(prisma, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
 
       const [challenge, existing, team] = await Promise.all([
@@ -686,6 +765,16 @@ export async function adminEnrollParticipant(params: {
             `Team ${team.name} is full (max ${team.maxMembers} member${team.maxMembers === 1 ? "" : "s"}).`
          );
       }
+
+      if (
+         await tx.duel?.findUnique({
+            where: { challengeId: params.challengeId },
+         })
+      ) {
+         throw new Error("Duels are limited to the two invited players.");
+      }
+
+      await assertNoDuelReservation(tx, params.userId, challenge);
 
       const participant = await tx.challengeParticipant.create({
          data: {
@@ -794,6 +883,27 @@ export async function updateAdminChallenge(
       }
       if (!isStarted && input.isBettingEnabled !== undefined) {
          challengeUpdateData.isBettingEnabled = input.isBettingEnabled;
+      }
+
+      // A settled duel's verdict rests on its dates. The row lock serialises
+      // this edit with the scheduled job, so read the lock state after it.
+      if (await tx.duel?.findUnique({ where: { challengeId } })) {
+         await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
+         const current = await tx.challenge.findUniqueOrThrow({
+            where: { id: challengeId },
+            select: { startAt: true, endAt: true, resultsLockedAt: true },
+         });
+         // The edit form only has minute precision.
+         const minute = (date: Date) => Math.floor(date.getTime() / 60_000);
+         if (
+            current.resultsLockedAt &&
+            (minute(current.startAt) !== minute(challengeUpdateData.startAt) ||
+               minute(current.endAt) !== minute(challengeUpdateData.endAt))
+         ) {
+            throw new Error(
+               "Unlock this duel's results before changing its dates."
+            );
+         }
       }
 
       const updatedChallenge = await tx.challenge.update({
@@ -918,6 +1028,8 @@ export async function reassignParticipantTeam(params: {
       if (!participant) {
          throw new Error("Participant not found.");
       }
+
+      await assertNotDuel(tx, participantRef.challengeId);
 
       const isUnassigning =
          params.newTeamId === "no-assigned" || !params.newTeamId;
@@ -1056,6 +1168,8 @@ export async function resetChallengeTeams(params: {
       if (!challenge) {
          throw new Error("Challenge was not found or its results are locked.");
       }
+
+      await assertNotDuel(tx, params.challengeId);
 
       const assignedParticipants = await tx.challengeParticipant.findMany({
          where: { challengeId: params.challengeId, teamId: { not: null } },
@@ -1235,6 +1349,8 @@ export async function removeChallengeParticipant(params: {
    if (!participant) {
       throw new Error("Participant not found.");
    }
+
+   await assertNotDuel(prisma, participant.challenge.id);
 
    const participantName =
       participant.user?.displayName ||

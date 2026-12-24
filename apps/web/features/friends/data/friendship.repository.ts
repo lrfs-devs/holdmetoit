@@ -1,4 +1,5 @@
 import { prisma } from "@/core/db";
+import { runSerializableTransaction } from "@/core/db/transaction-retry";
 import { Prisma } from "@prisma/client";
 import type {
    FriendshipDecision,
@@ -35,7 +36,6 @@ export interface FriendshipListItem {
 export const FRIENDS_PAGE_SIZE = 100;
 /** Hard ceiling on one page, whatever the caller asks for. */
 const MAX_PAGE_SIZE = 200;
-const MAX_TRANSACTION_ATTEMPTS = 3;
 
 /** One page of a list. `nextCursor` is null on the last page. */
 export interface FriendshipPage {
@@ -64,14 +64,6 @@ const userSummarySelect = {
 
 function isBlank(value: string | null | undefined): value is null | undefined {
    return !value || value.trim().length === 0;
-}
-
-/** Unique violation (P2002) or serialization failure (P2034): safe to retry. */
-function isRetryable(error: unknown): boolean {
-   return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      (error.code === "P2002" || error.code === "P2034")
-   );
 }
 
 /**
@@ -198,39 +190,21 @@ export async function runFriendshipAction(
    ) => FriendshipDecision,
    options: { countPendingOutgoing?: boolean } = {}
 ): Promise<FriendshipDecision> {
-   let lastError: unknown;
-
-   for (let attempt = 1; attempt <= MAX_TRANSACTION_ATTEMPTS; attempt++) {
-      try {
-         return await prisma.$transaction(
-            async (tx) => {
-               const existing = await findFriendshipBetween(
-                  pair.userId,
-                  pair.otherUserId,
-                  tx
-               );
-               const pendingOutgoingCount = options.countPendingOutgoing
-                  ? await countPendingOutgoingRequests(pair.userId, tx)
-                  : 0;
-               const decision = decide(existing, { pendingOutgoingCount });
-               if (decision.ok) {
-                  await applyFriendshipMutation(
-                     existing,
-                     decision.mutation,
-                     tx
-                  );
-               }
-               return decision;
-            },
-            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-         );
-      } catch (error) {
-         if (!isRetryable(error)) throw error;
-         lastError = error;
+   return runSerializableTransaction(prisma, async (tx) => {
+      const existing = await findFriendshipBetween(
+         pair.userId,
+         pair.otherUserId,
+         tx
+      );
+      const pendingOutgoingCount = options.countPendingOutgoing
+         ? await countPendingOutgoingRequests(pair.userId, tx)
+         : 0;
+      const decision = decide(existing, { pendingOutgoingCount });
+      if (decision.ok) {
+         await applyFriendshipMutation(existing, decision.mutation, tx);
       }
-   }
-
-   throw lastError;
+      return decision;
+   });
 }
 
 /**

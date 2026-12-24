@@ -58,7 +58,8 @@ export type AuditTargetType =
 export interface AuditEvent {
    id: string;
    timestamp: string; // ISO 8601 UTC
-   actorId: string;
+   /** null for scheduled jobs, which have no user account. */
+   actorId: string | null;
    actorUsername: string;
    actorDisplayName?: string | null;
    actorImage?: string | null;
@@ -75,7 +76,8 @@ export interface AuditEvent {
 export interface CreateAuditEventParams {
    id?: string;
    timestamp?: Date | string;
-   actorId: string;
+   /** null for scheduled jobs, which have no user account. */
+   actorId: string | null;
    actorUsername: string;
    actorDisplayName?: string | null;
    actorImage?: string | null;
@@ -95,7 +97,7 @@ export interface CreateAuditEventParams {
 export function createAuditEnvelope(
    params: CreateAuditEventParams
 ): AuditEvent {
-   if (!params.actorId || !params.actorId.trim()) {
+   if (params.actorId !== null && !params.actorId?.trim()) {
       throw new Error("Audit actorId cannot be empty.");
    }
    if (!params.actorUsername || !params.actorUsername.trim()) {
@@ -118,7 +120,7 @@ export function createAuditEnvelope(
    return {
       id,
       timestamp,
-      actorId: params.actorId.trim(),
+      actorId: params.actorId?.trim() ?? null,
       actorUsername: params.actorUsername.trim(),
       actorDisplayName: params.actorDisplayName?.trim() || null,
       actorImage: params.actorImage?.trim() || null,
