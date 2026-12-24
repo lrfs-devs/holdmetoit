@@ -37,6 +37,16 @@ import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdra
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
 
+/** A duel's two sides are what both players agreed to, so they stay fixed. */
+async function assertNotDuel(
+   client: Pick<typeof prisma, "duel">,
+   challengeId: string
+) {
+   if (await client.duel?.findUnique({ where: { challengeId } })) {
+      throw new Error("The teams and players in a duel cannot be changed.");
+   }
+}
+
 export async function listAllChallengesForAdmin() {
    return listAllChallenges();
 }
@@ -199,8 +209,13 @@ export async function kickoffChallenge(
 
 export async function lockChallengeResults(
    challengeId: string,
-   actor: { id: string; username: string },
-   options?: { settleTrophies?: boolean; settleRewards?: boolean }
+   actor: { id: string | null; username: string },
+   options?: {
+      settleTrophies?: boolean;
+      settleRewards?: boolean;
+      /** For jobs: only an ended challenge that no admin has reopened. */
+      scheduled?: boolean;
+   }
 ) {
    return prisma.$transaction(async (tx) => {
       // 1. Serialise lock / unlock / withdrawal / input writers on this challenge.
@@ -235,6 +250,19 @@ export async function lockChallengeResults(
       const participantUserIds = evaluatedParticipants.map(
          (participant) => participant.userId
       );
+
+      // Checked under the row lock: an admin may have extended or reopened it.
+      if (options?.scheduled) {
+         const reopened = await tx.auditLog.findFirst({
+            where: { challengeId, actionType: "CHALLENGE_UNLOCKED" },
+            select: { id: true },
+         });
+         if (reopened || challenge.endAt.getTime() > Date.now()) {
+            throw new Error(
+               "This duel is no longer due for automatic locking."
+            );
+         }
+      }
 
       // 3. Guarded transition: exactly one caller can claim the lock.
       //    Settlement must fail closed: read settings strictly through the
@@ -974,6 +1002,8 @@ export async function reassignParticipantTeam(params: {
          throw new Error("Participant not found.");
       }
 
+      await assertNotDuel(tx, participantRef.challengeId);
+
       const isUnassigning =
          params.newTeamId === "no-assigned" || !params.newTeamId;
 
@@ -1111,6 +1141,8 @@ export async function resetChallengeTeams(params: {
       if (!challenge) {
          throw new Error("Challenge was not found or its results are locked.");
       }
+
+      await assertNotDuel(tx, params.challengeId);
 
       const assignedParticipants = await tx.challengeParticipant.findMany({
          where: { challengeId: params.challengeId, teamId: { not: null } },
@@ -1290,6 +1322,8 @@ export async function removeChallengeParticipant(params: {
    if (!participant) {
       throw new Error("Participant not found.");
    }
+
+   await assertNotDuel(prisma, participant.challenge.id);
 
    const participantName =
       participant.user?.displayName ||

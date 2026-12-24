@@ -75,6 +75,8 @@ export interface ChallengeScoreboardViewModel {
    punishmentPfpUrl: string | null;
    format: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
    isDuel?: boolean;
+   /** Set for locked duels, whose winner is not just the higher total. */
+   duelWinningTeamIds?: string[];
    status: "UPCOMING" | "ACTIVE" | "COMPLETED";
    isDeleted?: boolean;
    deletionTime?: string | null;

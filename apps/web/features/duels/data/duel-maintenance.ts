@@ -18,6 +18,8 @@ export async function runDuelMaintenance(now: Date = new Date()) {
             isDeleted: false,
             resultsLockedAt: null,
             endAt: { lt: now },
+            // A reopened duel waits for the admin to lock it again.
+            auditLogs: { none: { actionType: "CHALLENGE_UNLOCKED" } },
          },
       },
       select: { challengeId: true },
@@ -32,8 +34,8 @@ export async function runDuelMaintenance(now: Date = new Date()) {
          // No trophies or coins: friendly duels would be easy to farm.
          await lockChallengeResults(
             challengeId,
-            { id: "system", username: "system" },
-            { settleTrophies: false, settleRewards: false }
+            { id: null, username: "system" },
+            { settleTrophies: false, settleRewards: false, scheduled: true }
          );
          lockedChallengeIds.push(challengeId);
       } catch (error) {

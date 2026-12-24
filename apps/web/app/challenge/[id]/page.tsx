@@ -155,14 +155,16 @@ export default async function ChallengePage({
       ? Math.max(1, parseInt(query.page, 10) || 1)
       : 1;
 
-   const duelArena = await getDuelArena(challenge.id).catch((error) => {
-      logError(logEvents.appError, {
-         scope: "challenge.duel",
-         context: { challengeId: id },
-         error,
-      });
-      return null;
-   });
+   const duelArena = challenge.isDuel
+      ? await getDuelArena(challenge.id).catch((error) => {
+           logError(logEvents.appError, {
+              scope: "challenge.duel",
+              context: { challengeId: id },
+              error,
+           });
+           return null;
+        })
+      : null;
 
    return (
       <>

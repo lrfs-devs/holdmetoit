@@ -83,4 +83,18 @@ For a fresh local database built with `prisma db push`, note that the migration'
 { "crons": [{ "path": "/api/cron/duels", "schedule": "15 0 * * *" }] }
 ```
 
-Locking follows `duel-outcome.ts`: the side with fewer seconds loses, a forfeit always loses, and hours are not capped at the target. The cron awards no trophies or coins. The challenge page shows the margin, daily pace and verdict.
+Set `CRON_SECRET` in the deployment environment **before** deploying the schedule, or the route answers 503 and does nothing.
+
+Locking follows `duel-outcome.ts`, in this order:
+
+1. A forfeit loses, however many seconds were logged.
+2. Otherwise the side with fewer seconds loses. Hours are not capped at the target.
+3. If neither side makes it, there is no winner.
+
+If an admin unlocks a duel, the job leaves it alone and the admin must lock it again. Admins cannot reset, reassign or remove duel players.
+
+The audit entry for an automatic lock has no user (`actorId` is null, shown as `system`). The cron awards no trophies or coins. The challenge page shows the margin, daily pace and verdict.
+
+## Rolling back
+
+Once a duel has been accepted, do not roll back the web app on its own. Older code treats the arena as an ordinary challenge: a third person could join, and locking would cap hours. Disabling `duels_v1` stops new duels but does not protect existing ones, so fix forward.
