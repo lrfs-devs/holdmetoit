@@ -15,7 +15,7 @@ Yearly Wrapped Phases 1–5 match the production branch ([PR #343](https://githu
 
 | Milestone                           | Status                                                                                                                                    |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Wrapped playback isolation          | Shared finale frame and seasonal artwork reviewed locally at 360px and 1366px. Session masking review pending.                            |
+| Wrapped playback isolation          | Tab return resumes the closing sequence after fresh authorization. Session masking review pending.                                        |
 | Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                       |
 | Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Revision 1 published. Keep the flag disabled.                                      |
 | Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore. |
@@ -179,7 +179,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Request peer review of Wrapped playback. Before rollout, the release teammate should confirm production configuration and verify session replay masking with synthetic data.
+> Review [PR #360](https://github.com/lrfs-devs/holdmetoit/pull/360) on a physical phone with synthetic content. Switch apps during the finale and mid-scroll, then confirm the reading position returns only after authorization. Verify production configuration and session replay masking before rollout.
 >
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
@@ -205,10 +205,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ### 2026-12-24 - Wrapped playback isolation
 
+- Preserved elapsed visible time and reading position across tab switches. The player still discards private text while hidden.
 - Integrated the Home countdown from dev. Keep the launcher hidden while locked and keep personalized content outside Git.
 
 - Isolated transient content from story payloads, previews, events and downloads. Added owner rechecks and synthetic browser coverage.
-- Web typecheck, focused lint, production build and 3,606 tests passed. Eight database tests skipped. All 13 Edge cases passed across runs, including a rerun of the 360px PNG comparison. Live recording and physical devices remain unverified.
+- Restored keyboard focus on Back. Edge simulated tab return and keyboard navigation passed at 360px and 1366px. Web typecheck, production build and 3,607 tests passed with a 30-second test timeout. Eight database tests skipped. Live recording and physical devices remain unverified.
 
 ### 2026-12-23 - Runtime Wrapped disclosure time setting
 

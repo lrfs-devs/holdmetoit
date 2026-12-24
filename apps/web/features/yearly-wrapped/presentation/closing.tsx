@@ -1,6 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useState, type CSSProperties } from "react";
+import {
+   useLayoutEffect,
+   useRef,
+   useState,
+   type CSSProperties,
+   type RefObject,
+} from "react";
 import player from "./player.module.css";
 import { SceneBackdrop } from "./scene-artwork";
 import { Star, gold } from "./scenes/primitives";
@@ -15,8 +21,15 @@ export function useClosing(
 ) {
    const [message, setMessage] = useState<string | null>(null);
    const [returnedFrom, setReturnedFrom] = useState<number>();
-   const [requested, setRequested] = useState<number>();
+   const [openedAt, setOpenedAt] = useState<number>();
+   const scroll = useRef(0);
+   const delay = useRef(8500);
    const returned = returnedFrom === visit;
+   // Only non-sensitive reading progress survives an access check.
+   useLayoutEffect(() => {
+      delay.current = 8500;
+      scroll.current = 0;
+   }, [visit]);
    useLayoutEffect(() => {
       if (!read || returned) return;
       const load = read;
@@ -53,30 +66,49 @@ export function useClosing(
             // Keep the regular finale.
          }
       }
-      timer = window.setTimeout(reveal, requested === visit ? 0 : 8500);
-      return clear;
-   }, [visit, read, check, returned, requested]);
+      const due = performance.now() + delay.current;
+      timer = window.setTimeout(reveal, delay.current);
+      return () => {
+         delay.current = Math.max(0, due - performance.now());
+         clear();
+      };
+   }, [visit, read, check, returned]);
    return {
       message: read && !returned ? message : null,
       returned,
-      back: () => setReturnedFrom(visit),
-      reopen: () => {
-         setReturnedFrom(undefined);
-         setRequested(visit);
+      opened: openedAt === visit,
+      open: () => setOpenedAt(visit),
+      scroll,
+      back: () => {
+         setReturnedFrom(visit);
+         setOpenedAt(undefined);
+         scroll.current = 0;
       },
+      reopen: () => setReturnedFrom(undefined),
    };
 }
 
 export function Closing({
    message,
+   opened,
+   open,
+   scroll,
    mobile,
    year,
 }: {
    message: string;
+   opened: boolean;
+   open: () => void;
+   scroll: RefObject<number>;
    mobile: boolean;
    year: number;
 }) {
-   const [opened, setOpened] = useState(false);
+   const article = useRef<HTMLElement>(null);
+   useLayoutEffect(() => {
+      if (!article.current) return;
+      article.current.scrollTop = scroll.current;
+      focus(article.current);
+   }, [opened, scroll]);
    const [heading, ...paragraphs] = message.trimEnd().split(/\n+/);
    const signature = paragraphs.pop();
    const signoff = paragraphs.at(-1)?.endsWith(",") ? paragraphs.pop() : null;
@@ -110,7 +142,7 @@ export function Closing({
                <button
                   ref={focus}
                   className={styles.envelope}
-                  onClick={() => setOpened(true)}
+                  onClick={open}
                   aria-label="Open letter"
                   aria-describedby="letter-hint"
                >
@@ -151,7 +183,14 @@ export function Closing({
                </button>
             </div>
          ) : (
-            <article tabIndex={0} ref={focus} className={styles.scroll}>
+            <article
+               tabIndex={0}
+               ref={article}
+               className={styles.scroll}
+               onScroll={(event) => {
+                  scroll.current = event.currentTarget.scrollTop;
+               }}
+            >
                <div className={styles.letter}>
                   <header>
                      <Companions />

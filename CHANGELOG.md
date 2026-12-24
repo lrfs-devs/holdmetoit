@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-24
 
+### Wrapped tab switching [internal]
+
+Wrapped resumes the closing sequence after an access check, preserving visible time and reading position for the current visit.
+
 ### Yearly Wrapped playback isolation [internal]
 
 Added session revalidation and regression coverage for transient player content. The optional reveal sits outside numbered playback and respects reduced motion.

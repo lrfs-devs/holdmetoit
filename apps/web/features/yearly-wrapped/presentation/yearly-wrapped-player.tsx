@@ -297,7 +297,7 @@ function Playback({
    };
    const toggle = () =>
       !pending && dispatch({ type: finished ? "replay" : "toggle" });
-   function keyboard(event: KeyboardEvent) {
+   function keyboard(event: KeyboardEvent<HTMLDivElement>) {
       if (
          event.altKey ||
          event.ctrlKey ||
@@ -310,8 +310,10 @@ function Playback({
          "button,a,input,select,textarea,[contenteditable]"
       );
       if (control && (!control.matches("button") || event.key === " ")) return;
-      if (event.key === "ArrowLeft") previous();
-      else if (event.key === "ArrowRight") next();
+      if (event.key === "ArrowLeft") {
+         if (ending.message) event.currentTarget.focus({ preventScroll: true });
+         previous();
+      } else if (event.key === "ArrowRight") next();
       else if (event.key === " " && !event.repeat && !ending.message) toggle();
       else return;
       event.preventDefault();
@@ -396,6 +398,9 @@ function Playback({
          {ending.message ? (
             <Closing
                message={ending.message}
+               opened={ending.opened}
+               open={ending.open}
+               scroll={ending.scroll}
                year={scene.year}
                mobile={mobile}
             />

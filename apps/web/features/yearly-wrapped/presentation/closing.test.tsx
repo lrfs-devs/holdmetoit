@@ -49,6 +49,27 @@ it("discards a late result on navigation or a changed session", async () => {
    expect(result.current.message).toBeNull();
 });
 
+it("counts only visible time and resets the wait on a new visit", async () => {
+   vi.useFakeTimers();
+   const read = vi.fn().mockResolvedValue("fixture");
+   const check = vi.fn(async () => Date.now() + 60000);
+   const { rerender } = renderHook(
+      (visit) => useClosing(visit ? read : undefined, visit || 1, check),
+      { initialProps: 1 }
+   );
+   await act(() => vi.advanceTimersByTimeAsync(6000));
+   rerender(0);
+   await act(() => vi.advanceTimersByTimeAsync(30000));
+   rerender(1);
+   await act(() => vi.advanceTimersByTimeAsync(2499));
+   expect(read).not.toHaveBeenCalled();
+   await act(() => vi.advanceTimersByTimeAsync(1));
+   expect(read).toHaveBeenCalledOnce();
+   rerender(2);
+   await act(() => vi.advanceTimersByTimeAsync(8499));
+   expect(read).toHaveBeenCalledOnce();
+});
+
 it("clears on shield and expires if revalidation stalls", async () => {
    vi.useFakeTimers();
    const read = vi.fn().mockResolvedValue("fixture");
@@ -62,7 +83,8 @@ it("clears on shield and expires if revalidation stalls", async () => {
    rerender(true);
    expect(result.current.message).toBeNull();
    rerender(false);
-   await act(() => vi.advanceTimersByTimeAsync(9000));
+   await act(() => vi.advanceTimersByTimeAsync(1));
+   expect(read).toHaveBeenCalledTimes(2);
    expect(result.current.message).toBe("fixture");
    check.mockReturnValue(new Promise(() => {}));
    await act(() => vi.advanceTimersByTimeAsync(20000));

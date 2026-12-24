@@ -483,6 +483,7 @@ test("a failed refresh or redaction during encoding can never save a stale name"
 
 for (const width of [360, 1366]) {
    test("isolated closing and return at " + width, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: width === 360 ? 640 : 768 });
       let valid = true,
          reads = 0;
@@ -536,6 +537,29 @@ for (const width of [360, 1366]) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.keyboard.press("End");
       await expect(page.getByText("Fixture end")).toBeInViewport();
+      await page.evaluate(() => {
+         Object.defineProperty(document, "hidden", {
+            configurable: true,
+            value: true,
+         });
+         document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(article).toHaveCount(0);
+      await page.evaluate(() => {
+         Reflect.deleteProperty(document, "hidden");
+         document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(page.getByText("Fixture end")).toBeInViewport({
+         timeout: 3000,
+      });
+      expect(reads).toBe(2);
+      await page.keyboard.press("ArrowLeft");
+      await expect(
+         page.getByRole("group", { name: "Story controls" })
+      ).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await envelope.click();
+      await expect(article).toBeVisible();
       await page.getByLabel("Previous scene").click();
       await expect(page.getByText("6 / 6")).toBeVisible();
       await expect(page.getByLabel("Save 9:16 story PNG")).toBeInViewport();
