@@ -16,6 +16,11 @@ import {
 } from "@/features/study-logs/domain/challenge-day";
 import { cn } from "@/lib/utils";
 
+// Keep the full cross-year range for assistive text and Discord exports.
+function compactWeekLabel(label: string) {
+   return label.replace(/, \d{4}\b/g, "");
+}
+
 export interface CockpitDatePickerPopoverProps {
    selectedDateKey: string;
    todayDateKey: string;
@@ -119,6 +124,7 @@ export function CockpitDatePickerPopover({
             <button
                type="button"
                disabled={disabled}
+               title={weekRangeLabel}
                aria-label={
                   mode === "weekly"
                      ? `Selected week: ${weekRangeLabel}. Click to pick week`
@@ -132,7 +138,7 @@ export function CockpitDatePickerPopover({
             >
                <Calendar className="h-3.5 w-3.5 text-brand-2 shrink-0" />
                <span className="select-none tracking-tight">
-                  {weekRangeLabel}
+                  {compactWeekLabel(weekRangeLabel)}
                </span>
             </button>
          </PopoverTrigger>
@@ -251,7 +257,7 @@ export function CockpitDatePickerPopover({
                </button>
                <span className="text-micro text-text-tertiary">
                   {mode === "weekly"
-                     ? todayWeekRangeLabel
+                     ? compactWeekLabel(todayWeekRangeLabel)
                      : formatDayDate(todayDateKey)}
                </span>
             </div>
@@ -292,7 +298,7 @@ export function CockpitWeekNavigator({
    return (
       <div
          className={cn(
-            "inline-flex items-center gap-0.5 bg-surface-nested/80 border border-border-subtle hover:border-border-default rounded-lg px-1 py-0.5 transition-colors shrink-0",
+            "inline-flex max-w-full items-center gap-0.5 bg-surface-nested/80 border border-border-subtle hover:border-border-default rounded-lg px-1 py-0.5 transition-colors",
             className
          )}
       >
