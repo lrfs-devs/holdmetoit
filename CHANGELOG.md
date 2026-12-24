@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-24
 
+### To-do dates fit across New Year [user]
+
+Daily and weekly to-do lists now show shorter dates like Dec 28 – Jan 3. On narrow screens, Export moves below the dates when needed.
+
 ### Wrapped tab switching [internal]
 
 Wrapped resumes the closing sequence after an access check, preserving visible time and reading position for the current visit.
