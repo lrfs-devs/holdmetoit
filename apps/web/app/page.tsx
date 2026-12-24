@@ -1,4 +1,4 @@
-import { myWrappedPromotionYear } from "@/features/yearly-wrapped/api/access";
+import { myWrappedPromotionEntry } from "@/features/yearly-wrapped/api/access";
 import { ChristmasTrim } from "./christmas-trim";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
@@ -83,7 +83,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       isPlatformFormEnabled,
       platformSettings,
       headerStore,
-      promotionYear,
+      promotionEntry,
       showChristmasTrim,
    ] = await Promise.all([
       userId
@@ -101,7 +101,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          : Promise.resolve(false),
       getEffectiveYptSettings(),
       headers(),
-      userId ? myWrappedPromotionYear() : null,
+      userId ? myWrappedPromotionEntry() : null,
       isFeatureEnabled(FEATURE_FLAG_KEYS.christmasHome),
    ]);
 

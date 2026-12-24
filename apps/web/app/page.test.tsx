@@ -235,7 +235,7 @@ describe("HomePage data loading", () => {
          const html = renderToStaticMarkup(await HomePage({}));
          expect(html.includes('aria-hidden="true"')).toBe(enabled);
          expect(mocks.homeCockpitView.mock.calls[0]?.[0]).toMatchObject({
-            promotionYear: 2026,
+            promotionEntry: { year: 2026, locked: false },
          });
       }
    );
