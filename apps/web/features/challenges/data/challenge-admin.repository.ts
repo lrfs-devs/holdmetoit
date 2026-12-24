@@ -32,6 +32,7 @@ import {
    settleChallengeTrophies,
    reverseChallengeTrophies,
 } from "@/features/trophies/data/trophy.repository";
+import { settleDuel } from "@/features/duels/domain/duel-settlement";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
@@ -209,6 +210,7 @@ export async function lockChallengeResults(
       const challenge = await tx.challenge.findUnique({
          where: { id: challengeId },
          include: {
+            duel: { select: { id: true } },
             teams: { where: { isDeleted: false }, select: { id: true } },
             participants: {
                include: {
@@ -239,7 +241,10 @@ export async function lockChallengeResults(
       //    transaction so a failed query rolls back before finalizing results.
       const settings = await getEffectiveYptSettingsStrict(tx);
       const maxCountedSeconds = settings.maxCountedDailyStudySeconds;
-      const capAtTarget = settings.capChallengeHoursAtTarget;
+      // Duels never cap at target: extra hours decide the head-to-head.
+      const capAtTarget = challenge.duel
+         ? false
+         : settings.capChallengeHoursAtTarget;
 
       const now = new Date();
       const { count } = await tx.challenge.updateMany({
@@ -271,7 +276,11 @@ export async function lockChallengeResults(
                     challengeId,
                     taskType: "WEEKLY",
                     isDeleted: false,
-                    userId: { in: participantUserIds },
+                    userId: {
+                       in: challenge.duel
+                          ? challenge.participants.map((p) => p.userId)
+                          : participantUserIds,
+                    },
                  },
                  select: { userId: true, status: true },
               })
@@ -312,7 +321,7 @@ export async function lockChallengeResults(
          challenge.teams.some((team) => team.id === aggregate.teamId)
       );
 
-      const winningTeamIds = resolveWinningTeamIds(teamTotals);
+      let winningTeamIds = resolveWinningTeamIds(teamTotals);
 
       const punishedParticipantIds: string[] = [];
       const savedParticipantIds: string[] = [];
@@ -350,6 +359,44 @@ export async function lockChallengeResults(
          } else {
             savedParticipantIds.push(participant.id);
          }
+      }
+
+      // Duels settle by their own rules (a forfeit always loses).
+      if (challenge.duel && challenge.participants.length === 2) {
+         const [a, b] = challenge.participants.map((participant) => ({
+            participantId: participant.id,
+            userId: participant.userId,
+            teamId: participant.teamId ?? "no-assigned",
+            targetSeconds: participant.targetSeconds,
+            scoredSeconds: sumLoggedSeconds(
+               participant.isWithdrawn
+                  ? filterLogsBeforeWithdrawal(
+                       participant.dailyStudyLogs ?? [],
+                       participant.withdrawalAt
+                    )
+                  : (participant.dailyStudyLogs ?? []),
+               maxCountedSeconds
+            ),
+            weeklyTasks: weeklyTasksByUser.get(participant.userId) ?? [],
+            hasForfeited: participant.isWithdrawn,
+            isExcused:
+               participant.status === "EXCUSED" ||
+               participant.punishmentRecords.some(
+                  (record) => record.isPardoned
+               ),
+         }));
+         const settled = settleDuel(a, b);
+         winningTeamIds = settled.winningTeamIds;
+         punishedParticipantIds.splice(
+            0,
+            punishedParticipantIds.length,
+            ...settled.punishedParticipantIds
+         );
+         savedParticipantIds.splice(
+            0,
+            savedParticipantIds.length,
+            ...settled.savedParticipantIds
+         );
       }
 
       if (savedParticipantIds.length > 0) {

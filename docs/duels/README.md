@@ -75,7 +75,12 @@ For a fresh local database built with `prisma db push`, note that the migration'
 | `app/duels/page.tsx`           | Invite page                                               |
 | `core/db/transaction-retry.ts` | Shared Serializable retry (6 attempts)                    |
 
-## Not connected yet
+## Ending a duel
 
-- The duel scoreboard and outcome rules (`duel-scoreboard.ts`, `duel-outcome.ts`) are not used by the arena page or results locking.
-- `expireStaleDuelInvites` has no scheduled caller. Expired invites are still hidden and cannot be accepted.
+`GET /api/cron/duels` (bearer `CRON_SECRET`) expires unanswered invites and locks ended duels. Scheduling is deployment config, for example in `vercel.json`:
+
+```json
+{ "crons": [{ "path": "/api/cron/duels", "schedule": "15 0 * * *" }] }
+```
+
+Locking follows `duel-outcome.ts`: the side with fewer seconds loses, a forfeit always loses, and hours are not capped at the target. The cron awards no trophies or coins. The challenge page shows the margin, daily pace and verdict.

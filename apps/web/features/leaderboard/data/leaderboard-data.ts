@@ -45,6 +45,7 @@ export type {
 };
 
 export interface RawChallengePayload {
+   duel?: { id: string } | null;
    id: string;
    title: string;
    description?: string | null;
@@ -596,6 +597,7 @@ async function getCachedChallengeScoreboardPayload(challengeId: string) {
          const challenge = await prisma.challenge.findFirst({
             where: { id: challengeId, isDeleted: false },
             include: {
+               duel: { select: { id: true } },
                teams: {
                   where: { isDeleted: false },
                   orderBy: { sortOrder: "asc" },
@@ -746,10 +748,12 @@ export async function getChallengeScoreboard(
 
    // Use the lock-time cap snapshot when persisted; fall back to effective settings
    // (default true) so already-ended challenges are also capped unless explicitly locked false.
-   const capChallengeHoursAtTarget = resolveScoreboardCapChallengeHoursAtTarget(
-      challenge,
-      settings.capChallengeHoursAtTarget
-   );
+   const capChallengeHoursAtTarget = challenge.duel
+      ? false
+      : resolveScoreboardCapChallengeHoursAtTarget(
+           challenge,
+           settings.capChallengeHoursAtTarget
+        );
 
    return buildScoreboardViewModel(challenge, currentUserId, new Date(), {
       maxCountedDailyStudySeconds,

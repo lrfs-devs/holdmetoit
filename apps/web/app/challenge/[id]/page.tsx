@@ -1,3 +1,5 @@
+import { getDuelArena } from "@/features/duels/data/duel-arena";
+import { DuelPanel } from "@/features/duels/presentation/duel-panel";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -153,20 +155,32 @@ export default async function ChallengePage({
       ? Math.max(1, parseInt(query.page, 10) || 1)
       : 1;
 
+   const duelArena = await getDuelArena(challenge.id).catch((error) => {
+      logError(logEvents.appError, {
+         scope: "challenge.duel",
+         context: { challengeId: id },
+         error,
+      });
+      return null;
+   });
+
    return (
-      <ChallengeView
-         challenge={challenge}
-         initialTab={initialTab}
-         isAdmin={isAdmin}
-         initialLeaderboardViewMode={initialLeaderboardViewMode}
-         initialLeaderboardDay={query.day ?? query.date}
-         initialRosterSearch={initialRosterSearch}
-         initialRosterTeamFilter={initialRosterTeamFilter}
-         initialRosterPage={initialRosterPage}
-         isBettingEnabled={isBettingEnabled}
-         isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
-         challengeFeedbackForm={challengeFeedbackForm}
-         currentUserId={session?.user?.id ?? null}
-      />
+      <>
+         {duelArena ? <DuelPanel arena={duelArena} /> : null}
+         <ChallengeView
+            challenge={challenge}
+            initialTab={initialTab}
+            isAdmin={isAdmin}
+            initialLeaderboardViewMode={initialLeaderboardViewMode}
+            initialLeaderboardDay={query.day ?? query.date}
+            initialRosterSearch={initialRosterSearch}
+            initialRosterTeamFilter={initialRosterTeamFilter}
+            initialRosterPage={initialRosterPage}
+            isBettingEnabled={isBettingEnabled}
+            isGlobalLeaderboardEnabled={isGlobalLeaderboardEnabled}
+            challengeFeedbackForm={challengeFeedbackForm}
+            currentUserId={session?.user?.id ?? null}
+         />
+      </>
    );
 }
