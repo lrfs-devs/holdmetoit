@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-24 (Christmas Home)\
+> **Last Updated:** 2026-12-24 (Wrapped playback isolation)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -15,6 +15,7 @@ Yearly Wrapped Phases 1–5 match the production branch ([PR #343](https://githu
 
 | Milestone                           | Status                                                                                                                                    |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Wrapped playback isolation          | Shared finale frame and seasonal artwork reviewed locally at 360px and 1366px. Session masking review pending.                            |
 | Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                       |
 | Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Revision 1 published. Keep the flag disabled.                                      |
 | Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore. |
@@ -178,6 +179,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
+> Review the local Wrapped diff and validate session masking with synthetic data before requesting approval to push. The release teammate owns configuration and deployment.
+>
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
 > Keep yearly_wrapped_v1 disabled until separately authorized. The release teammate owns deployment, countdown and flags. Verify live Discord portraits in playback and PNGs, physical phone controls and audio on a targeted account before broad enablement. The flag respects the UTC release time.
@@ -198,6 +201,13 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-24 - Wrapped playback isolation
+
+- The authorized closing replaces the progress bar and count with an unnumbered envelope. Opening it reveals the letter and pixel art on the seasonal Wrapped backdrop. Keep recipient settings and copy outside Git.
+
+- Isolated transient content from story payloads, previews, events and downloads. Added owner rechecks and synthetic browser coverage.
+- Web typecheck, focused lint, production build and 3,597 tests passed. Eight PostgreSQL tests skipped without a disposable target. All 13 synthetic Edge cases passed across runs, including identical 360px screenshots on denial. Server configuration keys were absent from static client assets. Live session recording and physical devices remain unverified.
 
 ### 2026-12-24 - Christmas Home
 
@@ -224,13 +234,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - Edge passed Home → download → cross-session dismissal → Profile replay → flag rollback and visitor isolation at 360×640 and 1366×768 on disposable PostgreSQL. The synthetic gallery passed all 15 scenes at those sizes plus 1920×1080 and 683×384.
 - All ten standalone tests passed. Compared every scene with its PNG at both widths and verified 1080×1920 downloads. Added failed portrait and anonymous peer comparisons for opening, teammates, buddies and finale. Pause, replay, retry, mute, visibility, silent fallback and interrupted saves passed. No player changes needed.
 - Before release, sign in through live Discord and confirm current owner and eligible peer portraits in playback and PNGs. Check control edges on a physical phone and listen through headphones and phone speakers for balance, transitions and resume behavior.
-
-### 2026-12-22 - R2 data and privacy
-
-- Changed the 2026 launch to December 24 at 00:00 UTC (05:30 IST). Kept the January 7 IST Home expiry. Reject stale drafts and regenerate with the current builder.
-- Verified the export checksum and restored it locally for SELECT-only access. Independent SQL, manifest and disposable draft agreed on 49 owners and 28,678,303 seconds through December 11 UTC. All 1,163 positive member-days matched individually. Verified the stored launch and validated without publishing.
-- Used the documented schema baseline plus the actual Wrapped migration after an older migration required a missing study_logs_v2 relation on an empty database. Full migration replay remains unverified.
-- Web typecheck, targeted lint, production build and all 3,584 tests passed with no skips. Eight PostgreSQL cases covered the stored timestamp, denial at the old launch and immediately before UTC midnight, access at midnight, account changes, revoked rosters and missing peers. Synthetic cases covered ties and sparse histories.
 
 Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 

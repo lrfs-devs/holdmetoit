@@ -21,7 +21,12 @@ function editionNow() {
 
 // Request-local only. A failed flag lookup must never enable a story.
 export async function withOwner<T>(
-   read: (userId: string, now: Date, expires: string) => Promise<ReadResult<T>>
+   read: (
+      userId: string,
+      now: Date,
+      expires: string,
+      discordId: string | null
+   ) => Promise<ReadResult<T>>
 ): Promise<ReadResult<T>> {
    try {
       const session = await auth();
@@ -35,7 +40,12 @@ export async function withOwner<T>(
          }))
       )
          return { kind: "unavailable" };
-      return await read(userId, editionNow(), session.expires);
+      return await read(
+         userId,
+         editionNow(),
+         session.expires,
+         session.user.discordId
+      );
    } catch {
       return { kind: "retry" };
    }

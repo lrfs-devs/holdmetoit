@@ -6,6 +6,7 @@ import { YearlyWrappedPlayer } from "../presentation/yearly-wrapped-player";
 createRoot(document.getElementById("gallery")!).render(
    <YearlyWrappedPlayer
       year={2026}
+      closing={async () => (await fetch("/closing")).json()}
       load={async () => (await fetch("/fixture")).json()}
       checkSession={async () => (await fetch("/session")).json()}
    />

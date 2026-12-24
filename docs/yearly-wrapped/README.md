@@ -285,6 +285,18 @@ Use the existing private launcher to supply the production reads. The browser ga
 
 `download-scene.ts` copies only the visible SVG, removes measurement probes and descriptions, resolves theme colors and embeds local Outfit faces. Only inline PNG data is allowed for portraits. External images and HTML are rejected. A wide card produces 1920×1080 and a narrow card produces 1080×1350. A failed rasterization gets one half-size attempt. The browser downloads a local Blob such as `holdmetoit-2026-08-comeback.png`. Object URLs are revoked. There is no upload, share endpoint, download history, migration or role override. Play resumes from the paused position. Local copies already saved remain with the member after revocation.
 
+### Transient playback content
+
+After authorization, the progress bar and scene count give way to a sealed envelope. Opening it reveals the letter without adding a numbered scene. The closing keeps the finale's dimensions and `SceneBackdrop`. The letter scrolls inside the frame, with the illustration above the text in portrait and beside it in landscape. Snow falls behind the letter and stays still with reduced motion. Only the regular scene SVG can be downloaded.
+
+Only Home and Profile opt in for 2026. The standalone route and gallery have no production reader. The player calls a separate Server Action after the regular finale has been visible for 8.5 seconds. The launcher account can only veto a stale tab. The action requires a live Auth.js session, the existing flag, exact server-side Discord identity and a readable published snapshot at real server time. A denial, missing configuration or failed request leaves the regular finale in place. No new database fields or snapshot changes are needed.
+
+The release operator owns the two server-only settings. Use a canonical decimal Discord ID and multiline plain text with a nonempty first line and a separate last nonblank line. Literal backslash-n and real line breaks are supported. Never include values in fixtures, logs, screenshots or client configuration.
+
+Keep this content outside scene composition, events, downloads and persistence. The client rechecks the launcher account before display and every 15 seconds while visible. Session shielding discards the text. Renewal must complete within 20 seconds of the prior check or before expiry, whichever comes first. Keep the dialog masking and Next action request and Flight response exclusions in LogRocket. Verify them with synthetic data before rollout. Back restores the finale, Next requests fresh access and Replay restarts the standard sequence.
+
+Retire by removing the optional launcher callback, closing modules and player branch, then the extra session callback field and associated tests. The operator can disable access by withdrawing configuration. Existing archives need no migration.
+
 ### Browser verification with synthetic facts
 
 Run from the repository root. The gallery uses the existing Vite and Playwright tooling. It bundles only in memory and intercepts all browser requests, including the synthetic session and fixtures. It requires no server, database, publication or flag change.

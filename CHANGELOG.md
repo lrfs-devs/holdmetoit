@@ -7,6 +7,10 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-24
 
+### Yearly Wrapped playback isolation [internal]
+
+Added session revalidation and regression coverage for transient player content. The optional reveal sits outside numbered playback and respects reduced motion.
+
 ### Christmas on Home [user]
 
 Evergreen sprigs, ornaments and Christmas lights frame the Home greeting. Snow falls across the screen, fading softly over the text. Turn on reduced motion to keep the decorations still.

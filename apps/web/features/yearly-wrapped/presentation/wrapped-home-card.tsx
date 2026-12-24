@@ -50,7 +50,7 @@ export function WrappedHomeCard({
                   Revisit your highlights anytime in Profile → Wrapped.
                </p>
             </div>
-            <YearlyWrappedLauncher owner={owner} year={year} />
+            <YearlyWrappedLauncher allowClosing owner={owner} year={year} />
          </div>
          <button
             type="button"
