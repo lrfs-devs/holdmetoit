@@ -168,7 +168,9 @@ export function WrappedHomeCard({
                   </>
                )}
             </div>
-            {!locked && <YearlyWrappedLauncher owner={owner} year={year} />}
+            {!locked && (
+               <YearlyWrappedLauncher allowClosing owner={owner} year={year} />
+            )}
          </div>
          {!locked && (
             <button

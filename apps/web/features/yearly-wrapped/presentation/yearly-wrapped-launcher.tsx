@@ -55,7 +55,9 @@ async function load(year: number, owner: string) {
 export function YearlyWrappedLauncher({
    owner,
    year,
+   allowClosing = false,
 }: {
+   allowClosing?: boolean;
    owner: string;
    year: number;
 }) {
@@ -65,6 +67,10 @@ export function YearlyWrappedLauncher({
       return session.kind === "ready" && session.data.id === owner
          ? session.data.expiresAt
          : null;
+   }, [owner]);
+   const closing = useCallback(async () => {
+      const { readClosing } = await import("../api/closing.actions");
+      return readClosing(owner);
    }, [owner]);
    const loadMine = useCallback((year: number) => load(year, owner), [owner]);
    const refreshMine = useCallback(
@@ -77,6 +83,7 @@ export function YearlyWrappedLauncher({
          key={owner + ":" + year}
          year={year}
          load={loadMine}
+         closing={allowClosing && year === 2026 ? closing : undefined}
          refresh={refreshMine}
          checkSession={checkSession}
       />

@@ -69,9 +69,6 @@ export function SceneArtwork({
               progress(elapsed, 0, 200),
               scene.duration ? progress(scene.duration - elapsed, 0, 200) : 1
            );
-   const x = mobile ? 25 : 54,
-      y = mobile ? 30 : 54;
-   const id = "wrapped-glow-" + scene.id;
    return (
       <svg
          role="img"
@@ -84,6 +81,37 @@ export function SceneArtwork({
          style={{ fontVariantNumeric: "tabular-nums" }}
          xmlns="http://www.w3.org/2000/svg"
       >
+         <SceneBackdrop
+            mobile={mobile}
+            year={scene.year}
+            id={"wrapped-glow-" + scene.id}
+         />
+         <g opacity={opacity}>
+            {renderers[scene.templateVersion](
+               scene,
+               mobile,
+               elapsed ?? Infinity
+            )}
+         </g>
+      </svg>
+   );
+}
+
+export function SceneBackdrop({
+   mobile,
+   year,
+   id,
+}: {
+   mobile: boolean;
+   year: number;
+   id: string;
+}) {
+   const w = mobile ? 400 : 1200,
+      h = mobile ? 500 : 675;
+   const x = mobile ? 25 : 54,
+      y = mobile ? 30 : 54;
+   return (
+      <>
          <defs>
             <radialGradient id={id} cx="0" cy="0" r="1">
                <stop stopColor={gold} stopOpacity=".08" />
@@ -108,15 +136,8 @@ export function SceneArtwork({
             size={mobile ? 13 : 20}
             fill={muted}
          >
-            {scene.year + "   /   WRAPPED"}
+            {year + "   /   WRAPPED"}
          </Text>
-         <g opacity={opacity}>
-            {renderers[scene.templateVersion](
-               scene,
-               mobile,
-               elapsed ?? Infinity
-            )}
-         </g>
-      </svg>
+      </>
    );
 }
