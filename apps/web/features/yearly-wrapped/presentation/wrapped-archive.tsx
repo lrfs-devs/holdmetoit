@@ -83,7 +83,11 @@ function ArchiveYears({ owner }: { owner: string }) {
                         Through {date.format(new Date(entry.through))} UTC
                      </p>
                   </div>
-                  <YearlyWrappedLauncher owner={owner} year={entry.year} />
+                  <YearlyWrappedLauncher
+                     allowClosing
+                     owner={owner}
+                     year={entry.year}
+                  />
                </article>
             ))
          ) : (

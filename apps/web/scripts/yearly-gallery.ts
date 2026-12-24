@@ -53,7 +53,8 @@ export async function buildGallery() {
    return async function mount(
       page: Page,
       fixture: () => unknown,
-      session: () => number | null | Promise<number | null>
+      session: () => number | null | Promise<number | null>,
+      closing: () => string | null = () => null
    ) {
       await page.route("**/*", async (route) => {
          const url = new URL(route.request().url());
@@ -79,6 +80,8 @@ export async function buildGallery() {
                   contentType: "text/javascript",
                   body: js.code,
                });
+            case "/closing":
+               return route.fulfill({ json: closing() });
             case "/fixture":
                return route.fulfill({ json: fixture() });
             case "/session":

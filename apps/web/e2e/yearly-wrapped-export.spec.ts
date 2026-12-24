@@ -480,3 +480,122 @@ test("a failed refresh or redaction during encoding can never save a stale name"
    const anonymous = await save(page);
    expect(file.png === anonymous.png).toBe(true);
 });
+
+for (const width of [360, 1366]) {
+   test("isolated closing and return at " + width, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 360 ? 640 : 768 });
+      let valid = true,
+         reads = 0;
+      await mount(
+         page,
+         () => storyFixture("sparse"),
+         () => (valid ? Date.now() + 60000 : null),
+         () => {
+            reads++;
+            return (
+               "Fixture heading\n\n" +
+               "fixture text ".repeat(250) +
+               "\n\nFixture end"
+            );
+         }
+      );
+      await open(page);
+      for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+      await expect(page.getByText("6 / 6")).toBeVisible();
+      await expect(page.getByLabel("Save 9:16 story PNG")).toBeVisible();
+      expect(reads).toBe(0);
+      const frame = await page.locator("svg[data-scene]").boundingBox();
+      const article = page.getByRole("article");
+      const envelope = page.getByRole("button", { name: "Open letter" });
+      await expect(envelope).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("Fixture heading")).toHaveCount(0);
+      await expect(page.getByText("6 / 6")).toHaveCount(0);
+      await envelope.click();
+      const closing = article.locator("..");
+      expect(await closing.boundingBox()).toEqual(frame);
+      await expect(article.getByRole("heading")).toBeInViewport();
+      await expect(page.getByText("Secret letter")).toBeVisible();
+      await expect(page.getByLabel(/Save .*PNG/)).toHaveCount(0);
+      await expect(page.locator("svg[data-scene]")).toHaveCount(0);
+      expect(
+         await article.evaluate(
+            (el) =>
+               el.scrollWidth === el.clientWidth &&
+               el.scrollHeight > el.clientHeight &&
+               el.parentElement?.getAnimations({ subtree: true }).length === 0
+         )
+      ).toBe(true);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const flake = closing.locator("i").first();
+      const initialY = await flake.evaluate(
+         (el) => el.getBoundingClientRect().y
+      );
+      await expect
+         .poll(() => flake.evaluate((el) => el.getBoundingClientRect().y))
+         .toBeGreaterThan(initialY);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.keyboard.press("End");
+      await expect(page.getByText("Fixture end")).toBeInViewport();
+      await page.evaluate(() => {
+         Object.defineProperty(document, "hidden", {
+            configurable: true,
+            value: true,
+         });
+         document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(article).toHaveCount(0);
+      await page.evaluate(() => {
+         Reflect.deleteProperty(document, "hidden");
+         document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(page.getByText("Fixture end")).toBeInViewport({
+         timeout: 3000,
+      });
+      expect(reads).toBe(2);
+      await page.keyboard.press("ArrowLeft");
+      await expect(
+         page.getByRole("group", { name: "Story controls" })
+      ).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await envelope.click();
+      await expect(article).toBeVisible();
+      await page.getByLabel("Previous scene").click();
+      await expect(page.getByText("6 / 6")).toBeVisible();
+      await expect(page.getByLabel("Save 9:16 story PNG")).toBeInViewport();
+      await page.getByLabel("Next scene").click();
+      await expect(envelope).toBeVisible();
+      await page.getByText("Replay").click();
+      await expect(page.getByText("1 / 6")).toBeVisible();
+      await expect(article).toHaveCount(0);
+      for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+      await envelope.click({ timeout: 15000 });
+      await expect(article).toBeVisible();
+      valid = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(page.getByText("This story is unavailable.")).toBeVisible();
+      await expect(article).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+   });
+}
+
+test("denial preserves the complete finale and controls", async ({ page }) => {
+   await page.setViewportSize({ width: 360, height: 640 });
+   await mount(
+      page,
+      () => storyFixture("sparse"),
+      () => Date.now() + 60000
+   );
+   await open(page);
+   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+   const dialog = page.getByRole("dialog");
+   await expect(page.getByText("6 / 6")).toBeVisible();
+   const denied = page.waitForResponse("**/closing");
+   const before = await dialog.screenshot();
+   expect(await (await denied).json()).toBeNull();
+   await expect(page.getByLabel("Save 9:16 story PNG")).toBeVisible();
+   expect((await dialog.screenshot()).equals(before)).toBe(true);
+   await page.getByText("Replay").click();
+   await expect(page.getByText("1 / 6")).toBeVisible();
+});

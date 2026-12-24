@@ -1,5 +1,6 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
+import { Closing, useClosing } from "./closing";
 import { StoryCard } from "./scenes/story-card";
 import { StoryDialog } from "./story-dialog";
 import Link from "next/link";
@@ -36,6 +37,7 @@ import { type PlayerEvent, useStoryPlayer } from "./use-story-player";
 import styles from "./player.module.css";
 
 export type Props = {
+   closing?: () => Promise<string | null>;
    year: number;
    load: (year: number) => Promise<ReadResult<StoryPayload>>;
    refresh?: (year: number) => Promise<ReadResult<StoryPayload>>;
@@ -69,6 +71,7 @@ export type Sound = { audio: ReturnType<typeof useWrappedAudio> };
 export function PrivateStory({
    year,
    load,
+   closing,
    refresh = load,
    checkSession,
    onEvent,
@@ -197,6 +200,7 @@ export function PrivateStory({
             )}
             <div ref={playback} hidden={shield}>
                <Playback
+                  closing={closing}
                   edition={result.data}
                   access={{
                      shield,
@@ -255,11 +259,12 @@ export function PrivateStory({
 }
 
 function Playback({
+   closing,
    edition,
    access,
    onEvent,
    audio,
-}: Pick<Props, "onEvent"> &
+}: Pick<Props, "onEvent" | "closing"> &
    Sound & { edition: Edition; access: ExportAccess }) {
    const mobile = useMedia("(max-width: 767px)");
    const reduced = useMedia("(prefers-reduced-motion: reduce)");
@@ -277,11 +282,22 @@ function Playback({
    const pending = status === "pending";
    const soundLabel = audio.muted ? "Unmute sound" : "Mute sound";
 
-   const previous = () => dispatch({ type: "seek", by: -1 });
-   const next = () => dispatch({ type: "seek", by: 1 });
+   const ending = useClosing(
+      finished && !access.shield && !pending ? closing : undefined,
+      visit,
+      access.checkSession
+   );
+   const previous = () => {
+      if (ending.message) ending.back();
+      else dispatch({ type: "seek", by: -1 });
+   };
+   const next = () => {
+      if (ending.returned) ending.reopen();
+      else dispatch({ type: "seek", by: 1 });
+   };
    const toggle = () =>
       !pending && dispatch({ type: finished ? "replay" : "toggle" });
-   function keyboard(event: KeyboardEvent) {
+   function keyboard(event: KeyboardEvent<HTMLDivElement>) {
       if (
          event.altKey ||
          event.ctrlKey ||
@@ -294,9 +310,11 @@ function Playback({
          "button,a,input,select,textarea,[contenteditable]"
       );
       if (control && (!control.matches("button") || event.key === " ")) return;
-      if (event.key === "ArrowLeft") previous();
-      else if (event.key === "ArrowRight") next();
-      else if (event.key === " " && !event.repeat) toggle();
+      if (event.key === "ArrowLeft") {
+         if (ending.message) event.currentTarget.focus({ preventScroll: true });
+         previous();
+      } else if (event.key === "ArrowRight") next();
+      else if (event.key === " " && !event.repeat && !ending.message) toggle();
       else return;
       event.preventDefault();
    }
@@ -313,25 +331,31 @@ function Playback({
       >
          <div className={styles.bar}>
             <span>{scene.year} Wrapped</span>
-            <div className={styles.notice} role="status">
-               {pending ? (
-                  "Preparing image…"
-               ) : status === "saved" ? (
-                  "Download started"
-               ) : status === "failed" ? (
-                  <button
-                     onClick={() => {
-                        art.current?.parentElement?.focus({
-                           preventScroll: true,
-                        });
-                        void retry();
-                     }}
-                  >
-                     Couldn’t save · Retry
-                  </button>
-               ) : null}
-            </div>
-            <span className={styles.steps} aria-hidden="true">
+            {!ending.message && (
+               <div className={styles.notice} role="status">
+                  {pending ? (
+                     "Preparing image…"
+                  ) : status === "saved" ? (
+                     "Download started"
+                  ) : status === "failed" ? (
+                     <button
+                        onClick={() => {
+                           art.current?.parentElement?.focus({
+                              preventScroll: true,
+                           });
+                           void retry();
+                        }}
+                     >
+                        Couldn’t save · Retry
+                     </button>
+                  ) : null}
+               </div>
+            )}
+            <span
+               className={styles.steps}
+               aria-hidden="true"
+               style={ending.message ? { visibility: "hidden" } : undefined}
+            >
                {scenes.map((s, i) => (
                   <span key={s.id}>
                      <i
@@ -346,7 +370,9 @@ function Playback({
                ))}
             </span>
             <span>
-               {index + 1} / {scenes.length}
+               {ending.message
+                  ? "Secret letter"
+                  : `${index + 1} / ${scenes.length}`}
             </span>
             <button
                className={styles.close}
@@ -356,29 +382,44 @@ function Playback({
             >
                {audio.muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
             </button>
-            <button
-               className={styles.close}
-               aria-label="Save PNG"
-               title="Save PNG"
-               aria-disabled={pending}
-               onClick={() => void save()}
-            >
-               <Download size={19} />
-            </button>
+            {!ending.message && (
+               <button
+                  className={styles.close}
+                  aria-label="Save PNG"
+                  title="Save PNG"
+                  aria-disabled={pending}
+                  onClick={() => void save()}
+               >
+                  <Download size={19} />
+               </button>
+            )}
             <Close />
          </div>
-         <div role="status" aria-atomic="true" className="sr-only">
-            {index + 1} of {scenes.length}. {scene.summary}
-         </div>
-         <div ref={art} className={styles.art} aria-hidden="true">
-            <SceneArtwork
-               key={scene.id}
-               scene={scene}
+         {ending.message ? (
+            <Closing
+               message={ending.message}
+               opened={ending.opened}
+               open={ending.open}
+               scroll={ending.scroll}
+               year={scene.year}
                mobile={mobile}
-               elapsed={elapsed}
             />
-            {scene.id === "finale" && <StoryCard s={scene} />}
-         </div>
+         ) : (
+            <>
+               <div role="status" aria-atomic="true" className="sr-only">
+                  {index + 1} of {scenes.length}. {scene.summary}
+               </div>
+               <div ref={art} className={styles.art} aria-hidden="true">
+                  <SceneArtwork
+                     key={scene.id}
+                     scene={scene}
+                     mobile={mobile}
+                     elapsed={elapsed}
+                  />
+                  {scene.id === "finale" && <StoryCard s={scene} />}
+               </div>
+            </>
+         )}
          <div className={styles.controls}>
             <button
                onClick={previous}
@@ -396,12 +437,13 @@ function Playback({
                <Icon size={18} />
                {label}
             </button>
-            {!finished ? (
+            {!finished || ending.returned ? (
                <button onClick={next} aria-label={"Next scene"}>
                   Next
                   <ArrowRight size={20} />
                </button>
-            ) : (
+            ) : null}
+            {finished && !ending.message && (
                <button
                   aria-label="Save 9:16 story PNG"
                   title="Save 9:16 story PNG"

@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-23 (Wrapped disclosure setting + Home countdown)\
+> **Last Updated:** 2026-12-24 (Wrapped playback isolation)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -15,6 +15,7 @@ Yearly Wrapped Phases 1–5 match the production branch ([PR #343](https://githu
 
 | Milestone                           | Status                                                                                                                                    |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Wrapped playback isolation          | Tab return resumes the closing sequence after fresh authorization. Session masking review pending.                                        |
 | Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                       |
 | Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Revision 1 published. Keep the flag disabled.                                      |
 | Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore. |
@@ -178,6 +179,8 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
+> Review [PR #360](https://github.com/lrfs-devs/holdmetoit/pull/360) on a physical phone with synthetic content. Switch apps during the finale and mid-scroll, then confirm the reading position returns only after authorization. Verify production configuration and session replay masking before rollout.
+>
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization. Disclosure timing is now runtime-controllable without an edition-row edit via DevBoard → Platform Settings → **Wrapped Disclosure time** (2026-12-23, branch `cc/the-yearly-wrapped-feature-uses`); the PR #343 release gate above is otherwise unchanged.
@@ -200,13 +203,20 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### 2026-12-24 - Wrapped playback isolation
+
+- Preserved elapsed visible time and reading position across tab switches. The player still discards private text while hidden.
+- Integrated the Home countdown from dev. Keep the launcher hidden while locked and keep personalized content outside Git.
+
+- Isolated transient content from story payloads, previews, events and downloads. Added owner rechecks and synthetic browser coverage.
+- Restored keyboard focus on Back. Edge simulated tab return and keyboard navigation passed at 360px and 1366px. Web typecheck, production build and 3,607 tests passed with a 30-second test timeout. Eight database tests skipped. Live recording and physical devices remain unverified.
+
 ### 2026-12-23 - Runtime Wrapped disclosure time setting
 
 - Added a nullable global `wrappedDisclosureAt` override to Platform Settings (`YptCronSettings`, DevBoard → Platform Settings, field title "Wrapped Disclosure time"). The Wrapped read gate (`releaseGate` in `features/yearly-wrapped/data/edition.repository.ts`) hides all Wrapped reads while a future override is set and reveals once it is reached; empty/null keeps the edition's own `releaseAt` schedule. The override never mutates the immutable edition row or its evidence digest and does not bypass the `yearly_wrapped_v1` flag, `PUBLISHED` state, owner/session or evidence checks; settings lookup failures fail open to the edition schedule.
-- Migration `20261223000000_add_wrapped_disclosure_setting`; wired through Zod/resolver/types/repository audit + field reset and a UTC `datetime-local` admin field. Added domain + panel test coverage. Web typecheck, full `vitest run` (3,576 passed; 8 PostgreSQL cases skipped without `WRAPPED_TEST_URL`) and `next build` (with placeholder build-time DB env) are green. Not yet merged or PR'd; production migration, publication and rollout remain separately authorized.
+- Migration `20261223000000_add_wrapped_disclosure_setting`; wired through Zod/resolver/types/repository audit + field reset and a UTC `datetime-local` admin field. Added domain + panel test coverage. Web typecheck, full `vitest run` (3,576 passed; 8 PostgreSQL cases skipped without `WRAPPED_TEST_URL`) and `next build` (with placeholder build-time DB env) are green. Integrated into dev. Production migration, publication and rollout remain separately authorized.
 - Added the countdown-only Home state: `myWrappedPromotionEntry()` / `promotionStatus()` return `{ year, locked, unlocksAt }` (effective override ?? releaseAt); the locked Home card ticks `Unlocks in Nd HH:MM:SS` via pure `domain/release-countdown.ts`, hides Play + dismiss, and `router.refresh()` revalidates at zero/on resume. `promotionYear()` / `myWrappedPromotionYear()` stay released-only for the lifecycle test; archive/player remain gated. Full suite 3,581 passed (8 PG skipped), typecheck and build green; no new migration.
 
-### 2026-12-23 - R4 dependency audit
 ### 2026-12-24 - Christmas Home
 
 - Two staggered snowfall layers cover Home, dimmed over content. Added baubles to the sprigs and hanging ornaments in wide margins. Created christmas_home_v1 as GLOBAL using the system seed creator convention and verified the audit entry. Wrapped unchanged.
@@ -225,20 +235,6 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 - Edge passed 38/38 in one run without retries, including all 12 Wrapped cases and both previously intermittent Weekly flows at 360px. No fix applied. The protected preview was inaccessible through the connected Vercel account. Production unchanged.
 
 - Scoped the mysql2 3.25.0 override to Prisma 7.10.1 for GHSA-f763-mv98-7rv9. Production audit reports zero vulnerabilities. Prisma validation and client generation passed. Recheck the override when upgrading Prisma.
-
-### 2026-12-22 - R3 playback and exports
-
-- Web typecheck, focused ESLint and production build passed. Two cockpit tests timed out at five seconds on the first run. All 3,584 tests passed on rerun with four workers and a 30-second timeout, including eight PostgreSQL cases.
-- Edge passed Home → download → cross-session dismissal → Profile replay → flag rollback and visitor isolation at 360×640 and 1366×768 on disposable PostgreSQL. The synthetic gallery passed all 15 scenes at those sizes plus 1920×1080 and 683×384.
-- All ten standalone tests passed. Compared every scene with its PNG at both widths and verified 1080×1920 downloads. Added failed portrait and anonymous peer comparisons for opening, teammates, buddies and finale. Pause, replay, retry, mute, visibility, silent fallback and interrupted saves passed. No player changes needed.
-- Before release, sign in through live Discord and confirm current owner and eligible peer portraits in playback and PNGs. Check control edges on a physical phone and listen through headphones and phone speakers for balance, transitions and resume behavior.
-
-### 2026-12-22 - R2 data and privacy
-
-- Changed the 2026 launch to December 24 at 00:00 UTC (05:30 IST). Kept the January 7 IST Home expiry. Reject stale drafts and regenerate with the current builder.
-- Verified the export checksum and restored it locally for SELECT-only access. Independent SQL, manifest and disposable draft agreed on 49 owners and 28,678,303 seconds through December 11 UTC. All 1,163 positive member-days matched individually. Verified the stored launch and validated without publishing.
-- Used the documented schema baseline plus the actual Wrapped migration after an older migration required a missing study_logs_v2 relation on an empty database. Full migration replay remains unverified.
-- Web typecheck, targeted lint, production build and all 3,584 tests passed with no skips. Eight PostgreSQL cases covered the stored timestamp, denial at the old launch and immediately before UTC midnight, access at midnight, account changes, revoked rosters and missing peers. Synthetic cases covered ties and sparse histories.
 
 Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 

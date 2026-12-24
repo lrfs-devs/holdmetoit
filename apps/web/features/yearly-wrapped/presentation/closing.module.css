@@ -1,0 +1,236 @@
+.paper {
+   --color-berry: #fa4954;
+   --color-crimson: #bb273d;
+   --color-cream: #fff1d4;
+   --color-ink: #2c1715;
+   --color-blush: #f88b85;
+   --color-coal: #202027;
+   --color-rim: #898493;
+   --color-ginger: #ffad51;
+   --color-stripe: #df6d29;
+   --color-fruit: #ff8212;
+   --color-leaf: #86bd6b;
+   position: relative;
+   container-type: size;
+   font-family: var(--font-display), system-ui, sans-serif;
+   color: var(--color-text-primary);
+}
+.backdrop,
+.snow {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   pointer-events: none;
+}
+.invite {
+   position: absolute;
+   inset: 12% 0 2%;
+   display: grid;
+   place-items: center;
+}
+.invite button.envelope {
+   background: transparent;
+   flex-direction: column;
+   gap: 4cqh;
+   font:
+      700 clamp(20px, 6cqh, 42px)/1.12 var(--font-display),
+      sans-serif;
+   text-wrap: balance;
+   color: var(--color-text-primary);
+   border-radius: 16px;
+   padding: 2cqh;
+}
+.invite button.envelope:enabled:hover {
+   background: transparent;
+   color: var(--color-text-primary);
+}
+.envelope svg {
+   width: min(52cqw, 50cqh);
+}
+.envelope strong {
+   background: var(--color-action-brand-hover);
+   color: var(--color-action-brand-text);
+   padding: 0.85em 1.6em;
+   border-radius: 100px;
+   font-size: clamp(15px, 3cqh, 19px);
+}
+.envelope:hover strong {
+   background: var(--color-text-primary);
+}
+.invite button.envelope:focus-visible {
+   outline: none;
+}
+.envelope:focus-visible strong {
+   outline: 2px solid var(--color-border-focus);
+   outline-offset: 4px;
+}
+.scroll {
+   position: absolute;
+   inset: 14% 0 0;
+   overflow: auto;
+   overscroll-behavior: contain;
+   scrollbar-width: thin;
+   scrollbar-color: var(--color-border-strong) transparent;
+   display: flex;
+   outline: none;
+}
+.paper:has(.scroll:focus-visible) {
+   outline: 2px solid var(--color-border-focus);
+   outline-offset: 3px;
+}
+.letter {
+   margin: auto;
+   width: 100%;
+   display: grid;
+   align-items: center;
+   grid-template-columns: 38% 1fr;
+   gap: 5%;
+   padding: 1cqw 5cqw 3cqw;
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.letter header {
+   align-self: start;
+   position: sticky;
+   top: 0;
+   text-align: center;
+   height: 78cqh;
+   display: grid;
+   align-content: center;
+}
+.cats {
+   display: block;
+   width: 91%;
+   margin: 0 auto 1.5cqw;
+}
+.letter h2 {
+   font-size: 4cqw;
+   line-height: 1.05;
+   font-weight: 800;
+   letter-spacing: -0.025em;
+   text-wrap: balance;
+   color: var(--color-action-brand-hover);
+}
+.note {
+   font-size: clamp(16px, 1.6cqw, 24px);
+   line-height: 1.32;
+   font-weight: 450;
+}
+.note p {
+   margin: 0 0 0.64em;
+}
+.note p:first-child {
+   font-weight: 700;
+   font-size: 1.25em;
+}
+.signature {
+   color: var(--color-action-brand-hover);
+   font-weight: 650;
+   font-size: 1.2em;
+   text-align: right;
+   font-style: italic;
+}
+.signature span {
+   display: block;
+   font-size: 0.82em;
+   font-weight: 500;
+}
+.snow {
+   overflow: hidden;
+   mask-image: linear-gradient(
+      to right,
+      black 0%,
+      #fff8 35%,
+      #fff4 55% 91%,
+      black
+   );
+}
+.snow i {
+   position: absolute;
+   top: var(--rest);
+   width: 3px;
+   height: 3px;
+   background: var(--color-text-primary);
+   border-radius: 50%;
+   opacity: 0.55;
+}
+.snow i:nth-child(3n) {
+   width: 5px;
+   height: 5px;
+   opacity: 0.45;
+}
+.snow i:nth-child(4n) {
+   width: 2px;
+   height: 2px;
+   opacity: 0.8;
+}
+@container (aspect-ratio < 1) {
+   .scroll {
+      inset: 10% 0 0;
+   }
+   .letter {
+      display: block;
+      padding: 2cqw 6cqw 7cqw;
+   }
+   .letter header {
+      position: static;
+      height: auto;
+      margin-bottom: 5cqw;
+   }
+   .letter h2 {
+      font-size: 7.3cqw;
+   }
+   .cats {
+      width: 66%;
+      margin-bottom: 3cqw;
+   }
+   .note {
+      font-size: clamp(16px, 4.3cqw, 22px);
+      line-height: 1.45;
+   }
+   .snow {
+      mask-image: linear-gradient(to right, black, #fff5 16% 84%, black);
+   }
+}
+@media (prefers-reduced-motion: no-preference) {
+   .invite,
+   .letter {
+      animation: arrive 500ms ease-out both;
+   }
+   .envelope svg {
+      animation: float 2.4s ease-in-out infinite alternate;
+   }
+   .snow i {
+      top: -6px;
+      animation-name: fall;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+   }
+}
+@keyframes float {
+   to {
+      transform: translateY(-1.6cqh) rotate(4deg);
+   }
+}
+@keyframes arrive {
+   from {
+      opacity: 0;
+   }
+}
+@keyframes fall {
+   from {
+      transform: translate(-1cqw, 0);
+   }
+   50% {
+      transform: translate(1cqw, 51cqh);
+   }
+   to {
+      transform: translate(-1cqw, 102cqh);
+   }
+}
+@media print {
+   .paper {
+      display: none;
+   }
+}
