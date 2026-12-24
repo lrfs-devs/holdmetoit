@@ -1,7 +1,7 @@
 import { auth } from "@/core/auth";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
-import { promotionYear } from "../data/edition.repository";
+import { promotionEntry, promotionYear } from "../data/edition.repository";
 import type { ReadResult } from "../domain/replay";
 
 // Only the disposable Playwright server can advance the edition calendar.
@@ -46,6 +46,16 @@ export async function myWrappedPromotionYear() {
    const result = await withOwner(async (id, now) => ({
       kind: "ready",
       data: await promotionYear(id, now),
+   }));
+   return result.kind === "ready" ? result.data : null;
+}
+
+// Full Home entry including the locked countdown state. Flag-off, anonymous
+// or failed reads resolve to null so the teaser stays hidden.
+export async function myWrappedPromotionEntry() {
+   const result = await withOwner(async (id, now) => ({
+      kind: "ready" as const,
+      data: await promotionEntry(id, now),
    }));
    return result.kind === "ready" ? result.data : null;
 }

@@ -1275,6 +1275,7 @@ model YptCronSettings {
   minWeeklyTargetSeconds      Int?
   maxWeeklyTargetSeconds      Int?
   capChallengeHoursAtTarget   Boolean?
+  wrappedDisclosureAt         DateTime?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt

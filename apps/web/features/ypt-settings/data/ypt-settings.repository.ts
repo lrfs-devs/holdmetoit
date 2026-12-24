@@ -310,6 +310,12 @@ export async function updateYptCronSettings(
                   data.capChallengeHoursAtTarget =
                      input.capChallengeHoursAtTarget;
                }
+               if (input.wrappedDisclosureAt !== undefined) {
+                  data.wrappedDisclosureAt =
+                     input.wrappedDisclosureAt === null
+                        ? null
+                        : new Date(input.wrappedDisclosureAt);
+               }
 
                const saved = await tx.yptCronSettings.upsert({
                   where: { id: YPT_CRON_SETTINGS_ID },
@@ -392,6 +398,8 @@ function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
          return { maxWeeklyTargetSeconds: null };
       case "capChallengeHoursAtTarget":
          return { capChallengeHoursAtTarget: null };
+      case "wrappedDisclosureAt":
+         return { wrappedDisclosureAt: null };
       default:
          throw new Error(`Unknown YPT setting field: ${String(field)}`);
    }

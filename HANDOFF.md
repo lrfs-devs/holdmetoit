@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-24 (Christmas Home)\
+> **Last Updated:** 2026-12-23 (Wrapped disclosure setting + Home countdown)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -180,6 +180,7 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 >
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
+> Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Production migration, publication and flag enablement require separate authorization. Disclosure timing is now runtime-controllable without an edition-row edit via DevBoard → Platform Settings → **Wrapped Disclosure time** (2026-12-23, branch `cc/the-yearly-wrapped-feature-uses`); the PR #343 release gate above is otherwise unchanged.
 > Keep yearly_wrapped_v1 disabled until separately authorized. The release teammate owns deployment, countdown and flags. Verify live Discord portraits in playback and PNGs, physical phone controls and audio on a targeted account before broad enablement. The flag respects the UTC release time.
 >
 > Keep preview private and exclude the player DOM from session replay capture. See the [operator guide](docs/yearly-wrapped/README.md). Use synthetic fixtures for development. Do not regenerate revision 1.
@@ -199,6 +200,13 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 ## 7. Session Changelog (Last 3–5 Sessions)
 
+### 2026-12-23 - Runtime Wrapped disclosure time setting
+
+- Added a nullable global `wrappedDisclosureAt` override to Platform Settings (`YptCronSettings`, DevBoard → Platform Settings, field title "Wrapped Disclosure time"). The Wrapped read gate (`releaseGate` in `features/yearly-wrapped/data/edition.repository.ts`) hides all Wrapped reads while a future override is set and reveals once it is reached; empty/null keeps the edition's own `releaseAt` schedule. The override never mutates the immutable edition row or its evidence digest and does not bypass the `yearly_wrapped_v1` flag, `PUBLISHED` state, owner/session or evidence checks; settings lookup failures fail open to the edition schedule.
+- Migration `20261223000000_add_wrapped_disclosure_setting`; wired through Zod/resolver/types/repository audit + field reset and a UTC `datetime-local` admin field. Added domain + panel test coverage. Web typecheck, full `vitest run` (3,576 passed; 8 PostgreSQL cases skipped without `WRAPPED_TEST_URL`) and `next build` (with placeholder build-time DB env) are green. Not yet merged or PR'd; production migration, publication and rollout remain separately authorized.
+- Added the countdown-only Home state: `myWrappedPromotionEntry()` / `promotionStatus()` return `{ year, locked, unlocksAt }` (effective override ?? releaseAt); the locked Home card ticks `Unlocks in Nd HH:MM:SS` via pure `domain/release-countdown.ts`, hides Play + dismiss, and `router.refresh()` revalidates at zero/on resume. `promotionYear()` / `myWrappedPromotionYear()` stay released-only for the lifecycle test; archive/player remain gated. Full suite 3,581 passed (8 PG skipped), typecheck and build green; no new migration.
+
+### 2026-12-23 - R4 dependency audit
 ### 2026-12-24 - Christmas Home
 
 - Two staggered snowfall layers cover Home, dimmed over content. Added baubles to the sprigs and hanging ornaments in wide margins. Created christmas_home_v1 as GLOBAL using the system seed creator convention and verified the audit entry. Wrapped unchanged.

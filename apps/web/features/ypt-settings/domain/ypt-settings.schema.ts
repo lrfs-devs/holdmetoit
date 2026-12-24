@@ -128,6 +128,7 @@ export const updateYptSettingsSchema = z
          .nullable()
          .optional(),
       capChallengeHoursAtTarget: z.boolean().nullable().optional(),
+      wrappedDisclosureAt: z.iso.datetime().nullable().optional(),
    })
    .refine(
       (data) => {
