@@ -10,6 +10,16 @@ Before publication, verify that the stored 2026 `releaseAt` equals `2026-12-24T0
 
 Phase 3 adds a private player at `/wrapped/2026`. Phase 4 adds optional audio and local PNG downloads to that player. Home and the owner’s Profile now share the same on-demand player. The Challenge Wrapped lifecycle is unchanged.
 
+## Runtime disclosure override
+
+The stored edition `releaseAt` stays the canonical, digest-protected artifact: do not edit the row in place (it invalidates the evidence digest and `assertEdition`). To shift when participants can actually open Wrapped without regenerating or editing the edition, a DEV admin can set **Wrapped Disclosure time** in DevBoard → Platform Settings (`YptCronSettings.wrappedDisclosureAt`, a single nullable UTC instant).
+
+- Empty / `null` (default): reads use the published edition's own `releaseAt <= now` schedule.
+- Future instant: every Wrapped read (archive list, story/player and Home promotion) stays hidden until that time, even if the edition `releaseAt` has passed — the supported way to delay a reveal.
+- Reached or past instant: an already-`PUBLISHED` edition is revealed immediately, including before its baked-in `releaseAt` — the supported way to advance a reveal.
+- The override replaces only the time comparison in the read gate (`releaseGate` in `features/yearly-wrapped/data/edition.repository.ts`). It does not bypass the `yearly_wrapped_v1` feature flag, `PUBLISHED` state, owner/session checks, snapshot evidence validation or the separate `homeUntil` Home promotion window. A settings lookup failure fails open to the built-in edition schedule.
+- Clearing the field (Reset or an empty save) returns to the edition schedule; the change is recorded in the existing Platform Settings audit log. This is a global setting (one Wrapped event per year), not per edition.
+
 ## Study rhythm, milestones and portrait export
 
 The player derives these details during composition from ordered, deduplicated UTC days in the private edition. Existing editions require no migration or regeneration for these changes. No additional reads or writes are needed for playback.
@@ -303,7 +313,7 @@ Set `WRAPPED_SCREENSHOTS` to a private output directory to save the fixture gall
 
 ## Home and Profile
 
-Home calls `myWrappedPromotionYear()` alongside cockpit data. Only an eligible year reaches the card. Failed eligibility reads return null. Dismissal hides the card immediately and restores it with a retry on a failed write. No challenge popup state or local storage is involved. The server checks published status, version, snapshot ownership, the half-open release interval and per-year dismissal.
+Home calls `myWrappedPromotionEntry()` alongside cockpit data, which returns `{ year, locked, unlocksAt }` or null; failed eligibility reads return null. Before disclosure the same **Your {year} in study** card is the countdown-only state: when the owner has a published edition but the effective disclosure instant (the Platform Settings `wrappedDisclosureAt` override, otherwise the edition `releaseAt`) is still future, `locked` is true and the card shows a live `Unlocks in Nd HH:MM:SS` timer instead of the Play launcher, with dismissal hidden. The client diffs local time against `unlocksAt`, ticks each second, and calls `router.refresh()` at zero and on tab resume; the server authoritatively swaps to Play only once the read gate opens, so a wrong device clock cannot start playback. The archive, player, downloads and locked-dismiss stay unavailable, and disabling `yearly_wrapped_v1` hides the teaser too. Once released the card behaves as before (`myWrappedPromotionYear()` still returns the released year for the lifecycle contract): dismissal hides it immediately and restores it with a retry on a failed write, no challenge popup state or local storage is involved, and the server checks published status, version, snapshot ownership, the half-open release interval and per-year dismissal.
 
 The canonical profile page checks ownership before evaluating the flag. `/profile?tab=wrapped` preserves the tab on username and ID redirects. History entries follow the query string. Non-owners land on Overview. The archive requests metadata only when mounted, formats UTC dates and keeps each year’s trigger mounted through replay. Opening a dialog starts the audio gesture and loads the story module. Closing discards the story and restores focus. Session changes invalidate entry points and the player rechecks access before display and export.
 

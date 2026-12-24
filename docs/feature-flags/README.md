@@ -307,6 +307,7 @@ until explicitly enabled.
 | `logrocket_v1`          | Master switch for LogRocket. When off, newly loaded tabs do not initialize the SDK, LogRocket wrapper calls are suppressed, and feedback submissions attach `logrocketSessionId: null`. An already-loaded tab keeps its current recording until reload because LogRocket 12 exposes no public shutdown API. Still production-only: even when enabled, development builds never initialize LogRocket.                                                                                                          |
 | `platform_form`         | Gates the admin feedback builder (`/admin/feedback`), the user feedback popup (`PlatformFeedbackGate`), and feedback response collection (`platform-feedback-response.actions.ts`) for both Platform and Challenge feedback forms.                                                                                                                                                                                                                                                                            |
 | `friends_system_v1`     | Gates `/friends` (locked state), the header Friends link, the Add Friend button, every friend-request action (`FEATURE_DISABLED`) and the Discord DMs, and the friends-only profile privacy rules (flag off restores the legacy profile). In a `TARGETED` rollout a request is only allowed to a recipient who also has the flag. Link previews stay public-fields-only regardless. See `docs/friends/README.md`.                                                                                             |
+| `christmas_home_v1`     | Home only (`/`) gets sprigs, lights, hanging ornaments and continuous full-screen CSS snow softened over the content. Reduced motion skips snow and forced colors hide all decorations.                                                                                                                                                                                                                                                                                                                       |
 
 The seed creates them as **DISABLED** (`npm run db:seed:flags`, also run by
 `prisma db seed`). Verify the locked UX, then roll out **TARGETED** (testers) →
@@ -315,3 +316,11 @@ The seed creates them as **DISABLED** (`npm run db:seed:flags`, also run by
 The upsert uses an empty `update: {}`, so re-running the seed never overwrites operator
 rollout changes. `createdBy` is the earliest `DEV`/`ADMIN` user, falling back to any user;
 only on a completely empty DB does it create a `seed-system-user`.
+
+For Christmas Home, a DEV can select **Feature Flags → Christmas Home** in
+`/devboard`. Check the greeting and Wrapped controls with a targeted account
+before going global (includes guests). Set **DISABLED** after Christmas.
+The next Home request omits the trim. There is no automatic expiry or change
+to Wrapped eligibility. To retire the code, remove the Home conditional and
+flag lookup, both `app/christmas-trim.*` files, the key, seed entry and Home
+flag test. No schema migration is needed.

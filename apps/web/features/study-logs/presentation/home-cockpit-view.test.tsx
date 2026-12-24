@@ -413,7 +413,11 @@ describe("HomeCockpitView", () => {
          createElement(HomeCockpitView, {
             utcDateKey: "2026-12-25",
             user: { id: "user-1", displayName: "Afnan" },
-            promotionYear: 2026,
+            promotionEntry: {
+               year: 2026,
+               locked: false,
+               unlocksAt: "2026-12-24T00:00:00.000Z",
+            },
             wrappedChallenge: mockChallenge,
          })
       );
