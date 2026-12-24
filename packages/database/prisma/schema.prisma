@@ -76,6 +76,8 @@ model User {
   platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
   friendshipsSent             Friendship[]          @relation("SentFriendships")
   friendshipsReceived         Friendship[]          @relation("ReceivedFriendships")
+  duelsSent                   Duel[]                @relation("DuelsSent")
+  duelsReceived               Duel[]                @relation("DuelsReceived")
 
   @@index([trophyBalance(sort: Desc)])
 }
@@ -165,6 +167,7 @@ model Challenge {
   rewardSettledAt  DateTime?
   isBettingEnabled Boolean         @default(true)
   wagers           Wager[]
+  duel             Duel?
 
   @@index([hostId])
   @@index([isDeleted, startAt])
@@ -1277,4 +1280,44 @@ model Friendship {
   @@unique([senderId, receiverId])
   @@index([receiverId, status])
   @@index([senderId, status])
+}
+
+enum DuelStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+/// A 1v1 duel invitation between two friends (#159). Accepting it creates the
+/// arena: a hostless TEAM_VS_TEAM `Challenge` with two single-member teams
+/// (Law L1). Constraints Prisma cannot express (CHECKs and the one-pending-
+/// invite-per-pair partial unique index) live in the migration SQL.
+model Duel {
+  id            String     @id @default(cuid())
+  challengerId  String
+  opponentId    String
+  status        DuelStatus @default(PENDING)
+  /// Optional custom name; the arena title defaults to "A vs B".
+  title         String?
+  /// Whole UTC days, 1-14 (study logs are per day).
+  durationDays  Int
+  /// Whole-duel target for EACH duelist, in seconds.
+  targetSeconds Int
+  /// Pending invites stop being acceptable at this instant.
+  expiresAt     DateTime
+  respondedAt   DateTime?
+  /// The arena, created when the invite is accepted.
+  challengeId   String?    @unique
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  challenger User       @relation("DuelsSent", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User       @relation("DuelsReceived", fields: [opponentId], references: [id], onDelete: Cascade)
+  challenge  Challenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+
+  @@index([opponentId, status])
+  @@index([challengerId, status])
+  @@index([status, expiresAt])
 }

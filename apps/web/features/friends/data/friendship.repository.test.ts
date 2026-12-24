@@ -73,6 +73,7 @@ const allowCreate: FriendshipDecision = {
 describe("Friendship repository", () => {
    beforeEach(() => {
       vi.clearAllMocks();
+      vi.spyOn(Math, "random").mockReturnValue(0);
    });
 
    describe("findFriendshipBetween", () => {
@@ -362,7 +363,7 @@ describe("Friendship repository", () => {
          expect(prisma.$transaction).toHaveBeenCalledTimes(2);
       });
 
-      it("gives up after 3 attempts and rethrows the last error", async () => {
+      it("gives up after 6 attempts and rethrows the last error", async () => {
          vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
          vi.mocked(prisma.friendship.create).mockRejectedValue(
             knownError("P2002")
@@ -371,7 +372,58 @@ describe("Friendship repository", () => {
          await expect(
             runFriendshipAction(pair, () => allowCreate)
          ).rejects.toMatchObject({ code: "P2002" });
-         expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+         expect(prisma.$transaction).toHaveBeenCalledTimes(6);
+      });
+
+      it.each([
+         [
+            "a conflict that only surfaces at COMMIT (P2039)",
+            () =>
+               new Prisma.PrismaClientKnownRequestError("commit failed", {
+                  code: "P2039",
+                  clientVersion: "test",
+                  meta: {
+                     driverAdapterError: {
+                        cause: {
+                           kind: "TransactionWriteConflict",
+                           originalCode: "40001",
+                        },
+                     },
+                  },
+               }),
+         ],
+         [
+            "an unwrapped driver adapter error",
+            () =>
+               Object.assign(new Error("adapter"), {
+                  name: "DriverAdapterError",
+                  cause: {
+                     kind: "TransactionWriteConflict",
+                     originalCode: "40001",
+                  },
+               }),
+         ],
+         [
+            "an aborted transaction after a swallowed conflict (25P02)",
+            () =>
+               new Prisma.PrismaClientKnownRequestError("aborted", {
+                  code: "P2039",
+                  clientVersion: "test",
+                  meta: {
+                     driverAdapterError: { cause: { originalCode: "25P02" } },
+                  },
+               }),
+         ],
+      ])("retries %s instead of failing the request", async (_label, make) => {
+         vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
+         vi.mocked(prisma.friendship.create)
+            .mockRejectedValueOnce(make())
+            .mockResolvedValueOnce({} as never);
+
+         await expect(
+            runFriendshipAction(pair, () => allowCreate)
+         ).resolves.toEqual(allowCreate);
+         expect(prisma.$transaction).toHaveBeenCalledTimes(2);
       });
 
       it("does not retry unrelated errors", async () => {

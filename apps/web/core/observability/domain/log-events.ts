@@ -74,6 +74,9 @@ export const logEvents = {
    friendNotificationSkipped: "friends.notification_skipped",
    friendNotificationFailed: "friends.notification_failed",
    friendNotificationTimedOut: "friends.notification_timed_out",
+   duelNotificationSkipped: "duels.notification_skipped",
+   duelNotificationFailed: "duels.notification_failed",
+   duelNotificationTimedOut: "duels.notification_timed_out",
 
    storageUploadFailed: "storage.upload_failed",
    storageCleanupSkipped: "storage.cleanup_skipped",
