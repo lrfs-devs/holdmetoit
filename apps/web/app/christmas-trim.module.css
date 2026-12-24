@@ -1,0 +1,107 @@
+/* Match the cockpit's max-w-4xl and px-4 without taking up layout space. */
+.trim {
+   position: relative;
+   height: 0;
+   max-width: 56rem;
+   margin-inline: auto;
+   pointer-events: none;
+   user-select: none;
+}
+
+.trim svg {
+   opacity: 0.8;
+   position: absolute;
+   top: 0.25rem;
+   left: 1rem;
+}
+
+.trim svg:last-of-type {
+   left: auto;
+   right: 1rem;
+   transform: scaleX(-1);
+}
+
+.trim .lights {
+   left: 50%;
+   transform: translateX(-50%);
+   width: min(15rem, 100% - 14rem);
+   height: 1.75rem;
+}
+
+.ornaments {
+   display: none;
+}
+
+/* Only use the side space when each gutter has room for the whole cluster. */
+@media (min-width: 70rem) {
+   .ornaments {
+      display: block;
+      position: absolute;
+      inset: -0.25rem -7rem auto;
+      opacity: 0.8;
+   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+   .snow {
+      position: fixed;
+      z-index: 1;
+      inset: 0;
+      overflow: hidden;
+      /* Soften flakes over the reading area without cutting them off. */
+      --edge: max(5%, 50% - 27rem);
+      mask-image: linear-gradient(
+         to right,
+         black,
+         rgb(0 0 0 / 48%) var(--edge),
+         rgb(0 0 0 / 48%) calc(100% - var(--edge)),
+         black
+      );
+   }
+
+   .snow::before,
+   .snow::after {
+      content: "";
+      position: absolute;
+      /* Stagger repeated flakes so they don't fall in horizontal rows. */
+      inset: calc(-320px - 10vw) 0 -10vw;
+      transform: skewY(8deg);
+      background:
+         radial-gradient(circle at 20% 8%, currentColor 1px, transparent 2px),
+         radial-gradient(
+            circle at 73% 34%,
+            currentColor 1.6px,
+            transparent 2.5px
+         ),
+         radial-gradient(
+            circle at 36% 66%,
+            currentColor 1.2px,
+            transparent 2px
+         ),
+         radial-gradient(circle at 85% 89%, currentColor 1px, transparent 2px);
+      background-size: 239px 320px;
+      opacity: 0.48;
+      animation: snowfall 13s linear infinite;
+   }
+
+   .snow::after {
+      transform: skewY(-11deg);
+      opacity: 0.3;
+      background-size: 317px 320px;
+      background-position: 97px 39px;
+      animation-duration: 21s;
+   }
+}
+
+/* Move one full tile so the loop has no visible reset. */
+@keyframes snowfall {
+   to {
+      translate: 0 320px;
+   }
+}
+
+@media (forced-colors: active) {
+   .trim {
+      display: none;
+   }
+}

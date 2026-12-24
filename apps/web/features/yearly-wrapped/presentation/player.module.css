@@ -1,0 +1,226 @@
+.overlay {
+   position: fixed;
+   inset: 0;
+   z-index: 150;
+   display: grid;
+   place-items: center;
+   overflow: auto;
+   background: var(--color-surface-page);
+   padding: 8px;
+   overscroll-behavior: contain;
+}
+.dialog {
+   width: 100%;
+   min-width: 0;
+   color: var(--color-text-primary);
+   outline: none;
+}
+.stage {
+   width: min(100%, 1520px, max(530px, (100dvh - 158px) * 16/9));
+   margin: auto;
+}
+.content {
+   outline: none;
+}
+.bar,
+.controls,
+.dialog button,
+.launch {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+}
+.bar {
+   font-size: 14px;
+   font-weight: 600;
+   justify-content: space-between;
+   font-variant-numeric: tabular-nums;
+   margin-bottom: 9px;
+}
+.steps {
+   display: flex;
+   flex: 1;
+   gap: 4px;
+   margin: 0 10px;
+}
+.steps span {
+   flex: 1;
+   height: 4px;
+   border-radius: 8px;
+   overflow: hidden;
+   background: var(--color-border-strong);
+}
+.steps i {
+   display: block;
+   height: 100%;
+   transform-origin: left;
+   background: var(--color-action-brand-hover);
+}
+.art,
+.message {
+   aspect-ratio: 16/9;
+   overflow: hidden;
+   border-radius: 24px;
+   box-shadow: 0 0 0 1px var(--color-border-default);
+}
+.controls {
+   margin-top: 16px;
+   gap: 16px;
+   flex-wrap: wrap;
+}
+.dialog button,
+.launch,
+.message a {
+   cursor: pointer;
+   min-height: 46px;
+   min-width: 46px;
+   border-radius: 100px;
+   padding: 0 19px;
+   font-size: 15px;
+   font-weight: 600;
+   background: var(--color-action-secondary);
+   color: var(--color-action-secondary-text);
+}
+.dialog .primary,
+.launch {
+   background: var(--color-action-primary);
+   color: var(--color-action-primary-text);
+   min-width: 112px;
+}
+.dialog .close {
+   padding: 0;
+   background: transparent;
+}
+.dialog button[aria-disabled="true"],
+.dialog button:disabled {
+   opacity: 0.45;
+   cursor: default;
+}
+.dialog button:enabled:hover,
+.launch:hover,
+.message a:hover {
+   background: var(--color-action-brand-hover);
+   color: var(--color-action-brand-text);
+}
+.dialog :is(button, a):focus-visible,
+.launch:focus-visible,
+.content:focus-visible .art {
+   outline: 2px solid var(--color-border-focus);
+   outline-offset: 3px;
+}
+.message {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   flex-direction: column;
+   background: var(--color-surface-primary);
+   gap: 16px;
+   padding: 24px;
+   text-align: center;
+   text-wrap: balance;
+}
+.message a {
+   display: grid;
+   place-items: center;
+}
+.message h2 {
+   font:
+      700 clamp(22px, 3vw, 40px) var(--font-display),
+      sans-serif;
+}
+.skeleton {
+   width: 62%;
+   height: 18%;
+   border-radius: 16px;
+   background: var(--color-surface-nested);
+}
+@media (prefers-reduced-motion: no-preference) {
+   .skeleton {
+      animation: loading 1s ease-in-out infinite alternate;
+   }
+}
+@keyframes loading {
+   to {
+      opacity: 0.35;
+   }
+}
+@media (max-width: 767px) {
+   .stage {
+      width: min(100%, max(288px, (100dvh - 153px) * 0.8));
+   }
+   .art,
+   .message {
+      aspect-ratio: 4/5;
+      border-radius: 18px;
+   }
+   .controls {
+      gap: 7px;
+   }
+   .dialog button {
+      padding: 0 12px;
+      font-size: 14px;
+   }
+   .dialog .primary {
+      min-width: 93px;
+   }
+   .bar {
+      font-size: 12px;
+      gap: 4px;
+   }
+   .steps {
+      gap: 2px;
+      margin: 0 4px;
+   }
+}
+/* Keep a full portrait frame and put navigation beside it at high zoom. */
+@media (min-width: 540px) and (max-width: 767px) and (max-height: 518px) {
+   .stage:has(.content) {
+      width: min(100%, 684px);
+   }
+   .content {
+      display: grid;
+      grid-template-columns: min(54%, (100dvh - 34px) * 0.8) 1fr;
+      gap: 16px;
+      align-items: end;
+   }
+   .art {
+      grid-area: 1 / 1 / 3 / 2;
+   }
+   .controls {
+      align-self: start;
+      margin: 0;
+   }
+   .bar {
+      flex-wrap: wrap;
+   }
+   .steps {
+      order: 4;
+      flex-basis: 100%;
+   }
+}
+
+.notice:not(:empty) {
+   flex: 1;
+   text-align: center;
+}
+.notice:not(:empty) + .steps {
+   display: none;
+}
+@media (max-width: 767px) {
+   .bar:has(.steps) {
+      flex-wrap: wrap;
+   }
+   .steps,
+   .notice:not(:empty) {
+      order: 4;
+      flex-basis: 100%;
+   }
+   .bar:has(.steps) > span:first-child {
+      margin-right: auto;
+   }
+   .bar .notice button {
+      min-height: 36px;
+      margin: auto;
+   }
+}

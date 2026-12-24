@@ -1,3 +1,5 @@
+import { myWrappedPromotionYear } from "@/features/yearly-wrapped/api/access";
+import { ChristmasTrim } from "./christmas-trim";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/core/auth";
 import { CSP_NONCE_HEADER } from "@/core/security/csp";
@@ -81,6 +83,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       isPlatformFormEnabled,
       platformSettings,
       headerStore,
+      promotionYear,
+      showChristmasTrim,
    ] = await Promise.all([
       userId
          ? getParticipantCockpit(userId, query.challenge)
@@ -97,6 +101,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
          : Promise.resolve(false),
       getEffectiveYptSettings(),
       headers(),
+      userId ? myWrappedPromotionYear() : null,
+      isFeatureEnabled(FEATURE_FLAG_KEYS.christmasHome),
    ]);
 
    const cspNonce = headerStore.get(CSP_NONCE_HEADER) ?? undefined;
@@ -143,15 +149,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       cockpit?.challengeId ? { challengeId: cockpit.challengeId } : undefined
    );
 
+   const utcDateKey = new Date().toISOString().slice(0, 10);
    const rawSnoozeCookie = cookieStore.get(ROLLOVER_SNOOZE_COOKIE)?.value;
    let initialIsRolloverSnoozed = false;
    if (rawSnoozeCookie) {
       try {
          const parsed = JSON.parse(decodeURIComponent(rawSnoozeCookie));
-         const todayDateKey =
-            cockpit?.todayDate || new Date().toISOString().slice(0, 10);
-         const utcDateKey = new Date().toISOString().slice(0, 10);
-         const validDates = new Set([todayDateKey, utcDateKey]);
+         const validDates = new Set([utcDateKey]);
          if (cockpit?.todayDate) validDates.add(cockpit.todayDate);
 
          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -172,8 +176,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
    return (
       <div className="min-h-[calc(100vh-4rem)] bg-surface-page text-text-primary">
+         {showChristmasTrim && <ChristmasTrim />}
          <main className="w-full">
             <HomeCockpitView
+               utcDateKey={utcDateKey}
+               promotionYear={promotionYear}
                displayName={displayName}
                challengeId={cockpit?.challengeId ?? upcomingChallenge?.id ?? ""}
                todayLoggedSeconds={cockpit?.todayLoggedSeconds ?? 0}

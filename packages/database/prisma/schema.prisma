@@ -45,6 +45,9 @@ model User {
   sessions      Session[]
   hostedChallenges Challenge[] @relation("ChallengeHost")
   participations ChallengeParticipant[]
+  yearlyWrappedSnapshots YearlyWrappedSnapshot[]
+  yearlyWrappedDismissals YearlyWrappedDismissal[]
+  yearlyWrappedPeerLinks YearlyWrappedPeer[]
   overriddenLogs   DailyStudyLog[]   @relation("LogOverrideAdmin")
   pardonsIssued  PunishmentRecord[] @relation("PardonAdmin")
   categories         Category[]
@@ -122,9 +125,78 @@ model VerificationToken {
 }
 
 // ---------------------------------------------------------------------------
-// Challenge operations (Law L1 — unified Team entity)
+// Private yearly editions
 // ---------------------------------------------------------------------------
 
+enum WrappedEditionState {
+  DRAFT
+  VALIDATED
+  PUBLISHED
+  SUPERSEDED
+}
+
+model YearlyWrappedEdition {
+  id              String              @id @default(cuid())
+  year            Int
+  revision        Int
+  state           WrappedEditionState @default(DRAFT)
+  sourceRef       String
+  sourceAsOf      DateTime
+  sourceDigest    String
+  coverageStart   DateTime            @db.Date
+  through         DateTime            @db.Date
+  zone            String
+  releaseAt       DateTime
+  homeUntil       DateTime
+  dailyCapSeconds Int
+  rulesVersion    Int
+  templateVersion Int
+  community       Json
+  expectedCount   Int
+  publishedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  snapshots       YearlyWrappedSnapshot[]
+
+  @@unique([year, revision])
+  @@index([state, year])
+}
+
+model YearlyWrappedSnapshot {
+  editionId String
+  userId    String
+  facts     Json
+  edition   YearlyWrappedEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  peers     YearlyWrappedPeer[]
+
+  @@id([editionId, userId])
+  @@index([userId, editionId])
+}
+
+/// Preserve the count but sever the identity permanently on account deletion.
+model YearlyWrappedPeer {
+  editionId       String
+  userId          String
+  position        Int
+  peerId          String?
+  sharedEventKeys String[]
+  snapshot        YearlyWrappedSnapshot @relation(fields: [editionId, userId], references: [editionId, userId], onDelete: Cascade)
+  peer            User? @relation(fields: [peerId], references: [id], onDelete: SetNull)
+
+  @@id([editionId, userId, position])
+  @@index([peerId])
+}
+
+model YearlyWrappedDismissal {
+  userId      String
+  year        Int
+  dismissedAt DateTime @default(now())
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, year])
+}
+
+// Challenge operations (Law L1 — unified Team entity)
 model Challenge {
   id               String          @id @default(cuid())
   title            String

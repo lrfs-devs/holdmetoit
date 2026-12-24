@@ -138,11 +138,12 @@ export default async function ScholarProfilePage({
    // it did before friends existed: no friendship lookup, no friends-only
    // redaction, no friend controls (otherwise data would be locked behind a
    // friendship nobody can create).
-   const [isGlobalLeaderboardEnabled, isPokemonEnabled, isFriendsEnabled] =
+   const [isGlobalLeaderboardEnabled, isPokemonEnabled, isFriendsEnabled, wrappedEnabled] =
       await Promise.all([
          isFeatureEnabled(FEATURE_FLAG_KEYS.globalLeaderboard),
          isFeatureEnabled(FEATURE_FLAG_KEYS.pokemon),
          isFeatureEnabled(FEATURE_FLAG_KEYS.friends),
+         isOwnProfile && isFeatureEnabled(FEATURE_FLAG_KEYS.yearlyWrapped),
       ]);
 
    const isAcceptedFriend = isFriendsEnabled
@@ -187,6 +188,7 @@ export default async function ScholarProfilePage({
       <GlobalProfileView
          // Remount when access changes (e.g. after accepting a request).
          key={`${targetUserId}:${isAuthorizedHistory}`}
+         wrappedEnabled={wrappedEnabled}
          profile={visibleProfile}
          initialChallengeSnapshot={initialSnapshot}
          selectedChallengeId={selectedChallengeId}
