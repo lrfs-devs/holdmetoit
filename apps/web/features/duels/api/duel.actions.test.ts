@@ -24,6 +24,11 @@ import {
    sendDuelInvite,
 } from "../data/duel.service";
 
+vi.mock("@/features/ypt-settings/data/ypt-settings.repository", () => ({
+   getEffectiveYptSettings: vi.fn(async () => ({
+      maxCountedDailyStudySeconds: 50_400,
+   })),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/auth/api/require-session", () => ({
    requireSessionUser: vi.fn(),
@@ -32,6 +37,7 @@ vi.mock("@/features/feature-flags/api/server", () => ({
    isFeatureEnabled: vi.fn(),
 }));
 vi.mock("../data/duel.repository", () => ({
+   findDuelChallengerId: vi.fn(),
    listIncomingDuelInvites: vi.fn(),
    listOutgoingDuelInvites: vi.fn(),
    userExists: vi.fn(),

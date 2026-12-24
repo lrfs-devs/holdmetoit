@@ -621,6 +621,18 @@ export async function listOutgoingDuelInvites(
    }));
 }
 
+/** Who sent this invite, if `opponentId` is the one it was sent to. */
+export async function findDuelChallengerId(
+   duelId: string,
+   opponentId: string
+): Promise<string | null> {
+   const duel = await prisma.duel.findFirst({
+      where: { id: duelId, opponentId },
+      select: { challengerId: true },
+   });
+   return duel?.challengerId ?? null;
+}
+
 /** The duel (if any) whose arena is this challenge. */
 export async function findDuelByChallengeId(challengeId: string) {
    if (!challengeId) return null;

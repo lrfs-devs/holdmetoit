@@ -734,6 +734,14 @@ export async function adminEnrollParticipant(params: {
          );
       }
 
+      if (
+         await tx.duel?.findUnique({
+            where: { challengeId: params.challengeId },
+         })
+      ) {
+         throw new Error("Duels are limited to the two invited players.");
+      }
+
       const participant = await tx.challengeParticipant.create({
          data: {
             userId: params.userId,

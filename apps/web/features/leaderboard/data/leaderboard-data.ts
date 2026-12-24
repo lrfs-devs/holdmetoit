@@ -534,6 +534,7 @@ export function buildScoreboardViewModel(
       eventBannerUrl: challenge.eventBannerUrl,
       punishmentPfpUrl: challenge.punishmentPfpUrl,
       format: challenge.format,
+      isDuel: Boolean(challenge.duel),
       status,
       isDeleted: challenge.isDeleted ?? false,
       resultsLockedAt: challenge.resultsLockedAt

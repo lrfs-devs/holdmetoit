@@ -151,6 +151,7 @@ export async function enrollParticipantInChallenge(params: {
       const [challenge, existing, team] = await Promise.all([
          tx.challenge.findUnique({
             where: { id: params.challengeId },
+            include: { duel: { select: { id: true } } },
          }),
          tx.challengeParticipant.findUnique({
             where: {
@@ -184,6 +185,11 @@ export async function enrollParticipantInChallenge(params: {
 
       if (!challenge || challenge.isDeleted) {
          throw new Error("Challenge not found.");
+      }
+
+      // A duel's roster is fixed, and re-enrolling would undo a forfeit.
+      if (challenge.duel) {
+         throw new Error("Duels are limited to the two invited players.");
       }
 
       if (calculateChallengeStatus(challenge) === "COMPLETED") {

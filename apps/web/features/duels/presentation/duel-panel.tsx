@@ -27,6 +27,9 @@ export function DuelPanel({ arena }: { arena: DuelArena }) {
                <li key={side.participantId}>
                   {names[i]}: {formatSecondsToHuman(side.scoredSeconds)} of{" "}
                   {formatSecondsToHuman(side.targetSeconds)}
+                  {side.deficitSeconds
+                     ? `, ${formatSecondsToHuman(side.deficitSeconds)} short`
+                     : ""}
                   {scoreboard.status === "ACTIVE" &&
                   side.requiredDailyPaceSeconds
                      ? `, needs ${formatSecondsToHuman(side.requiredDailyPaceSeconds)} a day`

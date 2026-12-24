@@ -7,7 +7,9 @@ import { toClientError } from "@/core/errors";
 import { requireSessionUser } from "@/features/auth/api/require-session";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
+import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
+   findDuelChallengerId,
    listIncomingDuelInvites,
    listOutgoingDuelInvites,
    userExists,
@@ -148,7 +150,11 @@ export async function sendDuelInviteAction(
       if (!parsed.success) return INVALID_INPUT;
       const { userId, durationDays, targetSeconds, title } = parsed.data;
 
-      const terms = validateDuelTerms({ durationDays, targetSeconds, title });
+      const settings = await getEffectiveYptSettings();
+      const terms = validateDuelTerms(
+         { durationDays, targetSeconds, title },
+         settings.maxCountedDailyStudySeconds
+      );
       if (!terms.ok) {
          return { ok: false, code: terms.code, message: terms.message };
       }
@@ -203,6 +209,26 @@ async function respond(
 
       const parsed = respondSchema.safeParse(input);
       if (!parsed.success) return INVALID_INPUT;
+
+      // Targeted rollout: accepting enrols both, so both must still have it.
+      if (run === acceptDuel) {
+         const challengerId = await findDuelChallengerId(
+            parsed.data.duelId,
+            actor.id
+         );
+         if (
+            challengerId &&
+            !(await isFeatureEnabled(FEATURE_FLAG_KEYS.duels, {
+               userId: challengerId,
+            }))
+         ) {
+            return {
+               ok: false,
+               code: "DUEL_UNAVAILABLE",
+               message: "This duel invite is no longer available.",
+            };
+         }
+      }
 
       const now = new Date();
       const result = await run({

@@ -74,6 +74,7 @@ export interface ChallengeScoreboardViewModel {
    eventBannerUrl: string | null;
    punishmentPfpUrl: string | null;
    format: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
+   isDuel?: boolean;
    status: "UPCOMING" | "ACTIVE" | "COMPLETED";
    isDeleted?: boolean;
    deletionTime?: string | null;
