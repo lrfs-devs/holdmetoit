@@ -314,7 +314,7 @@ describe("duel repository", () => {
                where: {
                   challengerId: "alice",
                   opponentId: "bob",
-                  status: "DECLINED",
+                  status: { in: ["DECLINED", "CANCELLED"] },
                   respondedAt: { gt: new Date("2026-12-19T15:00:00.000Z") },
                },
                orderBy: { respondedAt: "desc" },

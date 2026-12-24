@@ -248,7 +248,8 @@ export async function createDuelInvite(params: {
                where: {
                   challengerId: params.challengerId,
                   opponentId: params.opponentId,
-                  status: "DECLINED",
+                  // Cancelling counts too, or re-sending could spam DMs.
+                  status: { in: ["DECLINED", "CANCELLED"] },
                   respondedAt: {
                      gt: new Date(
                         now.getTime() -

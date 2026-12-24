@@ -25,7 +25,7 @@ PENDING ──accept──► ACCEPTED ──► arena at /challenge/<id>
 | Invite lifetime               | 72 hours                                 |
 | Open invites per pair         | 1, in either direction                   |
 | Unanswered invites per sender | 10                                       |
-| After a decline               | The same sender waits 24 hours           |
+| After a decline or cancel     | The same sender waits 24 hours           |
 
 Only the challenged person can accept or decline. Only the sender can cancel.
 
@@ -85,15 +85,19 @@ For a fresh local database built with `prisma db push`, note that the migration'
 
 Set `CRON_SECRET` in the deployment environment **before** deploying the schedule, or the route answers 503 and does nothing.
 
-Locking follows `duel-outcome.ts`, in this order:
+Locking follows `duel-outcome.ts`. The checks run in this order:
 
-1. A forfeit loses, however many seconds were logged.
-2. Otherwise the side with fewer seconds loses. Hours are not capped at the target.
-3. If neither side makes it, there is no winner.
+1. If both duelists are punished, it is a dual failure with no winner. A duelist is punished for forfeiting, missing their hours target, leaving weekly tasks incomplete or having fewer seconds. Excused duelists are never punished.
+2. Otherwise, if exactly one duelist forfeited, the other wins, however many seconds were logged.
+3. Otherwise the side with fewer seconds loses. Equal seconds is a draw. Hours are not capped at the target.
+
+A winner by forfeit can still be punished for missing their own hours or tasks, unless excused.
 
 If an admin unlocks a duel, the job leaves it alone and the admin must lock it again. Admins cannot reset, reassign or remove duel players.
 
-The audit entry for an automatic lock has no user (`actorId` is null, shown as `system`). The cron awards no trophies or coins. The challenge page shows the margin, daily pace and verdict.
+The audit entry for an automatic lock has no user (`actorId` is null, shown as `system`). Duels award no trophies or coins, whether the job or an admin locks them. A locked duel must be unlocked before its dates can change. Each run also refreshes the pages of duels locked in the last three days. The challenge page shows the margin, daily pace and verdict.
+
+An unsettled duel reserves its UTC days: neither duelist can join, or be added to, a challenge that shares one.
 
 ## Rolling back
 

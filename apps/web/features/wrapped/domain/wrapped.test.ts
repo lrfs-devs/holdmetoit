@@ -562,7 +562,8 @@ describe("duel summary after a forfeit", () => {
                   participantId: "part-a",
                   teamId: "team-a",
                   totalLoggedSeconds: 90_000,
-                  status: "PUNISHED",
+                  status: "Offline",
+                  isPunished: true,
                }),
                buildStanding({
                   participantId: "part-b",
@@ -578,5 +579,30 @@ describe("duel summary after a forfeit", () => {
       expect(
          view.teams.filter((team) => team.isWinner).map((team) => team.id)
       ).toEqual(["team-b"]);
+   });
+
+   it("shows a punished duelist as punished, not their study-log status", () => {
+      const view = buildChallengeWrappedViewModel(
+         buildChallenge({
+            duelWinningTeamIds: ["team-b"],
+            teams: [buildTeam({ id: "team-a" }), buildTeam({ id: "team-b" })],
+            standings: [
+               buildStanding({
+                  participantId: "part-a",
+                  teamId: "team-a",
+                  status: "Offline",
+                  isPunished: true,
+               }),
+               buildStanding({
+                  participantId: "part-b",
+                  userId: "user-b",
+                  teamId: "team-b",
+               }),
+            ],
+         }),
+         "part-a"
+      );
+
+      expect(view.viewer?.verdict).toBe("punished");
    });
 });

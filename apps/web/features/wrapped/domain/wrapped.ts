@@ -326,7 +326,7 @@ function buildParticipantWrapped(input: {
       ? null
       : standing.paceStatus === "excused"
         ? "excused"
-        : standing.status === "PUNISHED"
+        : standing.isPunished
           ? "punished"
           : "saved";
 

@@ -1,3 +1,5 @@
+import { runSerializableTransaction } from "@/core/db/transaction-retry";
+import { assertNoDuelReservation } from "@/features/duels/data/duel-reservation";
 import { prisma } from "@/core/db";
 import {
    evaluateLockOutcome,
@@ -457,6 +459,7 @@ export async function lockChallengeResults(
 
       // 3. Challenge economic rewards settlement (Stage 3)
       if (
+         !challenge.duel &&
          options?.settleRewards !== false &&
          Boolean(challenge.rewardCoins) &&
          challenge.rewardCoins > 0 &&
@@ -513,7 +516,8 @@ export async function lockChallengeResults(
       await settleChallengeWagers(challengeId, winningTeamIds, tx);
 
       // 5. Trophy settlement (Phase 5)
-      if (options?.settleTrophies !== false) {
+      // Duels pay no trophies, whether locked by the job or by an admin.
+      if (!challenge.duel && options?.settleTrophies !== false) {
          await settleChallengeTrophies(
             {
                challengeId,
@@ -713,7 +717,7 @@ export async function adminEnrollParticipant(params: {
    reason: string;
    admin: { id: string; username: string };
 }) {
-   return prisma.$transaction(async (tx) => {
+   return runSerializableTransaction(prisma, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
 
       const [challenge, existing, team] = await Promise.all([
@@ -769,6 +773,8 @@ export async function adminEnrollParticipant(params: {
       ) {
          throw new Error("Duels are limited to the two invited players.");
       }
+
+      await assertNoDuelReservation(tx, params.userId, challenge);
 
       const participant = await tx.challengeParticipant.create({
          data: {
@@ -877,6 +883,27 @@ export async function updateAdminChallenge(
       }
       if (!isStarted && input.isBettingEnabled !== undefined) {
          challengeUpdateData.isBettingEnabled = input.isBettingEnabled;
+      }
+
+      // A settled duel's verdict rests on its dates. The row lock serialises
+      // this edit with the scheduled job, so read the lock state after it.
+      if (await tx.duel?.findUnique({ where: { challengeId } })) {
+         await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
+         const current = await tx.challenge.findUniqueOrThrow({
+            where: { id: challengeId },
+            select: { startAt: true, endAt: true, resultsLockedAt: true },
+         });
+         // The edit form only has minute precision.
+         const minute = (date: Date) => Math.floor(date.getTime() / 60_000);
+         if (
+            current.resultsLockedAt &&
+            (minute(current.startAt) !== minute(challengeUpdateData.startAt) ||
+               minute(current.endAt) !== minute(challengeUpdateData.endAt))
+         ) {
+            throw new Error(
+               "Unlock this duel's results before changing its dates."
+            );
+         }
       }
 
       const updatedChallenge = await tx.challenge.update({

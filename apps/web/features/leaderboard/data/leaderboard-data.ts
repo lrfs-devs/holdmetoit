@@ -447,6 +447,7 @@ export function buildScoreboardViewModel(
       return {
          participantId: p.id,
          userId: p.userId,
+         isPunished: isPunishedRecord,
          displayName:
             p.user.displayName ?? p.user.name ?? p.user.username ?? "Anonymous",
          username: p.user.username,

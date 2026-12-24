@@ -56,6 +56,8 @@ export interface ScoreboardStandingEntry {
    weeklyTasksCompletedCount: number;
    weeklyTasksTotalCount: number;
    paceStatus: ParticipantPaceStatus;
+   /** Stored punishment verdict; `status` is the study-log status. */
+   isPunished?: boolean;
    paceLabel: string;
    status?: string | null;
    deficitSeconds: number;

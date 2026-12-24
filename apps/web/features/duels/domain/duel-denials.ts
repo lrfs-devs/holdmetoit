@@ -48,13 +48,13 @@ export function describeDuelDenial(
             const hours = hoursUntil(options.availableAt, options.now);
             return {
                code: reason,
-               message: `They recently declined. You can invite them again in ${hours} ${hours === 1 ? "hour" : "hours"}.`,
+               message: `Your last invite to them was closed recently. You can invite them again in ${hours} ${hours === 1 ? "hour" : "hours"}.`,
             };
          }
          return {
             code: reason,
             message:
-               "They recently declined. Please wait before inviting them again.",
+               "Your last invite to them was closed recently. Please wait before inviting them again.",
          };
       }
       case "NOT_FOUND":

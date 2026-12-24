@@ -44,7 +44,7 @@ describe("describeDuelDenial", () => {
                now,
             }).message
          ).toBe(
-            "They recently declined. You can invite them again in 3 hours."
+            "Your last invite to them was closed recently. You can invite them again in 3 hours."
          );
       });
 

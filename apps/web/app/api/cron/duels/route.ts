@@ -33,7 +33,7 @@ export async function GET(request: Request) {
 
    try {
       const result = await runDuelMaintenance();
-      for (const id of result.lockedChallengeIds) {
+      for (const id of result.refreshChallengeIds) {
          invalidateTags([
             cacheTags.challengeScoreboard(id),
             cacheTags.challengeMetadata(id),
