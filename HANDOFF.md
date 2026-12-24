@@ -4,7 +4,7 @@
 > **Repository:** `github.com/lrfs-devs/holdmetoit`\
 > **Integration/Deploy Branch:** `dev` · **Krish's working branch:** `krish` (Codex and Antigravity)\
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-24 (Wrapped playback isolation)\
+> **Last Updated:** 2026-12-24 (To-do week navigation)\
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -15,6 +15,7 @@ Yearly Wrapped Phases 1–5 match the production branch ([PR #343](https://githu
 
 | Milestone                           | Status                                                                                                                                    |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| To-do week navigation               | Daily and weekly controls fit at 360px across New Year. Review pending.                                                                   |
 | Wrapped playback isolation          | Tab return resumes the closing sequence after fresh authorization. Session masking review pending.                                        |
 | Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                       |
 | Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Revision 1 published. Keep the flag disabled.                                      |
@@ -179,7 +180,9 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
-> Review [PR #360](https://github.com/lrfs-devs/holdmetoit/pull/360) on a physical phone with synthetic content. Switch apps during the finale and mid-scroll, then confirm the reading position returns only after authorization. Verify production configuration and session replay masking before rollout.
+> Review the daily and weekly to-do controls on `feature/todo-date-overflow` at 360px. Navigate to Dec 28 – Jan 3 and check Export and the jump buttons.
+>
+> **Wrapped** — Verify merged [PR #360](https://github.com/lrfs-devs/holdmetoit/pull/360) on a physical phone with synthetic content. Switch apps during the finale and mid-scroll, then confirm the reading position returns only after authorization. Verify production configuration and session replay masking before rollout.
 >
 > **Christmas Home** — Review and deploy the Home changes, then verify guest and signed-in Home. The shared flag is already GLOBAL. Disable after Christmas.
 >
@@ -202,6 +205,11 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### 2026-12-24 - To-do week navigation
+
+- Shortened visible cross-year ranges and allowed Export to wrap. Full dates remain in accessible labels, tooltips and exports.
+- Web typecheck and production build passed. Web tests passed (3,609 passed, 8 skipped). Edge at 360px verified both isolated toolbars with and without jump buttons.
 
 ### 2026-12-24 - Wrapped playback isolation
 
@@ -227,15 +235,5 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 
 - Published 2026 revision 1 at 2026-12-23 19:52 UTC after checksum, dry run and validation. Verified all three audit actions, 49 snapshots, 28,678,303 seconds and disabled flag. Release time is December 24 at 00:00 UTC.
 - Web typecheck and build passed. Four task UI timeouts in the full run passed on serial rerun (18/18 across both files).
-
-### 2026-12-23 - R4 release verification
-
-- Local production build, four-size gallery (15 scenes each) and all 10 reduced-motion browser tests passed.
-- Tested PR #343 at `3aa244c` including current dev `17a3bac`. CI, Vercel preview build, local typecheck and 3,584 web tests passed. All eight database cases ran on disposable PostgreSQL with the dev schema plus the Wrapped migration.
-- Edge passed 38/38 in one run without retries, including all 12 Wrapped cases and both previously intermittent Weekly flows at 360px. No fix applied. The protected preview was inaccessible through the connected Vercel account. Production unchanged.
-
-- Scoped the mysql2 3.25.0 override to Prisma 7.10.1 for GHSA-f763-mv98-7rv9. Production audit reports zero vulnerabilities. Prisma validation and client generation passed. Recheck the override when upgrading Prisma.
-
-Home uses one UTC date for initial rendering. Check the active challenge day boundary during release testing.
 
 Earlier sessions are available in Git history. The restricted December 11 UTC restore reconciled, but historical hard deletions remain unverifiable.
