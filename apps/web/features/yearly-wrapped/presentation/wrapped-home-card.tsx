@@ -1,42 +1,85 @@
 "use client";
 import { stillOwner, useEntryOwner } from "./use-entry-owner";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { dismissMyWrappedPromotion } from "../api/edition.actions";
 import { YearlyWrappedLauncher } from "./yearly-wrapped-launcher";
 import { formatCountdown, remainingMs } from "../domain/release-countdown";
 
-// Ticks down to the server-provided disclosure instant. At zero (or when a
-// backgrounded tab resumes) it asks the server to revalidate eligibility; the
-// server remains authoritative and swaps this card to Play only when open.
-// Mounted only in the locked state so released cards never need a router.
+const MAX_REFRESH_ATTEMPTS = 3;
+const REFRESH_RETRY_INTERVAL_MS = 5_000;
+const RESUME_COALESCE_MS = 1_000;
+
+// Ticks down to the server-provided disclosure instant. At zero (with bounded
+// spaced retries if still locked) or when a backgrounded tab resumes it asks
+// the server to revalidate eligibility; the server remains authoritative and
+// swaps this card to Play only when open. Mounted only in the locked state so
+// released cards never need a router.
 function useReleaseCountdown(
    unlocksAt: string | null | undefined
 ): number | null {
    const router = useRouter();
    const [remaining, setRemaining] = useState<number | null>(null);
+   const refreshStateRef = useRef<{
+      unlocksAt: string | null | undefined;
+      attempts: number;
+      lastRefreshAt: number;
+      lastResumeRefreshAt: number;
+   }>({
+      unlocksAt,
+      attempts: 0,
+      lastRefreshAt: -Infinity,
+      lastResumeRefreshAt: -Infinity,
+   });
 
    useEffect(() => {
-      if (!unlocksAt) return;
-      let refreshed = false;
+      if (refreshStateRef.current.unlocksAt !== unlocksAt) {
+         refreshStateRef.current = {
+            unlocksAt,
+            attempts: 0,
+            lastRefreshAt: -Infinity,
+            lastResumeRefreshAt: -Infinity,
+         };
+      }
+      const state = refreshStateRef.current;
+
       const tick = () => {
-         const ms = remainingMs(unlocksAt, Date.now());
+         if (!unlocksAt) return;
+         const now = Date.now();
+         const ms = remainingMs(unlocksAt, now);
          setRemaining(ms);
-         if (ms <= 0 && !refreshed) {
-            refreshed = true;
+         if (
+            ms <= 0 &&
+            state.attempts < MAX_REFRESH_ATTEMPTS &&
+            now - state.lastRefreshAt >= REFRESH_RETRY_INTERVAL_MS
+         ) {
+            state.attempts += 1;
+            state.lastRefreshAt = now;
             router.refresh();
          }
       };
-      tick();
-      const id = setInterval(tick, 1000);
+
+      let id: ReturnType<typeof setInterval> | undefined;
+      if (unlocksAt) {
+         tick();
+         id = setInterval(tick, 1000);
+      }
+
       const onResume = () => {
-         if (document.visibilityState !== "hidden") tick();
+         if (document.visibilityState === "hidden") return;
+         const now = Date.now();
+         if (unlocksAt) setRemaining(remainingMs(unlocksAt, now));
+         if (now - state.lastResumeRefreshAt < RESUME_COALESCE_MS) return;
+         state.lastResumeRefreshAt = now;
+         state.lastRefreshAt = now;
+         router.refresh();
       };
+
       window.addEventListener("focus", onResume);
       document.addEventListener("visibilitychange", onResume);
       return () => {
-         clearInterval(id);
+         if (id !== undefined) clearInterval(id);
          window.removeEventListener("focus", onResume);
          document.removeEventListener("visibilitychange", onResume);
       };
