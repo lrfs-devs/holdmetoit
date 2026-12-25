@@ -57,12 +57,19 @@ export async function placeWager(params: PlaceWagerParams) {
                // 2. Load challenge and target team
                const challenge = await tx.challenge.findUnique({
                   where: { id: params.challengeId },
-                  include: { teams: true },
+                  include: { teams: true, duel: { select: { id: true } } },
                });
 
                if (!challenge) {
                   throw new WagerValidationError(
                      "Challenge tournament not found."
+                  );
+               }
+
+               // Checked here as well, whatever the stored betting setting.
+               if (challenge.duel) {
+                  throw new WagerValidationError(
+                     "Betting is not available on duels."
                   );
                }
 

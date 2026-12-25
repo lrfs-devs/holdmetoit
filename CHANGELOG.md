@@ -7,9 +7,13 @@ internal (engineering, tooling, and infrastructure) and are shown to admins only
 
 ## 2026-12-25
 
+### Friend duels [user]
+
+Challenge a friend to a head-to-head study duel. Pick the length and target, and once they accept you get a shared scoreboard. Duels are rolling out gradually.
+
 ### Duel review fixes [internal]
 
-Kickoff, date edits and unlocking now refuse to overlap an unsettled duel, and a forfeit keeps the days reserved. Locked duel hours need an unlock before correction. Wrapped shows the duel's own punishment reasons, and ordinary challenge edits write their audit entry in the same transaction.
+Kickoff, date edits and unlocking now refuse to overlap an unsettled duel, and a forfeit keeps the days reserved. Locked duel hours need an unlock before correction. Wrapped shows the duel's own punishment reasons, and ordinary challenge edits write their audit entry in the same transaction. Duels keep their two teams and stay closed to betting.
 
 ## 2026-12-24
 

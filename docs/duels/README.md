@@ -66,6 +66,8 @@ Enable `friends_system_v1` first.
 
 For a fresh local database built with `prisma db push`, note that the migration's `CHECK` constraints and one-pending-invite-per-pair index are not created by the push.
 
+An arena keeps its two teams and never takes bets. Team names and colours can still be edited.
+
 ## Database persistence models
 
 | Model / enum | Purpose                                                                  |
@@ -93,7 +95,7 @@ Anything that moves a challenge onto new days must call `assertNoDuelScheduleCon
 
 ## Feature lifecycle and decommissioning
 
-`duels_v1` moves from `DISABLED` to `TARGETED` to fully enabled. To retire duels, disable the flag, wait until every accepted duel is locked, and only then remove the code. Keep the `Duel` table while old arenas must still display their results.
+`duels_v1` moves from `DISABLED` to `TARGETED` to fully enabled. To retire duels, disable the flag, wait until every accepted duel is locked, and only then remove the invite, action and cron code. While old arenas must show their results, keep the `Duel` table and the code that reads and renders it: `getDuelArena`, `DuelPanel`, the domain modules they import, and the duel handling on the leaderboard and in Wrapped.
 
 ## Code map
 

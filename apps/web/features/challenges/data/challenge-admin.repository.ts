@@ -183,18 +183,33 @@ export async function kickoffChallenge(
    const currentStatus = calculateChallengeStatus(challenge);
    assertCanKickoffChallenge(currentStatus);
 
-   const now = new Date();
-   const movesStart = now.getTime() < challenge.startAt.getTime();
-   const data = { startAt: movesStart ? now : challenge.startAt };
-   const updated = movesStart
-      ? await runSerializableTransaction(prisma, async (tx) => {
-           await assertNoDuelScheduleConflict(tx, challengeId, {
-              startAt: now,
-              endAt: challenge.endAt,
-           });
-           return tx.challenge.update({ where: { id: challengeId }, data });
-        })
-      : await prisma.challenge.update({ where: { id: challengeId }, data });
+   // Both the reservation check and the write use the row as it is under the
+   // lock: a date edit may have committed since the read above.
+   const updated = await runSerializableTransaction(prisma, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
+      const current = await tx.challenge.findUnique({
+         where: { id: challengeId },
+      });
+      if (!current) {
+         throw new Error("Challenge not found.");
+      }
+      assertCanKickoffChallenge(calculateChallengeStatus(current));
+
+      const now = new Date();
+      const movesStart = now.getTime() < current.startAt.getTime();
+      const startAt = movesStart ? now : current.startAt;
+      if (movesStart) {
+         await assertNoDuelScheduleConflict(tx, challengeId, {
+            startAt,
+            endAt: current.endAt,
+         });
+      }
+
+      return tx.challenge.update({
+         where: { id: challengeId },
+         data: { startAt },
+      });
+   });
 
    await recordAuditEvent({
       actorId: actor.id,
@@ -925,6 +940,24 @@ export async function updateAdminChallenge(
          throw new DomainError(
             "Unlock this duel's results before changing its dates."
          );
+      }
+
+      // A duel stays two fixed teams with no betting. Names and colours may
+      // still be edited.
+      if (await tx.duel?.findUnique({ where: { challengeId } })) {
+         if (challengeUpdateData.isBettingEnabled) {
+            throw new DomainError("Betting is not available on duels.");
+         }
+         const teamIds = challenge.teams
+            .filter((team) => !team.isDeleted)
+            .map((team) => team.id);
+         const submitted = new Set(input.teams.map((team) => team.id));
+         if (
+            input.teams.length !== teamIds.length ||
+            !teamIds.every((id) => submitted.has(id))
+         ) {
+            throw new DomainError("A duel's two teams cannot be changed.");
+         }
       }
 
       const updatedChallenge = await tx.challenge.update({

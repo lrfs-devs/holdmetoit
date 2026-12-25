@@ -214,6 +214,90 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
       });
    });
 
+   describe("duel arenas and kickoff schedule", () => {
+      const startAt = new Date(Date.now() + 86_400_000);
+      const endAt = new Date(Date.now() + 7 * 86_400_000);
+      const actor = { id: "admin_1", username: "HostAdmin" };
+      const arena = {
+         id: "c_duel",
+         title: "A vs B",
+         format: "TEAM_VS_TEAM",
+         startAt,
+         endAt,
+         resultsLockedAt: null,
+         teams: [{ id: "t_a" }, { id: "t_b" }],
+      };
+      const edit = {
+         title: "A vs B",
+         startAt: startAt.toISOString(),
+         endAt: endAt.toISOString(),
+         eventBannerUrl: null,
+         punishmentPfpUrl: null,
+         teams: [
+            { id: "t_a", name: "A" },
+            { id: "t_b", name: "B" },
+         ],
+      };
+
+      it.each([
+         ["a third team", { teams: [...edit.teams, { name: "C" }] }],
+         ["a removed team", { teams: edit.teams.slice(0, 1) }],
+         ["betting", { isBettingEnabled: true }],
+      ])("rejects %s on a duel", async (_label, change) => {
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            arena as never
+         );
+         const client = prisma as unknown as { duel?: unknown };
+         const previous = client.duel;
+         client.duel = {
+            findUnique: vi.fn(async () => ({
+               challengerId: "u_a",
+               opponentId: "u_b",
+            })),
+         };
+         vi.mocked(prisma.challenge.update).mockClear();
+
+         try {
+            await expect(
+               updateAdminChallenge("c_duel", { ...edit, ...change }, actor)
+            ).rejects.toThrow(/duel/i);
+            expect(prisma.challenge.update).not.toHaveBeenCalled();
+         } finally {
+            client.duel = previous;
+         }
+      });
+
+      it("kicks off from the schedule read inside the transaction", async () => {
+         const client = prisma as unknown as { duel?: unknown };
+         const previous = client.duel;
+         const newEnd = new Date(Date.now() + 30 * 86_400_000);
+         const findClash = vi.fn(async () => null);
+         client.duel = {
+            findUnique: vi.fn(async () => null),
+            findFirst: findClash,
+         };
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValueOnce([
+            { userId: "u_a" },
+         ] as never);
+         vi.mocked(prisma.challenge.findUnique)
+            .mockResolvedValueOnce(arena as never)
+            .mockResolvedValueOnce({ ...arena, endAt: newEnd } as never);
+         vi.mocked(prisma.challenge.update).mockResolvedValue(arena as never);
+
+         try {
+            await kickoffChallenge("c_duel", actor);
+
+            const bound = new Date(newEnd);
+            bound.setUTCHours(23, 59, 59, 999);
+            expect(JSON.stringify(findClash.mock.calls[0])).toContain(
+               bound.toISOString()
+            );
+         } finally {
+            client.duel = previous;
+         }
+      });
+   });
+
    describe("kickoffChallenge", () => {
       it("transitions challenge from UPCOMING to ACTIVE", async () => {
          vi.mocked(prisma.challenge.findUnique).mockResolvedValue({
