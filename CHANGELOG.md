@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-25
+
+### Duel review fixes [internal]
+
+Kickoff, date edits and unlocking now refuse to overlap an unsettled duel, and a forfeit keeps the days reserved. Locked duel hours need an unlock before correction. Wrapped shows the duel's own punishment reasons, and ordinary challenge edits write their audit entry in the same transaction.
+
 ## 2026-12-24
 
 ### Christmas on Home [user]

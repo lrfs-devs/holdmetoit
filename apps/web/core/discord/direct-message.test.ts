@@ -85,4 +85,14 @@ describe("sendDiscordDirectMessage", () => {
          await sendDiscordDirectMessage({ recipientDiscordId: "222", embeds })
       ).toEqual({ status: "FAILED", error: "formatted: boom" });
    });
+
+   it("skips when opening the channel is refused for closed DMs", async () => {
+      vi.mocked(requestDiscord).mockRejectedValue(
+         new Error("Cannot send messages to this user")
+      );
+
+      expect(
+         await sendDiscordDirectMessage({ recipientDiscordId: "222", embeds })
+      ).toEqual({ status: "SKIPPED", reason: "DMS_CLOSED" });
+   });
 });

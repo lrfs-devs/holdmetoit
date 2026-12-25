@@ -23,6 +23,7 @@ import {
    type DuelTerms,
 } from "../domain/duel-terms";
 import type { DuelSummary } from "../domain/duel.types";
+import { OCCUPYING_PARTICIPANT } from "./duel-reservation";
 
 /**
  * Persistence for 1v1 duels (#159). No business rules live here: every
@@ -122,7 +123,7 @@ export async function findBusyUserIds(
    const rows = await db.challengeParticipant.findMany({
       where: {
          userId: { in: [...userIds] },
-         isWithdrawn: false,
+         ...OCCUPYING_PARTICIPANT,
          challenge: {
             isDeleted: false,
             resultsLockedAt: null,

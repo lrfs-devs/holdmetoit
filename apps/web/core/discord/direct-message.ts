@@ -40,11 +40,15 @@ export async function sendDiscordDirectMessage(params: {
 
       if (sent.success) return { status: "SENT" };
 
-      const error = sent.error ?? "Unknown Discord error";
-      return DMS_CLOSED_PATTERN.test(error)
-         ? { status: "SKIPPED", reason: "DMS_CLOSED" }
-         : { status: "FAILED", error };
+      return toFailure(sent.error ?? "Unknown Discord error");
    } catch (error) {
-      return { status: "FAILED", error: formatDiscordError(error) };
+      // Opening the channel throws, and can reject a closed-DM recipient too.
+      return toFailure(formatDiscordError(error));
    }
+}
+
+function toFailure(error: string): DirectMessageResult {
+   return DMS_CLOSED_PATTERN.test(error)
+      ? { status: "SKIPPED", reason: "DMS_CLOSED" }
+      : { status: "FAILED", error };
 }

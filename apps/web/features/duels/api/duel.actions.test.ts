@@ -25,7 +25,7 @@ import {
 } from "../data/duel.service";
 
 vi.mock("@/features/ypt-settings/data/ypt-settings.repository", () => ({
-   getEffectiveYptSettings: vi.fn(async () => ({
+   getEffectiveYptSettingsStrict: vi.fn(async () => ({
       maxCountedDailyStudySeconds: 50_400,
    })),
 }));

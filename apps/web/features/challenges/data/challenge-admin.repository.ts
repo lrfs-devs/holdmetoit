@@ -1,5 +1,9 @@
 import { runSerializableTransaction } from "@/core/db/transaction-retry";
-import { assertNoDuelReservation } from "@/features/duels/data/duel-reservation";
+import {
+   assertNoDuelReservation,
+   assertNoDuelScheduleConflict,
+} from "@/features/duels/data/duel-reservation";
+import { DomainError } from "@/core/errors/domain/client-error";
 import { prisma } from "@/core/db";
 import {
    evaluateLockOutcome,
@@ -180,15 +184,17 @@ export async function kickoffChallenge(
    assertCanKickoffChallenge(currentStatus);
 
    const now = new Date();
-   const updated = await prisma.challenge.update({
-      where: { id: challengeId },
-      data: {
-         startAt:
-            now.getTime() > challenge.startAt.getTime()
-               ? challenge.startAt
-               : now,
-      },
-   });
+   const movesStart = now.getTime() < challenge.startAt.getTime();
+   const data = { startAt: movesStart ? now : challenge.startAt };
+   const updated = movesStart
+      ? await runSerializableTransaction(prisma, async (tx) => {
+           await assertNoDuelScheduleConflict(tx, challengeId, {
+              startAt: now,
+              endAt: challenge.endAt,
+           });
+           return tx.challenge.update({ where: { id: challengeId }, data });
+        })
+      : await prisma.challenge.update({ where: { id: challengeId }, data });
 
    await recordAuditEvent({
       actorId: actor.id,
@@ -585,7 +591,7 @@ export async function unlockChallengeResults(
    const auditTrail = options?.endAt ? [] : await getAuditTrail(challengeId);
    const wrappedFlagsReset = !options?.keepWrappedFlags;
 
-   return prisma.$transaction(async (tx) => {
+   return runSerializableTransaction(prisma, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
 
       const challenge = await tx.challenge.findUnique({
@@ -620,6 +626,12 @@ export async function unlockChallengeResults(
             }
          }
       }
+
+      // Reopening makes these days claim study hours again.
+      await assertNoDuelScheduleConflict(tx, challengeId, {
+         startAt: challenge.startAt,
+         endAt: restoredEndAt ?? currentEndAt,
+      });
 
       const { count } = await tx.challenge.updateMany({
          where: {
@@ -856,7 +868,7 @@ export async function updateAdminChallenge(
    const now = new Date();
    const isStarted = challenge.startAt.getTime() <= now.getTime();
 
-   return prisma.$transaction(async (tx) => {
+   return runSerializableTransaction(prisma, async (tx) => {
       // 1. Update challenge basic details (economic terms can only be modified before kickoff)
       const challengeUpdateData: {
          title: string;
@@ -885,25 +897,34 @@ export async function updateAdminChallenge(
          challengeUpdateData.isBettingEnabled = input.isBettingEnabled;
       }
 
-      // A settled duel's verdict rests on its dates. The row lock serialises
-      // this edit with the scheduled job, so read the lock state after it.
-      if (await tx.duel?.findUnique({ where: { challengeId } })) {
-         await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
-         const current = await tx.challenge.findUniqueOrThrow({
+      // The row lock serialises this edit with locking and the scheduled job,
+      // so read the dates and lock state after it.
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
+      const current =
+         (await tx.challenge.findUnique({
             where: { id: challengeId },
             select: { startAt: true, endAt: true, resultsLockedAt: true },
-         });
-         // The edit form only has minute precision.
-         const minute = (date: Date) => Math.floor(date.getTime() / 60_000);
-         if (
-            current.resultsLockedAt &&
-            (minute(current.startAt) !== minute(challengeUpdateData.startAt) ||
-               minute(current.endAt) !== minute(challengeUpdateData.endAt))
-         ) {
-            throw new Error(
-               "Unlock this duel's results before changing its dates."
-            );
-         }
+         })) ?? challenge;
+      // The edit form only has minute precision.
+      const minute = (date: Date) => Math.floor(date.getTime() / 60_000);
+      const datesChanged =
+         minute(current.startAt) !== minute(challengeUpdateData.startAt) ||
+         minute(current.endAt) !== minute(challengeUpdateData.endAt);
+
+      if (datesChanged && !current.resultsLockedAt) {
+         await assertNoDuelScheduleConflict(
+            tx,
+            challengeId,
+            challengeUpdateData
+         );
+      } else if (
+         datesChanged &&
+         (await tx.duel?.findUnique({ where: { challengeId } }))
+      ) {
+         // A settled duel's verdict rests on its dates.
+         throw new DomainError(
+            "Unlock this duel's results before changing its dates."
+         );
       }
 
       const updatedChallenge = await tx.challenge.update({
@@ -983,20 +1004,24 @@ export async function updateAdminChallenge(
          input
       );
 
-      await recordAuditEvent({
-         actorId: actor.id,
-         actorUsername: actor.username,
-         actionType: "EVENT_DETAILS_UPDATED",
-         targetEntityId: challengeId,
-         targetEntityType: "CHALLENGE",
-         targetEntityName: updatedChallenge.title,
-         challengeId,
-         previousValue: diff.previousValue,
-         newValue: diff.newValue,
-         auditReason:
-            diff.summary ||
-            "Admin updated challenge configuration and team identities",
-      });
+      // Same transaction: a second connection would block on the row lock.
+      await recordAuditEvent(
+         {
+            actorId: actor.id,
+            actorUsername: actor.username,
+            actionType: "EVENT_DETAILS_UPDATED",
+            targetEntityId: challengeId,
+            targetEntityType: "CHALLENGE",
+            targetEntityName: updatedChallenge.title,
+            challengeId,
+            previousValue: diff.previousValue,
+            newValue: diff.newValue,
+            auditReason:
+               diff.summary ||
+               "Admin updated challenge configuration and team identities",
+         },
+         { transactionClient: tx }
+      );
 
       return updatedChallenge;
    });

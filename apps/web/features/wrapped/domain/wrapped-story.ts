@@ -1,7 +1,8 @@
+import { LOCK_REASON_LABELS } from "@/features/accountability/domain/punishment";
 import {
-   LOCK_REASON_LABELS,
-   type LockReason,
-} from "@/features/accountability/domain/punishment";
+   DUEL_PUNISHMENT_REASON_LABELS,
+   type DuelPunishmentReason,
+} from "@/features/duels/domain/duel.types";
 import type {
    ChallengeWrappedViewModel,
    ParticipantWrappedViewModel,
@@ -89,10 +90,17 @@ export interface WrappedStory {
    verdict: WrappedStoryVerdict;
 }
 
+export const WRAPPED_REASON_LABELS: Record<DuelPunishmentReason, string> = {
+   ...LOCK_REASON_LABELS,
+   forfeited: DUEL_PUNISHMENT_REASON_LABELS.forfeited,
+};
+
 function resolvePunishedHeadline(
-   reasons: readonly LockReason[],
+   reasons: readonly DuelPunishmentReason[],
    isTargetMet: boolean
 ): string {
+   if (reasons.includes("forfeited")) return "You forfeited the duel.";
+
    const hasHoursDeficit = reasons.includes("hours_deficit") || !isTargetMet;
    const hasTasks = reasons.includes("incomplete_weekly_tasks");
    const hasTeam = reasons.includes("losing_team");
@@ -296,21 +304,22 @@ export function buildWrappedVerdict(
    }
 
    const reasonLabels = viewer.reasons.map(
-      (reason) => LOCK_REASON_LABELS[reason]
+      (reason) => WRAPPED_REASON_LABELS[reason]
    );
 
-   const note =
-      viewer.teamResult === "no-team"
-         ? viewer.isTargetMet && reasonLabels.length > 0
-            ? `You hit your target hours, ${displayName}, but all challenge-linked weekly tasks must be completed to be saved.`
-            : reasonLabels.length > 0
-              ? `Great effort, ${displayName}. Both target hours and weekly tasks are required to be saved.`
-              : `Great effort, ${displayName}. Next time, you will clear it.`
-         : viewer.isTargetMet && reasonLabels.length > 0
-           ? `You hit your target hours, ${displayName}, but all 3 conditions are required to be saved.`
+   const note = viewer.reasons.includes("forfeited")
+      ? `You forfeited this duel, ${displayName}. A forfeit always loses.`
+      : viewer.teamResult === "no-team"
+        ? viewer.isTargetMet && reasonLabels.length > 0
+           ? `You hit your target hours, ${displayName}, but all challenge-linked weekly tasks must be completed to be saved.`
            : reasonLabels.length > 0
-             ? `Great effort, ${displayName}. All 3 conditions (target hours, weekly tasks, and team win) are required to be saved.`
-             : `Great effort, ${displayName}. Next time, you will clear it.`;
+             ? `Great effort, ${displayName}. Both target hours and weekly tasks are required to be saved.`
+             : `Great effort, ${displayName}. Next time, you will clear it.`
+        : viewer.isTargetMet && reasonLabels.length > 0
+          ? `You hit your target hours, ${displayName}, but all 3 conditions are required to be saved.`
+          : reasonLabels.length > 0
+            ? `Great effort, ${displayName}. All 3 conditions (target hours, weekly tasks, and team win) are required to be saved.`
+            : `Great effort, ${displayName}. Next time, you will clear it.`;
 
    return {
       stamp: "Punished",

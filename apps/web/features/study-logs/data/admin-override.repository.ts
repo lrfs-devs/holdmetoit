@@ -1,4 +1,5 @@
 import { prisma } from "@/core/db";
+import { DomainError } from "@/core/errors/domain/client-error";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 
 function toUtcDateOnly(dateInput: string | Date): Date {
@@ -69,24 +70,41 @@ export async function executeAdminHoursOverride(params: AdminOverrideInput) {
       );
    }
 
-   const updatedLog = await prisma.dailyStudyLog.update({
-      where: {
-         id: existingLog.id,
-      },
-      data: {
-         durationSeconds: params.durationSeconds,
-         isOverride: true,
-         overrideById: params.admin.id,
-         overrideReason: params.reason.trim(),
-      },
-      include: {
-         participant: {
-            select: {
-               challengeId: true,
-               user: { select: { displayName: true, username: true } },
+   const lockedChallengeId = existingLog.participant.challengeId;
+   const updatedLog = await prisma.$transaction(async (tx) => {
+      // A locked duel's winner is derived from these hours, but its punishment
+      // verdicts are stored. The row lock stops a lock landing in between.
+      await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${lockedChallengeId} FOR UPDATE`;
+      const challenge = await tx.challenge.findUnique({
+         where: { id: lockedChallengeId },
+         select: { resultsLockedAt: true, duel: { select: { id: true } } },
+      });
+      if (challenge?.duel && challenge.resultsLockedAt) {
+         throw new DomainError(
+            "Unlock this duel's results before correcting its hours.",
+            "DUEL_LOCKED"
+         );
+      }
+
+      return tx.dailyStudyLog.update({
+         where: {
+            id: existingLog.id,
+         },
+         data: {
+            durationSeconds: params.durationSeconds,
+            isOverride: true,
+            overrideById: params.admin.id,
+            overrideReason: params.reason.trim(),
+         },
+         include: {
+            participant: {
+               select: {
+                  challengeId: true,
+                  user: { select: { displayName: true, username: true } },
+               },
             },
          },
-      },
+      });
    });
 
    const challengeId =

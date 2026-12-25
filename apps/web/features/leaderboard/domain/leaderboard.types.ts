@@ -1,3 +1,4 @@
+import type { DuelPunishmentReason } from "@/features/duels/domain/duel.types";
 export interface ScoreboardTeam {
    id: string;
    name: string;
@@ -79,6 +80,8 @@ export interface ChallengeScoreboardViewModel {
    isDuel?: boolean;
    /** Set for locked duels, whose winner is not just the higher total. */
    duelWinningTeamIds?: string[];
+   /** Settled duels only: why each participant was punished, by id. */
+   duelPunishmentReasons?: Record<string, DuelPunishmentReason[]>;
    status: "UPCOMING" | "ACTIVE" | "COMPLETED";
    isDeleted?: boolean;
    deletionTime?: string | null;

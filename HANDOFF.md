@@ -15,6 +15,7 @@ Yearly Wrapped Phases 1–5 match the production branch ([PR #343](https://githu
 
 | Milestone                           | Status                                                                                                                                    |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Duels (#159, PR #358)               | CodeRabbit findings fixed; typecheck, lint and web tests pass. No live database run. Name collation check still open.                     |
 | Home date hydration                 | Verified consistent UTC dates on signed-in and guest Home with different server and browser clocks.                                       |
 | Christmas Eve rollout               | Teammate owns deployment, flags and planned countdown. Revision 1 published. Keep the flag disabled.                                      |
 | Yearly Wrapped 2026, Phase 1 (#101) | UTC data rules and offline report implemented. Available records through December 11 UTC preserved and reconciled on an isolated restore. |

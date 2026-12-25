@@ -502,7 +502,7 @@ export function buildScoreboardViewModel(
       })
    );
 
-   let duelWinningTeamIds: string[] | undefined;
+   let duelSettlement: ReturnType<typeof settleDuel> | undefined;
    if (isSettledDuel && standings.length === 2) {
       const [a, b] = standings.map((row) => ({
          participantId: row.participantId,
@@ -524,7 +524,7 @@ export function buildScoreboardViewModel(
          ),
          isExcused: row.paceStatus === "excused",
       }));
-      duelWinningTeamIds = settleDuel(a, b).winningTeamIds;
+      duelSettlement = settleDuel(a, b);
    }
 
    // 5. Punishment Wall data (FEAT-PUN-02, FEAT-PUN-03, FEAT-PUN-01)
@@ -565,7 +565,8 @@ export function buildScoreboardViewModel(
       punishmentPfpUrl: challenge.punishmentPfpUrl,
       format: challenge.format,
       isDuel: Boolean(challenge.duel),
-      duelWinningTeamIds,
+      duelWinningTeamIds: duelSettlement?.winningTeamIds,
+      duelPunishmentReasons: duelSettlement?.punishmentReasons,
       status,
       isDeleted: challenge.isDeleted ?? false,
       resultsLockedAt: challenge.resultsLockedAt

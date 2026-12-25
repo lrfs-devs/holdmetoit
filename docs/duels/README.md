@@ -16,16 +16,18 @@ PENDING ──accept──► ACCEPTED ──► arena at /challenge/<id>
 
 ## Invite rules
 
-| Rule                          | Value                                    |
-| :---------------------------- | :--------------------------------------- |
-| Who can be challenged         | Accepted friends only, never yourself    |
-| Length                        | 1 to 14 whole UTC days                   |
-| Target (each)                 | At least 1 hour, at most 14 hours × days |
-| Name                          | Optional, up to 60 characters            |
-| Invite lifetime               | 72 hours                                 |
-| Open invites per pair         | 1, in either direction                   |
-| Unanswered invites per sender | 10                                       |
-| After a decline or cancel     | The same sender waits 24 hours           |
+| Rule                          | Value                                     |
+| :---------------------------- | :---------------------------------------- |
+| Who can be challenged         | Accepted friends only, never yourself     |
+| Length                        | 1 to 14 whole UTC days                    |
+| Target (each)                 | At least 1 hour, at most daily cap × days |
+| Name                          | Optional, up to 60 characters             |
+| Invite lifetime               | 72 hours                                  |
+| Open invites per pair         | 1, in either direction                    |
+| Unanswered invites per sender | 10                                        |
+| After a decline or cancel     | The same sender waits 24 hours            |
+
+The daily cap is the configured counted limit (14 hours by default). It is checked when the invite is sent, so a pending invite keeps its target if the cap is lowered later.
 
 Only the challenged person can accept or decline. Only the sender can cancel.
 
@@ -64,6 +66,35 @@ Enable `friends_system_v1` first.
 
 For a fresh local database built with `prisma db push`, note that the migration's `CHECK` constraints and one-pending-invite-per-pair index are not created by the push.
 
+## Database persistence models
+
+| Model / enum | Purpose                                                                  |
+| :----------- | :----------------------------------------------------------------------- |
+| `Duel`       | One invite: both players, terms, status, expiry and the arena it created |
+| `DuelStatus` | `PENDING`, `ACCEPTED`, `DECLINED`, `CANCELLED`, `EXPIRED`                |
+
+The arena reuses `Challenge`, `Team` and `ChallengeParticipant`. `Duel.challengeId` is unique and becomes null if the challenge row is removed.
+
+## Developer and operator usage
+
+Server actions live in `features/duels/api/duel.actions.ts` and return a result rather than throwing:
+
+```ts
+const result = await sendDuelInviteAction({
+   userId: friendId,
+   durationDays: 3,
+   targetSeconds: 6 * 3600,
+   title: "Finals sprint",
+});
+if (!result.ok) toast.error(result.message);
+```
+
+Anything that moves a challenge onto new days must call `assertNoDuelScheduleConflict` inside its Serializable transaction. Anything that enrolls a user must call `assertNoDuelReservation`.
+
+## Feature lifecycle and decommissioning
+
+`duels_v1` moves from `DISABLED` to `TARGETED` to fully enabled. To retire duels, disable the flag, wait until every accepted duel is locked, and only then remove the code. Keep the `Duel` table while old arenas must still display their results.
+
 ## Code map
 
 | Path (under `apps/web`)        | Contents                                                  |
@@ -95,7 +126,7 @@ A winner by forfeit can still be punished for missing their own hours or tasks, 
 
 If an admin unlocks a duel, the job leaves it alone and the admin must lock it again. Admins cannot reset, reassign or remove duel players.
 
-The audit entry for an automatic lock has no user (`actorId` is null, shown as `system`). Duels award no trophies or coins, whether the job or an admin locks them. A locked duel must be unlocked before its dates can change. Each run also refreshes the pages of duels locked in the last three days. The challenge page shows the margin, daily pace and verdict.
+The audit entry for an automatic lock has no user (`actorId` is null, shown as `system`). Duels award no trophies or coins, whether the job or an admin locks them. A locked duel must be unlocked before its dates or hours can change. Unlocking, kickoff and date edits are refused if they would overlap an unsettled duel. Each run also refreshes the pages of duels locked in the last three days. The challenge page shows the margin, daily pace and verdict.
 
 An unsettled duel reserves its UTC days: neither duelist can join, or be added to, a challenge that shares one.
 

@@ -12,7 +12,7 @@ const side = (id: string, scoredSeconds: number, extra = {}) => ({
 
 describe("settleDuel", () => {
    it("punishes the side with fewer seconds even above target", () => {
-      expect(settleDuel(side("a", 7200), side("b", 3600))).toEqual({
+      expect(settleDuel(side("a", 7200), side("b", 3600))).toMatchObject({
          punishedParticipantIds: ["b"],
          savedParticipantIds: ["a"],
          winningTeamIds: ["team-a"],
@@ -22,7 +22,10 @@ describe("settleDuel", () => {
    it("punishes a forfeiter who had logged more", () => {
       expect(
          settleDuel(side("a", 9000, { hasForfeited: true }), side("b", 3600))
-      ).toEqual({
+      ).toMatchObject({
+         punishmentReasons: expect.objectContaining({
+            a: ["forfeited"],
+         }),
          punishedParticipantIds: ["a"],
          savedParticipantIds: ["b"],
          winningTeamIds: ["team-b"],

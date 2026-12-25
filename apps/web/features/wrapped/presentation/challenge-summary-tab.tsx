@@ -1,5 +1,6 @@
 "use client";
 
+import { WRAPPED_REASON_LABELS } from "@/features/wrapped/domain/wrapped-story";
 import { EmptyState } from "@/components/state/empty-state";
 import { LOCK_REASON_LABELS } from "@/features/accountability/domain/punishment";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
@@ -165,7 +166,7 @@ export function ChallengeSummaryTab({ challenge }: ChallengeSummaryTabProps) {
                      viewer.reasons.length > 0 && (
                         <PunishmentReasonBadges
                            reasons={viewer.reasons.map(
-                              (reason) => LOCK_REASON_LABELS[reason]
+                              (reason) => WRAPPED_REASON_LABELS[reason]
                            )}
                            className="mt-3"
                         />

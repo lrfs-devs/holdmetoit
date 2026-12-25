@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { formatSecondsToHuman } from "@/features/study-logs/domain/duration";
 import {
    acceptDuelInviteAction,
    cancelDuelInviteAction,
@@ -86,10 +87,8 @@ export function DuelInvites({ invites }: { invites: DuelInvitesOverview }) {
                                  </p>
                                  <p className="text-text-tertiary">
                                     {name}: {invite.durationDays} day(s),{" "}
-                                    {Number(
-                                       (invite.targetSeconds / 3600).toFixed(2)
-                                    )}{" "}
-                                    hours each
+                                    {formatSecondsToHuman(invite.targetSeconds)}{" "}
+                                    each
                                  </p>
                               </div>
                               <div className="flex gap-2">

@@ -1,5 +1,6 @@
 "use server";
 
+import { prisma } from "@/core/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isRetryableTransactionError } from "@/core/db/transaction-retry";
@@ -7,7 +8,7 @@ import { toClientError } from "@/core/errors";
 import { requireSessionUser } from "@/features/auth/api/require-session";
 import { isFeatureEnabled } from "@/features/feature-flags/api/server";
 import { FEATURE_FLAG_KEYS } from "@/features/feature-flags/domain/feature-flag-keys";
-import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
+import { getEffectiveYptSettingsStrict } from "@/features/ypt-settings/data/ypt-settings.repository";
 import {
    findDuelChallengerId,
    listIncomingDuelInvites,
@@ -150,7 +151,8 @@ export async function sendDuelInviteAction(
       if (!parsed.success) return INVALID_INPUT;
       const { userId, durationDays, targetSeconds, title } = parsed.data;
 
-      const settings = await getEffectiveYptSettings();
+      // Strict: a failed read must not validate against the default cap.
+      const settings = await getEffectiveYptSettingsStrict(prisma);
       const terms = validateDuelTerms(
          { durationDays, targetSeconds, title },
          settings.maxCountedDailyStudySeconds

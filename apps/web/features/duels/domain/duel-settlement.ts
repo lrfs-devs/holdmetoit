@@ -28,5 +28,14 @@ export function settleDuel(a: DuelSettlementInput, b: DuelSettlementInput) {
         ? [a.teamId, b.teamId]
         : [];
 
-   return { punishedParticipantIds, savedParticipantIds, winningTeamIds };
+   const punishmentReasons = Object.fromEntries(
+      outcome.sides.map((side) => [side.participantId, side.reasons])
+   );
+
+   return {
+      punishedParticipantIds,
+      savedParticipantIds,
+      winningTeamIds,
+      punishmentReasons,
+   };
 }

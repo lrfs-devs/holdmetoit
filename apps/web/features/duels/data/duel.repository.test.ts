@@ -143,7 +143,10 @@ describe("duel repository", () => {
          expect(prisma.challengeParticipant.findMany).toHaveBeenCalledWith({
             where: {
                userId: { in: ["alice", "bob"] },
-               isWithdrawn: false,
+               OR: [
+                  { isWithdrawn: false },
+                  { challenge: { duel: { isNot: null } } },
+               ],
                challenge: {
                   isDeleted: false,
                   resultsLockedAt: null,

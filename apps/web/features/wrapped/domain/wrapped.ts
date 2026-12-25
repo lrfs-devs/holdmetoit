@@ -3,6 +3,7 @@ import {
    resolveWinningTeamIds,
    type LockReason,
 } from "@/features/accountability/domain/punishment";
+import type { DuelPunishmentReason } from "@/features/duels/domain/duel.types";
 import {
    formatSecondsToClock,
    formatSecondsToHuman,
@@ -205,7 +206,7 @@ export interface ParticipantWrappedViewModel {
    timesVsAverage: number | null;
    daily: WrappedDailyPoint[];
    verdict: WrappedVerdict;
-   reasons: LockReason[];
+   reasons: DuelPunishmentReason[];
 }
 
 export interface ChallengeWrappedViewModel {
@@ -275,6 +276,7 @@ function buildParticipantWrapped(input: {
    days: Array<{ dateKey: string; label: string; dayNumber: number }>;
    challengeFormat?: "TEAM_VS_TEAM" | "DUOS" | "SOLOS";
    isSettledDuel?: boolean;
+   duelReasons?: DuelPunishmentReason[];
 }): ParticipantWrappedViewModel {
    const {
       standing,
@@ -287,6 +289,7 @@ function buildParticipantWrapped(input: {
       days,
       challengeFormat,
       isSettledDuel,
+      duelReasons,
    } = input;
 
    const isSolo = challengeFormat === "SOLOS";
@@ -428,7 +431,7 @@ function buildParticipantWrapped(input: {
       timesVsAverage,
       daily,
       verdict,
-      reasons: outcome.reasons,
+      reasons: isSettledDuel ? (duelReasons ?? []) : outcome.reasons,
    };
 }
 
@@ -526,6 +529,8 @@ export function buildChallengeWrappedViewModel(
            days,
            challengeFormat: challenge.format,
            isSettledDuel: challenge.duelWinningTeamIds !== undefined,
+           duelReasons:
+              challenge.duelPunishmentReasons?.[viewerStanding.participantId],
         })
       : null;
 
