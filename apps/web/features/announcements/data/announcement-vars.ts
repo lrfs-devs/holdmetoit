@@ -6,7 +6,6 @@ import {
    type AnnouncementKind,
 } from "@holdmetoit/discord/announcement";
 import { prisma } from "@/core/db";
-import { getServerEnv } from "@/core/env/server";
 import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settings.repository";
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
@@ -131,10 +130,7 @@ export async function buildChallengeAnnouncementVars(
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      config: {
-         ...config,
-         websiteUrl: config.websiteUrl ?? getServerEnv().AUTH_URL ?? null,
-      },
+      config,
       missingUsers: extras.missingUsers,
    });
 }

@@ -261,6 +261,56 @@ export async function fetchGuildMember(
    }
 }
 
+export interface DiscordGuildRole {
+   id: string;
+   name: string;
+   color: number;
+   position: number;
+   managed?: boolean;
+   mentionable?: boolean;
+}
+
+export interface DiscordGuildChannel {
+   id: string;
+   name: string;
+   type: number;
+   parentId?: string | null;
+   position?: number;
+}
+
+export interface DiscordGuildEmoji {
+   id: string;
+   name: string | null;
+   animated?: boolean;
+}
+
+export async function fetchGuildRoles(
+   guildId: string
+): Promise<DiscordGuildRole[]> {
+   const roles = await requestDiscord<DiscordGuildRole[]>(
+      Routes.guildRoles(guildId) as `/${string}`
+   );
+   return Array.isArray(roles) ? roles : [];
+}
+
+export async function fetchGuildChannels(
+   guildId: string
+): Promise<DiscordGuildChannel[]> {
+   const channels = await requestDiscord<DiscordGuildChannel[]>(
+      Routes.guildChannels(guildId) as `/${string}`
+   );
+   return Array.isArray(channels) ? channels : [];
+}
+
+export async function fetchGuildEmojis(
+   guildId: string
+): Promise<DiscordGuildEmoji[]> {
+   const emojis = await requestDiscord<DiscordGuildEmoji[]>(
+      `/guilds/${guildId}/emojis`
+   );
+   return Array.isArray(emojis) ? emojis : [];
+}
+
 export type GuildMemberLookup =
    | { status: "found"; member: DiscordGuildMember }
    | { status: "not_found" }

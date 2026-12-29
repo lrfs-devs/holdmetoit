@@ -55,26 +55,38 @@ export interface AnnouncementSettingsView {
 }
 
 export interface AnnouncementConfigView {
-   websiteUrl: string | null;
-   yptGroupLink: string | null;
-   registrationFormLink: string | null;
-   discordEventLink: string | null;
    pingRoleId: string | null;
    participantRoleId: string | null;
    rewardRoleId: string | null;
    winnerRoleId: string | null;
    loserRoleId: string | null;
-   accountabilityChannelId: string | null;
-   weeklyTodoChannelId: string | null;
-   dailyTodoChannelId: string | null;
-   gloryGardenChannelId: string | null;
-   reflectionThreadId: string | null;
-   stakesLine: string | null;
-   punishmentPreviewLine: string | null;
-   resultsStakesBlock: string | null;
-   consistencyShoutout: string | null;
-   movieNightLine: string | null;
-   emojiOrNameStep: string | null;
+}
+
+export interface AnnouncementGuildRoleOption {
+   id: string;
+   name: string;
+   color: number;
+}
+
+export interface AnnouncementGuildChannelOption {
+   id: string;
+   name: string;
+   categoryId: string | null;
+   categoryName: string | null;
+}
+
+export interface AnnouncementGuildEmojiOption {
+   id: string;
+   name: string;
+   animated: boolean;
+}
+
+export interface AnnouncementGuildOptions {
+   available: boolean;
+   reason: string | null;
+   roles: AnnouncementGuildRoleOption[];
+   channels: AnnouncementGuildChannelOption[];
+   emojis: AnnouncementGuildEmojiOption[];
 }
 
 export interface AnnouncementAdminView {

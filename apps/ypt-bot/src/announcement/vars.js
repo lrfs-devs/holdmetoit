@@ -5,7 +5,6 @@ import {
    DEFAULT_SOLO_MIN_WEEKLY_HOURS,
 } from "@holdmetoit/discord/announcement";
 import { prisma } from "../db/client.js";
-import { env } from "../config/env.js";
 import { getEffectiveSettings } from "../config/settings.js";
 import {
    capChallengeTargetSeconds,
@@ -202,10 +201,7 @@ export async function loadAnnouncementVars({
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      config: {
-         ...(configRow || {}),
-         websiteUrl: configRow?.websiteUrl || env.AUTH_URL || null,
-      },
+      config: configRow || {},
       missingUsers: extra.missingUsers,
    });
 }

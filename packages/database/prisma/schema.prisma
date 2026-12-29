@@ -1303,32 +1303,17 @@ model AnnouncementOutbox {
 }
 
 /// Singleton admin-managed static values used to render announcement placeholders
-/// (role/channel mentions, links and optional flavor text).
+/// (role mentions).
 model AnnouncementSettings {
-  id                      String   @id @default("default") @db.VarChar(32)
-  websiteUrl              String?  @db.VarChar(256)
-  yptGroupLink            String?  @db.VarChar(256)
-  registrationFormLink    String?  @db.VarChar(256)
-  discordEventLink        String?  @db.VarChar(256)
-  pingRoleId              String?  @db.VarChar(32)
-  participantRoleId       String?  @db.VarChar(32)
-  rewardRoleId            String?  @db.VarChar(32)
-  winnerRoleId            String?  @db.VarChar(32)
-  loserRoleId             String?  @db.VarChar(32)
-  accountabilityChannelId String?  @db.VarChar(32)
-  weeklyTodoChannelId     String?  @db.VarChar(32)
-  dailyTodoChannelId      String?  @db.VarChar(32)
-  gloryGardenChannelId    String?  @db.VarChar(32)
-  reflectionThreadId      String?  @db.VarChar(32)
-  stakesLine              String?  @db.Text
-  punishmentPreviewLine   String?  @db.Text
-  resultsStakesBlock      String?  @db.Text
-  consistencyShoutout     String?  @db.Text
-  movieNightLine          String?  @db.Text
-  emojiOrNameStep         String?  @db.Text
-  updatedById             String?
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  id                String   @id @default("default") @db.VarChar(32)
+  pingRoleId        String?  @db.VarChar(32)
+  participantRoleId String?  @db.VarChar(32)
+  rewardRoleId      String?  @db.VarChar(32)
+  winnerRoleId      String?  @db.VarChar(32)
+  loserRoleId       String?  @db.VarChar(32)
+  updatedById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   updatedBy User? @relation("AnnouncementSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }

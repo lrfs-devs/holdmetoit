@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+   announceChallengeEvent,
    buildAnnouncementPayload,
    buildTemplateVars,
    dedupeKeyFor,
@@ -381,6 +382,32 @@ describe("resolveTemplate", () => {
    });
 });
 
+describe("announceChallengeEvent channel precedence", () => {
+   it("prefers the template channel override over the provided default channel", async () => {
+      const db = createDb({
+         templates: [
+            template("CHALLENGE_ENDED", {
+               channelId: "999999999999999999",
+            }),
+         ],
+      });
+
+      const count = await announceChallengeEvent(
+         {
+            kind: "CHALLENGE_ENDED",
+            challenge: { id: "c1", format: "SOLOS" },
+            vars: { challengeTitle: "Winter Grind" },
+            dedupeKey: "ended:c1",
+            channelId: "111111111111111111",
+         },
+         { db, log: createLoggerStub() }
+      );
+
+      assert.equal(count, 1);
+      assert.equal(db.state.enqueued[0].channelId, "999999999999999999");
+   });
+});
+
 describe("enqueueAnnouncement", () => {
    it("is idempotent on dedupeKey", async () => {
       const db = createDb();
@@ -544,6 +571,33 @@ describe("runAnnouncementTick", () => {
             "You aren't enrolled on HoldMeToIt yet"
          )
       );
+   });
+
+   it("prefers the template channel override over the default channel", async () => {
+      const db = createDb({
+         templates: [
+            template("CHALLENGE_CREATED", {
+               channelId: "999999999999999999",
+            }),
+         ],
+         candidates: [challenge],
+      });
+      const log = createLoggerStub();
+
+      await runAnnouncementTick({
+         now,
+         settings: {
+            announcementsEnabled: true,
+            announcementChannelId: "111111111111111111",
+         },
+         deps: { db, log },
+      });
+
+      const created = db.state.enqueued.find(
+         (entry) => entry.kind === "CHALLENGE_CREATED"
+      );
+      assert.ok(created);
+      assert.equal(created.channelId, "999999999999999999");
    });
 
    it("skips the enrollment reminder when everyone is enrolled", async () => {

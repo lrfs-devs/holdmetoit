@@ -7,9 +7,9 @@ import {
    buildAnnouncementAllowedMentions,
    buildAnnouncementMessages,
    extractEmojiShortcodes,
+   fetchGuildEmojis,
    renderAnnouncementTemplate,
    replaceEmojiShortcodes,
-   requestDiscord,
    sendChannelMessage,
 } from "@holdmetoit/discord";
 import { getDefaultAnnouncementTemplate } from "../domain/announcement-templates";
@@ -85,52 +85,22 @@ const DEFAULT_SCHEDULE: AnnouncementScheduleView = {
 };
 
 interface AnnouncementSettingsRow {
-   websiteUrl: string | null;
-   yptGroupLink: string | null;
-   registrationFormLink: string | null;
-   discordEventLink: string | null;
    pingRoleId: string | null;
    participantRoleId: string | null;
    rewardRoleId: string | null;
    winnerRoleId: string | null;
    loserRoleId: string | null;
-   accountabilityChannelId: string | null;
-   weeklyTodoChannelId: string | null;
-   dailyTodoChannelId: string | null;
-   gloryGardenChannelId: string | null;
-   reflectionThreadId: string | null;
-   stakesLine: string | null;
-   punishmentPreviewLine: string | null;
-   resultsStakesBlock: string | null;
-   consistencyShoutout: string | null;
-   movieNightLine: string | null;
-   emojiOrNameStep: string | null;
 }
 
 function toConfigView(
    row: AnnouncementSettingsRow | null | undefined
 ): AnnouncementConfigView {
    return {
-      websiteUrl: row?.websiteUrl ?? null,
-      yptGroupLink: row?.yptGroupLink ?? null,
-      registrationFormLink: row?.registrationFormLink ?? null,
-      discordEventLink: row?.discordEventLink ?? null,
       pingRoleId: row?.pingRoleId ?? null,
       participantRoleId: row?.participantRoleId ?? null,
       rewardRoleId: row?.rewardRoleId ?? null,
       winnerRoleId: row?.winnerRoleId ?? null,
       loserRoleId: row?.loserRoleId ?? null,
-      accountabilityChannelId: row?.accountabilityChannelId ?? null,
-      weeklyTodoChannelId: row?.weeklyTodoChannelId ?? null,
-      dailyTodoChannelId: row?.dailyTodoChannelId ?? null,
-      gloryGardenChannelId: row?.gloryGardenChannelId ?? null,
-      reflectionThreadId: row?.reflectionThreadId ?? null,
-      stakesLine: row?.stakesLine ?? null,
-      punishmentPreviewLine: row?.punishmentPreviewLine ?? null,
-      resultsStakesBlock: row?.resultsStakesBlock ?? null,
-      consistencyShoutout: row?.consistencyShoutout ?? null,
-      movieNightLine: row?.movieNightLine ?? null,
-      emojiOrNameStep: row?.emojiOrNameStep ?? null,
    };
 }
 
@@ -215,26 +185,11 @@ export async function saveAnnouncementConfig(
    actor: AnnouncementActor
 ): Promise<void> {
    const data = {
-      websiteUrl: input.websiteUrl ?? null,
-      yptGroupLink: input.yptGroupLink ?? null,
-      registrationFormLink: input.registrationFormLink ?? null,
-      discordEventLink: input.discordEventLink ?? null,
       pingRoleId: input.pingRoleId ?? null,
       participantRoleId: input.participantRoleId ?? null,
       rewardRoleId: input.rewardRoleId ?? null,
       winnerRoleId: input.winnerRoleId ?? null,
       loserRoleId: input.loserRoleId ?? null,
-      accountabilityChannelId: input.accountabilityChannelId ?? null,
-      weeklyTodoChannelId: input.weeklyTodoChannelId ?? null,
-      dailyTodoChannelId: input.dailyTodoChannelId ?? null,
-      gloryGardenChannelId: input.gloryGardenChannelId ?? null,
-      reflectionThreadId: input.reflectionThreadId ?? null,
-      stakesLine: input.stakesLine ?? null,
-      punishmentPreviewLine: input.punishmentPreviewLine ?? null,
-      resultsStakesBlock: input.resultsStakesBlock ?? null,
-      consistencyShoutout: input.consistencyShoutout ?? null,
-      movieNightLine: input.movieNightLine ?? null,
-      emojiOrNameStep: input.emojiOrNameStep ?? null,
       updatedById: actor.id,
    };
 
@@ -557,9 +512,7 @@ export async function resolveEmojiShortcodes(text: string): Promise<string> {
    if (!guildId) return text;
 
    try {
-      const emojis = await requestDiscord<
-         Array<{ id: string; name: string | null; animated?: boolean }>
-      >(`/guilds/${guildId}/emojis`);
+      const emojis = await fetchGuildEmojis(guildId);
 
       const resolved: Record<string, string> = {};
       for (const emoji of emojis) {

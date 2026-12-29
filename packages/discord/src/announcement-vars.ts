@@ -40,26 +40,11 @@ export interface AnnouncementVarSettings {
 }
 
 export interface AnnouncementVarConfig {
-   websiteUrl?: string | null;
-   yptGroupLink?: string | null;
-   registrationFormLink?: string | null;
-   discordEventLink?: string | null;
    pingRoleId?: string | null;
    participantRoleId?: string | null;
    rewardRoleId?: string | null;
    winnerRoleId?: string | null;
    loserRoleId?: string | null;
-   accountabilityChannelId?: string | null;
-   weeklyTodoChannelId?: string | null;
-   dailyTodoChannelId?: string | null;
-   gloryGardenChannelId?: string | null;
-   reflectionThreadId?: string | null;
-   stakesLine?: string | null;
-   punishmentPreviewLine?: string | null;
-   resultsStakesBlock?: string | null;
-   consistencyShoutout?: string | null;
-   movieNightLine?: string | null;
-   emojiOrNameStep?: string | null;
 }
 
 export interface AnnouncementVarInput {
@@ -84,7 +69,12 @@ export interface AnnouncementPlaceholderMeta {
    dynamic?: boolean;
 }
 
-export const DEFAULT_ANNOUNCEMENT_WEBSITE_URL = "https://holdmetoit.com";
+export const DEFAULT_ANNOUNCEMENT_WEBSITE_URL = "https://holdmetoit.vercel.app";
+
+/** Fixed Discord channel IDs used by announcement placeholders. */
+export const ANNOUNCEMENT_ACCOUNTABILITY_CHANNEL_ID = "1503063552603193403";
+export const ANNOUNCEMENT_WEEKLY_TODO_CHANNEL_ID = "1503063279423979551";
+export const ANNOUNCEMENT_DAILY_TODO_CHANNEL_ID = "1256647668739080305";
 
 export const DEFAULT_MAX_SESSION_HOURS = 4;
 export const DEFAULT_MAX_DAILY_HOURS = 14;
@@ -106,7 +96,7 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          aliases: ["CHALLENGE_URL"],
          group: "Challenge",
          description: "Public challenge page URL",
-         sample: "https://holdmetoit.com/challenge/abc",
+         sample: "https://holdmetoit.vercel.app/challenge/abc",
       },
       {
          token: "challengeFormat",
@@ -216,36 +206,6 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          sample: "21",
       },
 
-      // Links
-      {
-         token: "hmtiUrl",
-         aliases: ["HMTI_URL"],
-         group: "Links",
-         description: "HoldMeToIt public URL",
-         sample: "https://holdmetoit.com",
-      },
-      {
-         token: "yptLink",
-         aliases: ["YPT_LINK"],
-         group: "Links",
-         description: "YPT group link",
-         sample: "https://link.yeolpumta.com/...",
-      },
-      {
-         token: "formLink",
-         aliases: ["FORM_LINK"],
-         group: "Links",
-         description: "Registration form link",
-         sample: "https://forms.gle/...",
-      },
-      {
-         token: "discordEventLink",
-         aliases: ["DISCORD_EVENT_LINK"],
-         group: "Links",
-         description: "Discord event link",
-         sample: "https://discord.com/events/...",
-      },
-
       // Mentions
       {
          token: "teamMentions",
@@ -293,36 +253,22 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          token: "accountabilityChannel",
          aliases: ["ACC_CHAT"],
          group: "Mentions",
-         description: "Accountability channel mention",
-         sample: "<#201>",
+         description: "Fixed accountability channel mention",
+         sample: "<#1503063552603193403>",
       },
       {
          token: "weeklyTodoChannel",
          aliases: ["WEEKLY_TODO_CHANNEL"],
          group: "Mentions",
-         description: "Weekly to-do channel mention",
-         sample: "<#202>",
+         description: "Fixed weekly to-do channel mention",
+         sample: "<#1503063279423979551>",
       },
       {
          token: "dailyTodoChannel",
          aliases: ["DAILY_TODO_CHANNEL"],
          group: "Mentions",
-         description: "Daily to-do channel mention",
-         sample: "<#203>",
-      },
-      {
-         token: "gloryGarden",
-         aliases: ["GLORY_GARDEN"],
-         group: "Mentions",
-         description: "Glory garden channel mention",
-         sample: "<#204>",
-      },
-      {
-         token: "reflectionThread",
-         aliases: ["REFLECTION_THREAD"],
-         group: "Mentions",
-         description: "Reflection thread mention",
-         sample: "<#205>",
+         description: "Fixed daily to-do channel mention",
+         sample: "<#1256647668739080305>",
       },
 
       // Roster
@@ -591,55 +537,6 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          sample:
             "Miss your weekly to-do or finish below target and you wear the punishment PFP.",
       },
-      {
-         token: "formOptionalLine",
-         aliases: ["FORM_OPTIONAL_LINE"],
-         group: "Prose",
-         description: "Optional registration form line",
-         sample: "Registration form: https://forms.gle/...",
-      },
-      {
-         token: "stakesLine",
-         aliases: ["STAKES_LINE"],
-         group: "Prose",
-         description: "Stakes line (configurable)",
-         sample: "Both partners share the punishment PFP.",
-      },
-      {
-         token: "punishmentPreviewLine",
-         aliases: ["PUNISHMENT_PREVIEW_LINE"],
-         group: "Prose",
-         description: "Punishment preview line (configurable)",
-         sample: "Punishment PFP applies to anyone who misses their goals.",
-      },
-      {
-         token: "resultsStakesBlock",
-         aliases: ["RESULTS_STAKES_BLOCK"],
-         group: "Prose",
-         description: "Results stakes block (configurable)",
-         sample: "Top performers earn the reward role.",
-      },
-      {
-         token: "consistencyShoutout",
-         aliases: ["CONSISTENCY_SHOUTOUT"],
-         group: "Prose",
-         description: "Consistency shoutout (configurable)",
-         sample: "Zero missed daily targets: <@123>",
-      },
-      {
-         token: "movieNightLine",
-         aliases: ["MOVIE_NIGHT_LINE"],
-         group: "Prose",
-         description: "Optional movie night line",
-         sample: "Movie night is Friday!",
-      },
-      {
-         token: "emojiOrNameStep",
-         aliases: ["EMOJI_OR_NAME_STEP"],
-         group: "Prose",
-         description: "Pre-start emoji/name step (configurable)",
-         sample: "Add your team emoji in front of your YPT username",
-      },
 
       // Reminder
       {
@@ -803,14 +700,6 @@ function channelMention(id?: string | null): string {
    return /^\d{17,20}$/.test(trimmed) ? `<#${trimmed}>` : "";
 }
 
-function cleanUrl(value?: string | null): string {
-   return String(value ?? "").trim();
-}
-
-function trimTrailingSlash(url: string): string {
-   return url.replace(/\/+$/, "");
-}
-
 // ---------------------------------------------------------------------------
 // Builder
 // ---------------------------------------------------------------------------
@@ -872,9 +761,6 @@ export function buildAnnouncementVars(
    const participants = input.participants ?? [];
    const activeParticipants = participants.filter((p) => !p.isWithdrawn);
 
-   const hmtiUrl =
-      trimTrailingSlash(cleanUrl(config.websiteUrl)) ||
-      DEFAULT_ANNOUNCEMENT_WEBSITE_URL;
    const startMs = toTimestampMs(challenge.startAt);
    const endMs = toTimestampMs(challenge.endAt);
    const durationDays =
@@ -895,11 +781,11 @@ export function buildAnnouncementVars(
       pingRole: roleMention(config.pingRoleId),
       participantRole: roleMention(config.participantRoleId),
       rewardRole: roleMention(config.rewardRoleId),
-      accountabilityChannel: channelMention(config.accountabilityChannelId),
-      weeklyTodoChannel: channelMention(config.weeklyTodoChannelId),
-      dailyTodoChannel: channelMention(config.dailyTodoChannelId),
-      gloryGarden: channelMention(config.gloryGardenChannelId),
-      reflectionThread: channelMention(config.reflectionThreadId),
+      accountabilityChannel: channelMention(
+         ANNOUNCEMENT_ACCOUNTABILITY_CHANNEL_ID
+      ),
+      weeklyTodoChannel: channelMention(ANNOUNCEMENT_WEEKLY_TODO_CHANNEL_ID),
+      dailyTodoChannel: channelMention(ANNOUNCEMENT_DAILY_TODO_CHANNEL_ID),
    };
 
    const maxSessionHours = safeNumber(
@@ -1204,33 +1090,10 @@ export function buildAnnouncementVars(
       : "Top performers earn the reward role.";
    const punishmentSummary =
       "Miss your weekly to-do or finish below target and you wear the punishment PFP.";
-   const formOptionalLine = cleanUrl(config.registrationFormLink)
-      ? `Registration form: ${cleanUrl(config.registrationFormLink)}`
-      : "";
-   const stakesLine =
-      config.stakesLine?.trim() ||
-      (format === "DUOS"
-         ? "Both partners share the punishment PFP if the duo misses its goals or falls short."
-         : "");
-   const punishmentPreviewLine =
-      config.punishmentPreviewLine?.trim() ||
-      "Punishment PFP applies to anyone who misses their weekly to-do or finishes under target.";
-   const resultsStakesBlock =
-      config.resultsStakesBlock?.trim() ||
-      "Top performers earn the reward role; anyone who misses their goals wears the punishment PFP.";
-   const consistencyShoutout = config.consistencyShoutout?.trim() || "";
-   const movieNightLine = config.movieNightLine?.trim() || "";
-   const emojiOrNameStep =
-      config.emojiOrNameStep?.trim() ||
-      (format === "SOLOS"
-         ? "Optional: call out a 1v1 rival"
-         : format === "DUOS"
-           ? "Pick your duo name on the site"
-           : "Add your team emoji in front of your YPT username");
 
    const values: Record<string, string> = {
       challengeTitle: challenge.title?.trim() || "Challenge",
-      challengeUrl: `${hmtiUrl}/challenge/${challenge.id}`,
+      challengeUrl: `${DEFAULT_ANNOUNCEMENT_WEBSITE_URL}/challenge/${challenge.id}`,
       challengeFormat: formatAnnouncementChallengeFormat(challenge.format),
       durationDays: durationDays == null ? "" : String(durationDays),
       startAt: isoOrTbd(challenge.startAt),
@@ -1248,11 +1111,6 @@ export function buildAnnouncementVars(
       maxDailyHours: formatHoursNumber(maxDailyHours),
       minWeeklyHours,
 
-      hmtiUrl,
-      yptLink: cleanUrl(config.yptGroupLink),
-      formLink: cleanUrl(config.registrationFormLink),
-      discordEventLink: cleanUrl(config.discordEventLink),
-
       teamMentions: teams
          .map((t) => (t.discordRoleId ? roleMention(t.discordRoleId) : ""))
          .filter(Boolean)
@@ -1265,8 +1123,6 @@ export function buildAnnouncementVars(
       accountabilityChannel: roleForConfig.accountabilityChannel,
       weeklyTodoChannel: roleForConfig.weeklyTodoChannel,
       dailyTodoChannel: roleForConfig.dailyTodoChannel,
-      gloryGarden: roleForConfig.gloryGarden,
-      reflectionThread: roleForConfig.reflectionThread,
 
       rosterBlock,
       winnerName,
@@ -1287,13 +1143,6 @@ export function buildAnnouncementVars(
       formatSpecificRule,
       rewardSummary,
       punishmentSummary,
-      formOptionalLine,
-      stakesLine,
-      punishmentPreviewLine,
-      resultsStakesBlock,
-      consistencyShoutout,
-      movieNightLine,
-      emojiOrNameStep,
 
       missingUsersList,
    };

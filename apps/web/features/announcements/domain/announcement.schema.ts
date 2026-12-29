@@ -112,53 +112,12 @@ const nullableSnowflakeSchema = z
       "Must be a Discord snowflake (17-20 digits)."
    );
 
-const nullableUrlSchema = z
-   .string()
-   .trim()
-   .max(256, "URL cannot exceed 256 characters.")
-   .nullable()
-   .optional()
-   .transform((value) => (value ? value : null))
-   .refine((value) => {
-      if (value === null) return true;
-      try {
-         const url = new URL(value);
-         return url.protocol === "http:" || url.protocol === "https:";
-      } catch {
-         return false;
-      }
-   }, "Must be a valid http(s) URL.");
-
-const nullableTextSchema = (max: number) =>
-   z
-      .string()
-      .trim()
-      .max(max, `Text cannot exceed ${max} characters.`)
-      .nullable()
-      .optional()
-      .transform((value) => (value ? value : null));
-
 export const saveAnnouncementConfigSchema = z.object({
-   websiteUrl: nullableUrlSchema,
-   yptGroupLink: nullableUrlSchema,
-   registrationFormLink: nullableUrlSchema,
-   discordEventLink: nullableUrlSchema,
    pingRoleId: nullableSnowflakeSchema,
    participantRoleId: nullableSnowflakeSchema,
    rewardRoleId: nullableSnowflakeSchema,
    winnerRoleId: nullableSnowflakeSchema,
    loserRoleId: nullableSnowflakeSchema,
-   accountabilityChannelId: nullableSnowflakeSchema,
-   weeklyTodoChannelId: nullableSnowflakeSchema,
-   dailyTodoChannelId: nullableSnowflakeSchema,
-   gloryGardenChannelId: nullableSnowflakeSchema,
-   reflectionThreadId: nullableSnowflakeSchema,
-   stakesLine: nullableTextSchema(1000),
-   punishmentPreviewLine: nullableTextSchema(1000),
-   resultsStakesBlock: nullableTextSchema(2000),
-   consistencyShoutout: nullableTextSchema(1000),
-   movieNightLine: nullableTextSchema(1000),
-   emojiOrNameStep: nullableTextSchema(1000),
 });
 
 export type SaveAnnouncementConfigInput = z.infer<

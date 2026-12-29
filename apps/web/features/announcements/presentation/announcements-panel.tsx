@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
    Bell,
    CalendarClock,
@@ -15,8 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+   Combobox,
+   type ComboboxGroup,
+   type ComboboxOption,
+} from "@/components/ui/combobox";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { EmojiAutocompleteField } from "./emoji-autocomplete-field";
 import {
    previewAnnouncementAction,
    requeueAnnouncementAction,
@@ -38,6 +44,9 @@ import { isAnnouncementEnabled } from "../domain/announcement-resolution";
 import type {
    AnnouncementAdminView,
    AnnouncementConfigView,
+   AnnouncementGuildChannelOption,
+   AnnouncementGuildOptions,
+   AnnouncementGuildRoleOption,
    AnnouncementKindValue,
    AnnouncementPreview,
    AnnouncementTemplateView,
@@ -50,96 +59,145 @@ const STATUS_STYLES: Record<string, string> = {
    SKIPPED: "border-zinc-500/30 bg-zinc-500/10 text-zinc-400",
 };
 
-const CONFIG_LINK_FIELDS: ReadonlyArray<{
-   field: keyof AnnouncementConfigView;
-   label: string;
-   placeholder: string;
-}> = [
-   {
-      field: "websiteUrl",
-      label: "Website URL (HMTI_URL)",
-      placeholder: "https://holdmetoit.com",
-   },
-   {
-      field: "yptGroupLink",
-      label: "YPT group link (YPT_LINK)",
-      placeholder: "https://link.yeolpumta.com/...",
-   },
-   {
-      field: "registrationFormLink",
-      label: "Registration form link (FORM_LINK)",
-      placeholder: "https://forms.gle/...",
-   },
-   {
-      field: "discordEventLink",
-      label: "Discord event link (DISCORD_EVENT_LINK)",
-      placeholder: "https://discord.com/events/...",
-   },
-];
+const NONE_OPTION = "__none__";
 
 const CONFIG_ROLE_FIELDS: ReadonlyArray<{
    field: keyof AnnouncementConfigView;
    label: string;
 }> = [
-   { field: "pingRoleId", label: "Ping role ID (PING_ROLE)" },
+   { field: "pingRoleId", label: "Ping role (PING_ROLE)" },
    {
       field: "participantRoleId",
-      label: "Participant role ID (PARTICIPANT_ROLE)",
+      label: "Participant role (PARTICIPANT_ROLE)",
    },
-   { field: "rewardRoleId", label: "Reward role ID (REWARD_ROLE)" },
-   { field: "winnerRoleId", label: "Winner role ID (WINNER_ROLE)" },
-   { field: "loserRoleId", label: "Loser role ID (LOSER_ROLE)" },
+   { field: "rewardRoleId", label: "Reward role (REWARD_ROLE)" },
+   { field: "winnerRoleId", label: "Winner role (WINNER_ROLE)" },
+   { field: "loserRoleId", label: "Loser role (LOSER_ROLE)" },
 ];
 
-const CONFIG_CHANNEL_FIELDS: ReadonlyArray<{
-   field: keyof AnnouncementConfigView;
-   label: string;
-}> = [
-   {
-      field: "accountabilityChannelId",
-      label: "Accountability channel ID (ACC_CHAT)",
-   },
-   {
-      field: "weeklyTodoChannelId",
-      label: "Weekly to-do channel ID (WEEKLY_TODO_CHANNEL)",
-   },
-   {
-      field: "dailyTodoChannelId",
-      label: "Daily to-do channel ID (DAILY_TODO_CHANNEL)",
-   },
-   {
-      field: "gloryGardenChannelId",
-      label: "Glory garden channel ID (GLORY_GARDEN)",
-   },
-   {
-      field: "reflectionThreadId",
-      label: "Reflection thread ID (REFLECTION_THREAD)",
-   },
-];
+function toSelectValue(id: string | null | undefined): string {
+   const trimmed = id?.trim();
+   return trimmed ? trimmed : NONE_OPTION;
+}
 
-const CONFIG_TEXT_FIELDS: ReadonlyArray<{
-   field: keyof AnnouncementConfigView;
+function fromSelectValue(value: string): string {
+   return value === NONE_OPTION ? "" : value;
+}
+
+interface ChannelGroup {
+   key: string;
    label: string;
-}> = [
-   { field: "stakesLine", label: "Stakes line (STAKES_LINE)" },
-   {
-      field: "punishmentPreviewLine",
-      label: "Punishment preview line (PUNISHMENT_PREVIEW_LINE)",
-   },
-   {
-      field: "resultsStakesBlock",
-      label: "Results stakes block (RESULTS_STAKES_BLOCK)",
-   },
-   {
-      field: "consistencyShoutout",
-      label: "Consistency shoutout (CONSISTENCY_SHOUTOUT)",
-   },
-   { field: "movieNightLine", label: "Movie night line (MOVIE_NIGHT_LINE)" },
-   {
-      field: "emojiOrNameStep",
-      label: "Emoji / name step (EMOJI_OR_NAME_STEP)",
-   },
-];
+   channels: AnnouncementGuildChannelOption[];
+}
+
+function groupChannels(
+   channels: AnnouncementGuildChannelOption[]
+): ChannelGroup[] {
+   const groups = new Map<string, ChannelGroup>();
+   for (const channel of channels) {
+      const key = channel.categoryId ?? "__uncategorized";
+      const existing = groups.get(key);
+      if (existing) {
+         existing.channels.push(channel);
+         continue;
+      }
+      groups.set(key, {
+         key,
+         label: channel.categoryName ?? "Uncategorized",
+         channels: [channel],
+      });
+   }
+   return [...groups.values()];
+}
+
+function RoleCombobox({
+   id,
+   value,
+   roles,
+   onChange,
+}: {
+   id: string;
+   value: string | null;
+   roles: AnnouncementGuildRoleOption[];
+   onChange: (value: string) => void;
+}) {
+   const current = toSelectValue(value);
+   const showUnknown =
+      current !== NONE_OPTION && !roles.some((role) => role.id === current);
+   const options: ComboboxOption[] = [
+      { value: NONE_OPTION, label: "No role" },
+      ...(showUnknown
+         ? [{ value: current, label: `Role unavailable (${current})` }]
+         : []),
+      ...roles.map((role) => ({
+         value: role.id,
+         label: `@${role.name}`,
+      })),
+   ];
+
+   return (
+      <Combobox
+         id={id}
+         value={current}
+         onValueChange={(next) => onChange(fromSelectValue(next))}
+         groups={[{ label: null, options }]}
+         placeholder="Select a role"
+         searchPlaceholder="Search roles..."
+         emptyMessage="No matching roles."
+      />
+   );
+}
+
+function ChannelCombobox({
+   id,
+   value,
+   groups,
+   channels,
+   noneLabel,
+   onChange,
+}: {
+   id: string;
+   value: string | null;
+   groups: ChannelGroup[];
+   channels: AnnouncementGuildChannelOption[];
+   noneLabel: string;
+   onChange: (value: string) => void;
+}) {
+   const current = toSelectValue(value);
+   const showUnknown =
+      current !== NONE_OPTION &&
+      !channels.some((channel) => channel.id === current);
+   const comboboxGroups: ComboboxGroup[] = [
+      {
+         label: null,
+         options: [
+            { value: NONE_OPTION, label: noneLabel },
+            ...(showUnknown
+               ? [{ value: current, label: `Channel unavailable (${current})` }]
+               : []),
+         ],
+      },
+      ...groups.map((group) => ({
+         label: group.label,
+         options: group.channels.map((channel) => ({
+            value: channel.id,
+            label: `#${channel.name}`,
+         })),
+      })),
+   ];
+
+   return (
+      <Combobox
+         id={id}
+         value={current}
+         onValueChange={(next) => onChange(fromSelectValue(next))}
+         groups={comboboxGroups}
+         placeholder="Select a channel"
+         searchPlaceholder="Search channels..."
+         emptyMessage="No matching channels."
+      />
+   );
+}
 
 interface DraftState {
    title: string;
@@ -203,9 +261,12 @@ function buildDrafts(view: AnnouncementAdminView): Record<string, DraftState> {
  */
 export function AnnouncementsPanel({
    initialView,
+   guildOptions,
 }: {
    initialView: AnnouncementAdminView;
+   guildOptions: AnnouncementGuildOptions;
 }) {
+   const router = useRouter();
    const [view, setView] = useState(initialView);
    const [activeKind, setActiveKind] =
       useState<AnnouncementKindValue>("CHALLENGE_STARTED");
@@ -219,6 +280,10 @@ export function AnnouncementsPanel({
    const [preview, setPreview] = useState<AnnouncementPreview | null>(null);
    const [message, setMessage] = useState<string | null>(null);
    const [isPending, startTransition] = useTransition();
+   const channelGroups = useMemo(
+      () => groupChannels(guildOptions.channels),
+      [guildOptions.channels]
+   );
 
    const activeKey = draftKey(activeKind, activeFormat);
    const activeDraft = drafts[activeKey]!;
@@ -536,26 +601,27 @@ export function AnnouncementsPanel({
                <div className="mt-4 space-y-4">
                   <div className="space-y-2">
                      <Label htmlFor="announcement-title">Title</Label>
-                     <Input
+                     <EmojiAutocompleteField
+                        key={`${activeKey}:title`}
                         id="announcement-title"
                         value={activeDraft.title}
                         maxLength={256}
-                        onChange={(event) =>
-                           updateDraft({ title: event.target.value })
-                        }
+                        emojis={guildOptions.emojis}
+                        onChange={(title) => updateDraft({ title })}
                      />
                   </div>
 
                   <div className="space-y-2">
                      <Label htmlFor="announcement-body">Message</Label>
-                     <Textarea
+                     <EmojiAutocompleteField
+                        key={`${activeKey}:body`}
                         id="announcement-body"
+                        multiline
                         rows={8}
                         value={activeDraft.body}
                         maxLength={8000}
-                        onChange={(event) =>
-                           updateDraft({ body: event.target.value })
-                        }
+                        emojis={guildOptions.emojis}
+                        onChange={(body) => updateDraft({ body })}
                      />
                      <details className="rounded-xl border border-border-default bg-surface-elevated px-3 py-2">
                         <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-text-tertiary">
@@ -587,10 +653,16 @@ export function AnnouncementsPanel({
                      </details>
                      <p className="text-[11px] text-text-tertiary">
                         Mentions: tag roles with &lt;@&amp;ROLE_ID&gt; and users
-                        with &lt;@USER_ID&gt; (or configure role/channel IDs on
-                        the right). Custom emoji: use :name: and they resolve to
-                        the guild&apos;s emoji when sent (requires
-                        DISCORD_GUILD_ID on the web app).
+                        with &lt;@USER_ID&gt; (or pick roles from the dropdowns
+                        on the right; ACC_CHAT, WEEKLY_TODO_CHANNEL and
+                        DAILY_TODO_CHANNEL are fixed constants). Server emojis:
+                        type &quot;:&quot; in the title or message to
+                        autocomplete a server emoji (inserted as Discord emoji
+                        markup like &lt;:name:id&gt;).
+                        {guildOptions.available &&
+                        guildOptions.emojis.length === 0
+                           ? " No server emojis loaded (the bot may lack Manage Emojis and Stickers)."
+                           : ""}
                      </p>
                   </div>
 
@@ -598,14 +670,35 @@ export function AnnouncementsPanel({
                      <Label htmlFor="announcement-channel">
                         Channel override (optional)
                      </Label>
-                     <Input
-                        id="announcement-channel"
-                        placeholder="Discord channel snowflake"
-                        value={activeDraft.channelId}
-                        onChange={(event) =>
-                           updateDraft({ channelId: event.target.value })
-                        }
-                     />
+                     {guildOptions.available ? (
+                        <>
+                           <ChannelCombobox
+                              id="announcement-channel"
+                              value={activeDraft.channelId}
+                              groups={channelGroups}
+                              channels={guildOptions.channels}
+                              noneLabel="Use default channel"
+                              onChange={(channelId) =>
+                                 updateDraft({ channelId })
+                              }
+                           />
+                           {guildOptions.channels.length === 0 ? (
+                              <p className="text-[11px] text-text-tertiary">
+                                 No text or announcement channels found in the
+                                 server.
+                              </p>
+                           ) : null}
+                        </>
+                     ) : (
+                        <Input
+                           id="announcement-channel"
+                           placeholder="Discord channel snowflake"
+                           value={activeDraft.channelId}
+                           onChange={(event) =>
+                              updateDraft({ channelId: event.target.value })
+                           }
+                        />
+                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -685,6 +778,36 @@ export function AnnouncementsPanel({
             </div>
 
             <div className="space-y-6">
+               {!guildOptions.available ? (
+                  <div
+                     role="alert"
+                     className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-xs text-amber-200 shadow-xl"
+                  >
+                     <p className="text-sm font-semibold text-amber-100">
+                        Discord roles and channels could not be loaded
+                     </p>
+                     <p className="mt-1 text-amber-200/90">
+                        {guildOptions.reason ??
+                           "Check the web app Discord configuration."}
+                     </p>
+                     <p className="mt-1 text-amber-200/80">
+                        Check DISCORD_BOT_TOKEN, DISCORD_GUILD_ID, and the
+                        bot&apos;s Manage Roles and View Channel permissions.
+                        You can still enter role and channel IDs manually below.
+                     </p>
+                     <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="mt-3"
+                        onClick={() => router.refresh()}
+                     >
+                        <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                        Reload
+                     </Button>
+                  </div>
+               ) : null}
+
                <div className="rounded-3xl border border-border-default bg-surface-primary p-6 shadow-xl">
                   <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white">
                      <Settings2 className="h-4 w-4 text-brand-1" />
@@ -694,19 +817,43 @@ export function AnnouncementsPanel({
                   <div className="mt-4 space-y-4">
                      <div className="space-y-2">
                         <Label htmlFor="announcement-default-channel">
-                           Default channel ID
+                           Default channel
                         </Label>
-                        <Input
-                           id="announcement-default-channel"
-                           placeholder="Discord channel snowflake"
-                           value={settings.channelId ?? ""}
-                           onChange={(event) =>
-                              setSettings((current) => ({
-                                 ...current,
-                                 channelId: event.target.value,
-                              }))
-                           }
-                        />
+                        {guildOptions.available ? (
+                           <>
+                              <ChannelCombobox
+                                 id="announcement-default-channel"
+                                 value={settings.channelId}
+                                 groups={channelGroups}
+                                 channels={guildOptions.channels}
+                                 noneLabel="Not set"
+                                 onChange={(channelId) =>
+                                    setSettings((current) => ({
+                                       ...current,
+                                       channelId,
+                                    }))
+                                 }
+                              />
+                              {guildOptions.channels.length === 0 ? (
+                                 <p className="text-[11px] text-text-tertiary">
+                                    No text or announcement channels found in
+                                    the server.
+                                 </p>
+                              ) : null}
+                           </>
+                        ) : (
+                           <Input
+                              id="announcement-default-channel"
+                              placeholder="Discord channel snowflake"
+                              value={settings.channelId ?? ""}
+                              onChange={(event) =>
+                                 setSettings((current) => ({
+                                    ...current,
+                                    channelId: event.target.value,
+                                 }))
+                              }
+                           />
+                        )}
                      </div>
                      <div className="flex items-center gap-2">
                         <Switch
@@ -740,15 +887,40 @@ export function AnnouncementsPanel({
                      Message settings
                   </h2>
                   <p className="mt-1 text-[11px] text-text-tertiary">
-                     Static placeholder values (links, role/channel mentions,
-                     optional flavor lines). Channel and role IDs must be
-                     Discord snowflakes.
+                     Role mentions used by placeholder tokens. Roles are loaded
+                     from your Discord server; ACC_CHAT, WEEKLY_TODO_CHANNEL and
+                     DAILY_TODO_CHANNEL are fixed channel constants.
                   </p>
 
                   <div className="mt-4 space-y-4">
-                     <div className="space-y-2">
-                        {CONFIG_LINK_FIELDS.map(
-                           ({ field, label, placeholder }) => (
+                     {guildOptions.available ? (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                           {CONFIG_ROLE_FIELDS.map(({ field, label }) => (
+                              <div key={field} className="space-y-1">
+                                 <Label
+                                    htmlFor={`announcement-config-${field}`}
+                                 >
+                                    {label}
+                                 </Label>
+                                 <RoleCombobox
+                                    id={`announcement-config-${field}`}
+                                    value={config[field]}
+                                    roles={guildOptions.roles}
+                                    onChange={(value) =>
+                                       updateConfig(field, value)
+                                    }
+                                 />
+                              </div>
+                           ))}
+                           {guildOptions.roles.length === 0 ? (
+                              <p className="text-[11px] text-text-tertiary sm:col-span-2">
+                                 No roles found in the Discord server.
+                              </p>
+                           ) : null}
+                        </div>
+                     ) : (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                           {CONFIG_ROLE_FIELDS.map(({ field, label }) => (
                               <div key={field} className="space-y-1">
                                  <Label
                                     htmlFor={`announcement-config-${field}`}
@@ -757,73 +929,17 @@ export function AnnouncementsPanel({
                                  </Label>
                                  <Input
                                     id={`announcement-config-${field}`}
-                                    type="url"
+                                    inputMode="numeric"
                                     value={config[field] ?? ""}
-                                    placeholder={placeholder}
+                                    placeholder="Role snowflake"
                                     onChange={(event) =>
                                        updateConfig(field, event.target.value)
                                     }
                                  />
                               </div>
-                           )
-                        )}
-                     </div>
-
-                     <div className="grid gap-2 sm:grid-cols-2">
-                        {CONFIG_ROLE_FIELDS.map(({ field, label }) => (
-                           <div key={field} className="space-y-1">
-                              <Label htmlFor={`announcement-config-${field}`}>
-                                 {label}
-                              </Label>
-                              <Input
-                                 id={`announcement-config-${field}`}
-                                 inputMode="numeric"
-                                 value={config[field] ?? ""}
-                                 placeholder="Role snowflake"
-                                 onChange={(event) =>
-                                    updateConfig(field, event.target.value)
-                                 }
-                              />
-                           </div>
-                        ))}
-                     </div>
-
-                     <div className="grid gap-2 sm:grid-cols-2">
-                        {CONFIG_CHANNEL_FIELDS.map(({ field, label }) => (
-                           <div key={field} className="space-y-1">
-                              <Label htmlFor={`announcement-config-${field}`}>
-                                 {label}
-                              </Label>
-                              <Input
-                                 id={`announcement-config-${field}`}
-                                 inputMode="numeric"
-                                 value={config[field] ?? ""}
-                                 placeholder="Channel snowflake"
-                                 onChange={(event) =>
-                                    updateConfig(field, event.target.value)
-                                 }
-                              />
-                           </div>
-                        ))}
-                     </div>
-
-                     <div className="space-y-2">
-                        {CONFIG_TEXT_FIELDS.map(({ field, label }) => (
-                           <div key={field} className="space-y-1">
-                              <Label htmlFor={`announcement-config-${field}`}>
-                                 {label}
-                              </Label>
-                              <Textarea
-                                 id={`announcement-config-${field}`}
-                                 rows={2}
-                                 value={config[field] ?? ""}
-                                 onChange={(event) =>
-                                    updateConfig(field, event.target.value)
-                                 }
-                              />
-                           </div>
-                        ))}
-                     </div>
+                           ))}
+                        </div>
+                     )}
 
                      <Button
                         type="button"

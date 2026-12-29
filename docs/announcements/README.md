@@ -43,13 +43,12 @@ ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ Announc
   kill switch that mutes the kind.
 - **Schedule** (`AnnouncementSchedule`, single `default` row) stores offsets in seconds:
   `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`.
-- **Placeholder config** (`AnnouncementSettings`, single `default` row) stores static values
-  used by the placeholder engine: links (`websiteUrl`, `yptGroupLink`, `registrationFormLink`,
-  `discordEventLink`), role IDs (`pingRoleId`, `participantRoleId`, `rewardRoleId`,
-  `winnerRoleId`, `loserRoleId`), channel IDs (`accountabilityChannelId`,
-  `weeklyTodoChannelId`, `dailyTodoChannelId`, `gloryGardenChannelId`, `reflectionThreadId`)
-  and optional flavor text (`stakesLine`, `punishmentPreviewLine`, `resultsStakesBlock`,
-  `consistencyShoutout`, `movieNightLine`, `emojiOrNameStep`).
+- **Placeholder config** (`AnnouncementSettings`, single `default` row) stores the role IDs
+  used by the placeholder engine (`pingRoleId`, `participantRoleId`, `rewardRoleId`,
+  `winnerRoleId`, `loserRoleId`). The YPT group invite URL is literal text in the default
+  templates (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`), not a setting. The accountability, weekly to-do
+  and daily to-do channel IDs are fixed constants in `packages/discord/src/announcement-vars.ts`
+  (`1503063552603193403`, `1503063279423979551`, `1256647668739080305`) and are not editable.
 - **Team roles:** `Team.discordRoleId` (nullable snowflake) feeds `{teamMentions}` and the
   per-team `{TEAM_N_ROLE}` / `{TEAM_N_*}` placeholders; editable in the challenge creator and
   the Manage tab team editor.
@@ -78,18 +77,22 @@ built-in default templates is registered; registered-but-unset values render as 
 
 Core groups:
 
-- **Challenge:** `challengeTitle`/`CHALLENGE_NAME`, `challengeUrl`, `challengeFormat`,
+- **Challenge:** `challengeTitle`/`CHALLENGE_NAME`, `challengeUrl` (uses the fixed site base
+  `https://holdmetoit.vercel.app`), `challengeFormat`,
   `durationDays`/`DURATION_DAYS`, `startAt`, `endAt`, Discord timestamps `START_TS`, `END_TS`,
   `DEADLINE_TS`, `PAIR_REVEAL_TS`, `TEAM_REVEAL_TS`, `FORMATION_TS`, `teamCount`, `participantCount`.
 - **Limits (Platform Settings):** `maxSessionHours`/`MAX_SESSION_HRS` (from
   `maxContinuousSessionSeconds`), `maxDailyHours`/`MAX_DAILY_HRS` (from
   `maxCountedDailyStudySeconds`), `minWeeklyHours`/`MIN_WEEKLY_HRS` (from `soloMinWeeklyHours`,
   default 21h; empty string for non-SOLOS formats).
-- **Links/mentions (AnnouncementSettings):** `hmtiUrl`/`HMTI_URL`, `yptLink`/`YPT_LINK`,
-  `formLink`/`FORM_LINK`, `discordEventLink`/`DISCORD_EVENT_LINK`, `pingRole`/`PING_ROLE`,
-  `participantRole`/`PARTICIPANT_ROLE`, `rewardRole`/`REWARD_ROLE`, `winnerRole`/`WINNER_ROLE`,
-  `loserRole`/`LOSER_ROLE`, `accountabilityChannel`/`ACC_CHAT`, `weeklyTodoChannel`, `dailyTodoChannel`,
-  `gloryGarden`, `reflectionThread`, `teamMentions` (all `Team.discordRoleId` mentions).
+- **Links/mentions:** `pingRole`/`PING_ROLE`, `participantRole`/`PARTICIPANT_ROLE`,
+  `rewardRole`/`REWARD_ROLE`, `winnerRole`/`WINNER_ROLE`, `loserRole`/`LOSER_ROLE`,
+  fixed channel mentions `accountabilityChannel`/`ACC_CHAT`,
+  `weeklyTodoChannel`/`WEEKLY_TODO_CHANNEL`, `dailyTodoChannel`/`DAILY_TODO_CHANNEL`,
+  and `teamMentions` (all `Team.discordRoleId` mentions). HoldMeToIt URLs
+  (`https://holdmetoit.vercel.app`) and the YPT group link
+  (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`) are written as
+  literal text in the template copy rather than placeholders.
 - **Roster (team/duo/solo, target hours):** `rosterBlock` (aliases `PARTICIPANTS_LIST`,
   `DUOS_LIST`, `ROSTER_OR_TEAMS_BLOCK`), and indexed team slots `TEAM_1_NAME`, `TEAM_1_EMOJI`,
   `TEAM_1_ROLE`, `TEAM_1_COUNT`, `TEAM_1_TOTAL`, `TEAM_1_MEMBERS` (repeat for each team index).
@@ -100,8 +103,7 @@ Core groups:
   `DUO_1_NAME`/`DUO_1_MEMBERS`/`DUO_1_AVG` (1–3), `TOP_N_USER`/`TOP_N_HRS`, `MVP_N_USER`/`MVP_N_HRS`,
   `OVERALL_N`/`TOP_N`, `T1_TOP_N`/`T2_TOP_N` (team index + rank), `WINNERS_BLOCK`.
 - **Prose:** `formatLabel`/`FORMAT_LABEL`, `formatSummary`, `formatSpecificRule`, `rewardSummary`,
-  `punishmentSummary`, `formOptionalLine`, `stakesLine`, `punishmentPreviewLine`,
-  `resultsStakesBlock`, `consistencyShoutout`, `movieNightLine`, `emojiOrNameStep`.
+  `punishmentSummary`.
 - **Reminder:** `missingUsersList`/`MISSING_USERS_LIST` (populated only for `ENROLLMENT_REMINDER`).
 
 ### 2.2 Missing-enrollment reminder
@@ -133,7 +135,7 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 
 - `AnnouncementTemplate` (`kind`, `format`, `challengeId`, `enabled`, `channelId`, `title`, `body`, `updatedById`)
 - `AnnouncementSchedule` (`id = "default"`, four offset columns, `enabled`, `updatedById`)
-- `AnnouncementSettings` (`id = "default"`, links/roles/channels/optional text columns, `updatedById`)
+- `AnnouncementSettings` (`id = "default"`, role ID columns, `updatedById`)
 - `AnnouncementOutbox` (`kind`, `dedupeKey @unique`, `challengeId`, `channelId`, `payload Json`,
   `status`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
 - `Team.discordRoleId` (`VARCHAR(32)`, nullable)
@@ -144,15 +146,32 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 
 - **Admin UI:** `/admin/announcements` (ADMIN+ role). Pick a kind + format variant, edit the
   title/body, use the placeholder reference panel, load the built-in default copy, preview all
-  split messages, configure **Message settings** (links, role/channel IDs, optional text),
-  set schedule offsets, and re-queue failed deliveries.
+  split messages, pick role mentions, the default channel and per-template channel overrides
+  from searchable Discord-populated comboboxes (height-capped with internal scrolling), set
+  schedule offsets, and re-queue failed deliveries. Typing `:` in the title or message box
+  autocompletes server emojis.
+- **Discord comboboxes & emoji autocomplete:** the admin page loads guild roles
+  (`GET /guilds/{id}/roles`, excludes `@everyone`), postable channels
+  (`GET /guilds/{id}/channels`, text/announcement only, grouped by category), and guild emojis
+  (`GET /guilds/{id}/emojis`, best-effort so an emoji permission failure does not disable
+  role/channel pickers) via Discord REST using `DISCORD_BOT_TOKEN` + `DISCORD_GUILD_ID` on the
+  web app. The bot must be in the guild with `Manage Roles` (list roles), `View Channel`
+  (list channels), and `Manage Emojis and Stickers` (list emojis; the existing `:name:`
+  Test-send resolver uses the same endpoint). If role/channel loading fails, the page shows a
+  warning and falls back to manual snowflake inputs. Unknown saved IDs are preserved as
+  "unavailable" options in the comboboxes. Typing `:` at the start of the title/message or
+  after whitespace opens a height-capped, scrollable server-emoji suggestion list (ArrowUp/
+  ArrowDown navigate, Enter/Tab or click inserts, Escape closes). Selection inserts canonical
+  `<:name:id>` / `<a:name:id>` Discord markup plus a trailing space, so the emoji renders in
+  every delivery path; manually typed `:name:` shortcodes resolve only on Test send via
+  `resolveEmojiShortcodes`.
 - **Platform Settings (DEV):** `/devboard?tab=platform-settings` exposes
   `enrollmentReminderLeadHours` (1–168h, default 12) and `soloMinWeeklyHours` (0–168h, default 21).
-- **Channel resolution:** template `channelId` -> `YptCronSettings.announcementChannelId` ->
-  env `DISCORD_ANNOUNCEMENT_CHANNEL_ID` (ypt-bot). No channel means no enqueue.
+- **Channel resolution:** template `channelId` (override) -> `YptCronSettings.announcementChannelId`
+  (default) -> env `DISCORD_ANNOUNCEMENT_CHANNEL_ID` (ypt-bot). Both web and ypt-bot resolve
+  template override before default channel. No channel means no enqueue.
 - **Tasker env:** `ANNOUNCEMENT_POLL_SECONDS` (default 30), `ANNOUNCEMENT_MAX_ATTEMPTS` (default 5).
-- **ypt-bot env:** optional `DISCORD_ANNOUNCEMENT_CHANNEL_ID`; optional `AUTH_URL` fallback for
-  `{HMTI_URL}` when `AnnouncementSettings.websiteUrl` is blank.
+- **ypt-bot env:** optional `DISCORD_ANNOUNCEMENT_CHANNEL_ID`.
 - **Cron log:** the scheduler run appears in the DevBoard Cron Logs tab as job `ANNOUNCEMENTS`.
 - **Manual test:** save a test channel in the admin panel, create/kick off a challenge, and
   watch the outbox row move `PENDING -> SENT`.

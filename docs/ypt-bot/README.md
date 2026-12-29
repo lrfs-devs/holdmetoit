@@ -30,7 +30,7 @@ YPT_GROUP_IDS=6814572,7393477
 DISCORD_ANNOUNCEMENT_CHANNEL_ID=123456789012345678   # optional fallback channel
 ```
 
-Startup fails fast when `YPT_EMAIL` or `YPT_PASSWORD` are missing. Other operational settings (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, study limits, retention, backup toggles, `announcementsEnabled`/`announcementChannelId`, `enrollmentReminderLeadHours`, and `soloMinWeeklyHours`) can be overridden at runtime via the `YptCronSettings` table in `/devboard?tab=platform-settings` (`DB override > .env > code default`). An optional `AUTH_URL` env value is used as the `{HMTI_URL}` fallback when `AnnouncementSettings.websiteUrl` is blank.
+Startup fails fast when `YPT_EMAIL` or `YPT_PASSWORD` are missing. Other operational settings (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, study limits, retention, backup toggles, `announcementsEnabled`/`announcementChannelId`, `enrollmentReminderLeadHours`, and `soloMinWeeklyHours`) can be overridden at runtime via the `YptCronSettings` table in `/devboard?tab=platform-settings` (`DB override > .env > code default`).
 
 ### 3. Run the Server
 

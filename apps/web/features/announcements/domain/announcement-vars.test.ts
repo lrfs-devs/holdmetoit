@@ -27,27 +27,11 @@ const baseChallenge = {
 };
 
 const config = {
-   websiteUrl: "https://holdmetoit.com",
-   yptGroupLink: "https://link.yeolpumta.com/group",
-   registrationFormLink: "https://forms.gle/form",
-   discordEventLink: "https://discord.com/events/1/2",
    pingRoleId: "900000000000000001",
    participantRoleId: "900000000000000002",
    rewardRoleId: "900000000000000003",
    winnerRoleId: "900000000000000004",
    loserRoleId: "900000000000000005",
-   accountabilityChannelId: "800000000000000001",
-   weeklyTodoChannelId: "800000000000000002",
-   dailyTodoChannelId: "800000000000000003",
-   gloryGardenChannelId: "800000000000000004",
-   reflectionThreadId: "800000000000000005",
-   stakesLine: "Both partners share the punishment PFP.",
-   punishmentPreviewLine:
-      "Punishment PFP applies to everyone who misses target.",
-   resultsStakesBlock: "Top performers earn the reward role.",
-   consistencyShoutout: "Zero missed daily targets",
-   movieNightLine: "Movie night on Friday",
-   emojiOrNameStep: "Add your team emoji to your YPT name",
 };
 
 const settings = { maxSessionHours: 4, maxDailyHours: 14, minWeeklyHours: 21 };
@@ -172,6 +156,24 @@ describe("announcement placeholder catalog", () => {
       }
    });
 
+   it("hardcodes the YPT group link in default templates instead of a placeholder", () => {
+      for (const { kind } of ANNOUNCEMENT_KIND_META) {
+         const template = getDefaultAnnouncementTemplate(kind, null);
+         expect(template.body).not.toContain("{YPT_LINK}");
+      }
+
+      expect(
+         getDefaultAnnouncementTemplate("CHALLENGE_CREATED", "SOLOS").body
+      ).toContain(
+         "https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw=="
+      );
+      expect(
+         getDefaultAnnouncementTemplate("CHALLENGE_STARTED", "DUOS").body
+      ).toContain(
+         "https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw=="
+      );
+   });
+
    it("computes the requested core variables for TEAM_VS_TEAM", () => {
       const vars = buildAnnouncementVars({
          kind: "CHALLENGE_ENDED",
@@ -182,7 +184,25 @@ describe("announcement placeholder catalog", () => {
          config,
       });
 
-      expect(vars.challengeUrl).toBe("https://holdmetoit.com/challenge/chal_1");
+      expect(vars.challengeUrl).toBe(
+         "https://holdmetoit.vercel.app/challenge/chal_1"
+      );
+      expect(vars.ACC_CHAT).toBe("<#1503063552603193403>");
+      expect(vars.WEEKLY_TODO_CHANNEL).toBe("<#1503063279423979551>");
+      expect(vars.DAILY_TODO_CHANNEL).toBe("<#1256647668739080305>");
+      expect(vars.HMTI_URL).toBeUndefined();
+      expect(vars.YPT_LINK).toBeUndefined();
+      expect(vars.yptLink).toBeUndefined();
+      expect(vars.FORM_LINK).toBeUndefined();
+      expect(vars.DISCORD_EVENT_LINK).toBeUndefined();
+      expect(vars.GLORY_GARDEN).toBeUndefined();
+      expect(vars.REFLECTION_THREAD).toBeUndefined();
+      expect(vars.STAKES_LINE).toBeUndefined();
+      expect(vars.PUNISHMENT_PREVIEW_LINE).toBeUndefined();
+      expect(vars.RESULTS_STAKES_BLOCK).toBeUndefined();
+      expect(vars.CONSISTENCY_SHOUTOUT).toBeUndefined();
+      expect(vars.MOVIE_NIGHT_LINE).toBeUndefined();
+      expect(vars.EMOJI_OR_NAME_STEP).toBeUndefined();
       expect(vars.durationDays).toBe("6");
       expect(vars.maxSessionHours).toBe("4");
       expect(vars.maxDailyHours).toBe("14");

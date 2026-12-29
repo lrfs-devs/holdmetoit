@@ -213,7 +213,7 @@ export async function announceChallengeEvent(
       {
          kind,
          challengeId: challenge?.id ?? null,
-         channelId: channelId || template.channelId,
+         channelId: template.channelId || channelId || null,
          payload: buildAnnouncementPayload(template, vars),
          dedupeKey,
       },
@@ -475,7 +475,7 @@ export async function runAnnouncementTick({
          );
          if (!template) continue;
 
-         const targetChannel = channelId || template.channelId || null;
+         const targetChannel = template.channelId || channelId || null;
          if (!targetChannel) continue;
 
          let extra = {};

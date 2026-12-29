@@ -12,29 +12,14 @@ ALTER TABLE "YptCronSettings"
   ADD COLUMN "enrollmentReminderLeadHours" INTEGER,
   ADD COLUMN "soloMinWeeklyHours" INTEGER;
 
--- 4. Singleton announcement settings (links, role/channel mentions, flavor text)
+-- 4. Singleton announcement settings (role mentions)
 CREATE TABLE "AnnouncementSettings" (
     "id" VARCHAR(32) NOT NULL DEFAULT 'default',
-    "websiteUrl" VARCHAR(256),
-    "yptGroupLink" VARCHAR(256),
-    "registrationFormLink" VARCHAR(256),
-    "discordEventLink" VARCHAR(256),
     "pingRoleId" VARCHAR(32),
     "participantRoleId" VARCHAR(32),
     "rewardRoleId" VARCHAR(32),
     "winnerRoleId" VARCHAR(32),
     "loserRoleId" VARCHAR(32),
-    "accountabilityChannelId" VARCHAR(32),
-    "weeklyTodoChannelId" VARCHAR(32),
-    "dailyTodoChannelId" VARCHAR(32),
-    "gloryGardenChannelId" VARCHAR(32),
-    "reflectionThreadId" VARCHAR(32),
-    "stakesLine" TEXT,
-    "punishmentPreviewLine" TEXT,
-    "resultsStakesBlock" TEXT,
-    "consistencyShoutout" TEXT,
-    "movieNightLine" TEXT,
-    "emojiOrNameStep" TEXT,
     "updatedById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

@@ -85,9 +85,9 @@ Punishment: {PUNISHMENT_SUMMARY}
 
 How to join
 
-Enroll on HoldMeToIt: {HMTI_URL} {FORM_OPTIONAL_LINE}
+Enroll on HoldMeToIt: https://holdmetoit.vercel.app
 Post your weekly goals (and realistic numeric hour target) in {WEEKLY_TODO_CHANNEL}
-Join our YPT group and set timezone to India (IST): {YPT_LINK}
+Join our YPT group and set timezone to India (IST): https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 
 React with ✅ once you're in.`,
       color: "#5865F2",
@@ -102,12 +102,9 @@ Registration is closed and your lineup for {FORMAT_LABEL} is set:
 
 Quick pre-start checklist
 
-Confirm you're enrolled on HoldMeToIt ({HMTI_URL}) and your target hours match the lineup above
-Join the YPT group with timezone set to India (IST): {YPT_LINK}
-{EMOJI_OR_NAME_STEP} (e.g. "Add your team emoji in front of your YPT username" / "Pick your duo name on the site" / "Optional: call out a 1v1 rival in #accountability-chat")
+Confirm you're enrolled on HoldMeToIt (https://holdmetoit.vercel.app) and your target hours match the lineup above
+Join the YPT group with timezone set to India (IST): https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Post your weekly to-do list in {WEEKLY_TODO_CHANNEL}
-
-{PUNISHMENT_PREVIEW_LINE}
 
 Starts {START_TS}. React with ✅ once your setup is ready.`,
       color: "#57F287",
@@ -128,7 +125,7 @@ Offline / manual logs need mod approval in {ACC_CHAT}
 Daily check-in: update {DAILY_TODO_CHANNEL} and share your progress in {ACC_CHAT}
 Sickness or emergencies: let a mod know early
 
-Track everything live at {HMTI_URL}. Ends {END_TS}. Good luck.`,
+Track everything live at https://holdmetoit.vercel.app. Ends {END_TS}. Good luck.`,
       color: "#FEE75C",
    },
    CHALLENGE_ENDED: {
@@ -140,7 +137,7 @@ Time is up. Stop your YPT timers now.
 Final steps
 
 Update your weekly to-do list in {WEEKLY_TODO_CHANNEL}
-Verify your HoldMeToIt hours match YPT ({HMTI_URL})
+Verify your HoldMeToIt hours match YPT (https://holdmetoit.vercel.app)
 Need a correction? Post in {ACC_CHAT}: Day & date: YPT time -> HMTI time | reason (if extra/offline)
 
 Results will go up once verification wraps.
@@ -159,20 +156,17 @@ Top 3 Performers
 {TOP_2}
 {TOP_3}
 
-Rewards & stakes {RESULTS_STAKES_BLOCK}
-
 Before you go
 
-Check your Weekly Wrapped on {HMTI_URL}
+Check your Weekly Wrapped on https://holdmetoit.vercel.app
 Submit feedback on HoldMeToIt
-Drop a reflection in {REFLECTION_THREAD}
 
 Thanks to everyone who showed up. See you next round.`,
       color: "#ED4245",
    },
    ENROLLMENT_REMINDER: {
       title: "{MISSING_USERS_LIST}",
-      body: "You aren't enrolled on HoldMeToIt yet. Join at {HMTI_URL} now so your hours actually count.",
+      body: "You aren't enrolled on HoldMeToIt yet. Join at https://holdmetoit.vercel.app now so your hours actually count.",
       color: "#FEE75C",
    },
 };
@@ -212,9 +206,8 @@ Miss your weekly to-do or finish below {MIN_WEEKLY_HRS} hrs, and you wear the pu
 
 Join before deadline
 
-Enroll on HoldMeToIt: {HMTI_URL}
-Join YPT group: {YPT_LINK}
-Event link: {DISCORD_EVENT_LINK}
+Enroll on HoldMeToIt: https://holdmetoit.vercel.app
+Join YPT group: https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Set your YPT timezone to India (IST) so the final day counts cleanly
 
 React with ✅ once you've registered.`,
@@ -237,14 +230,11 @@ Registration closes: {DEADLINE_TS}
 Pair reveal: {PAIR_REVEAL_TS}
 Runs: {START_TS} to {END_TS} ({DURATION_DAYS} days)
 
-Stakes {STAKES_LINE} (e.g. "No punishment PFP this round, chill accountability week." OR "Both partners share the punishment PFP if the duo misses its goals or falls short.")
-
 To register
 
-Fill out the form: {FORM_LINK} (use realistic numeric target hours)
-Enroll on HoldMeToIt: {HMTI_URL}
+Enroll on HoldMeToIt: https://holdmetoit.vercel.app
 Post your weekly to-do list (plus any timing notes for your partner) in {WEEKLY_TODO_CHANNEL}
-Join YPT group and set timezone to India (IST): {YPT_LINK}
+Join YPT group and set timezone to India (IST): https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 
 React with ✅ once you're registered.`,
       },
@@ -256,7 +246,7 @@ Registrations are open for this month's Team Battle. Participants will be split 
 
 How it works
 
-Submit realistic numeric target hours (your form answer must match HoldMeToIt)
+Submit realistic numeric target hours (must match HoldMeToIt)
 Mods balance teams so both sides start with equal total weekly hours
 Each team gets its own role, emoji, and private battle thread
 Hour cap rule: once you hit your personal committed target, extra hours won't count toward the team total. Tiebreaker goes to the team with more completed goals
@@ -270,18 +260,16 @@ Runs: {START_TS} to {END_TS}
 Rewards & punishments
 
 Winning team earns the {REWARD_ROLE} role
-Victory cards in {GLORY_GARDEN} for Top 3 overall and Top 3 per team
+Victory cards for Top 3 overall and Top 3 per team
 Losing team + anyone who misses their personal target/to-do wears the punishment PFP for 7 days (Top 3 who completed their goals are exempt)
 
 Attendance warning Disappearing without telling your team or mods isn't fair to everyone else. Ghosters will need to complete Solos/Duos first before joining future Team Battles. If life or sickness hits, tell a mod early.
 
 Register now
 
-Form: {FORM_LINK}
-HoldMeToIt enrollment: {HMTI_URL}
+HoldMeToIt enrollment: https://holdmetoit.vercel.app
 Weekly to-do list: {WEEKLY_TODO_CHANNEL}
-YPT group (set timezone to India (IST)): {YPT_LINK}
-Event link: {DISCORD_EVENT_LINK}
+YPT group (set timezone to India (IST)): https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 
 React with ✅ once you've completed registration.`,
       },
@@ -297,9 +285,9 @@ Registration for the Solo Challenge is closed. Everyone below is locked in with 
 
 Before we start
 
-Make sure you're enrolled on HoldMeToIt: {HMTI_URL}
+Make sure you're enrolled on HoldMeToIt: https://holdmetoit.vercel.app
 Confirm your weekly to-do list is posted in {WEEKLY_TODO_CHANNEL}
-Double-check YPT timezone is set to India (IST) and you're in the group: {YPT_LINK}
+Double-check YPT timezone is set to India (IST) and you're in the group: https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Want extra spice? Tag someone in {ACC_CHAT} for a friendly 1v1 challenge (completely optional)
 
 Punishment PFP (attached below) Applies to anyone who misses their weekly to-do list or finishes under {MIN_WEEKLY_HRS} hrs.
@@ -318,14 +306,12 @@ Pairs are finalized based on your committed target hours. Say hi to your partner
 
 Do this right now
 
-Pick a duo name together and update it on HoldMeToIt: {HMTI_URL}
+Pick a duo name together and update it on HoldMeToIt: https://holdmetoit.vercel.app
 Confirm both of you are enrolled on the website (missing enrollment means uncounted hours)
-Check you're both in the YPT group with timezone set to India (IST): {YPT_LINK}
+Check you're both in the YPT group with timezone set to India (IST): https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Share your study schedule or VC times with your partner so you actually know when to check in
 
 Quick reminder on accountability One wasted day hits both of you. Check in on your partner, nudge them on YPT, and don't disappear without saying anything.
-
-{PUNISHMENT_PREVIEW_LINE}
 
 Challenge starts {START_TS}. React with ✅ once you've connected with your partner.`,
       },
@@ -344,8 +330,8 @@ Sorting is done. Both teams are balanced by total committed weekly hours (roster
 Checklist before kickoff
 
 Add your team emoji ({TEAM_1_EMOJI} or {TEAM_2_EMOJI}) in front of your YPT username across all groups so hours are easy to verify
-Confirm you're enrolled on HoldMeToIt: {HMTI_URL} (your target hours on the site must match the roster above)
-Set YPT timezone to India (IST) and join {YPT_LINK}
+Confirm you're enrolled on HoldMeToIt: https://holdmetoit.vercel.app (your target hours on the site must match the roster above)
+Set YPT timezone to India (IST) and join https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Post your weekly to-do list in {WEEKLY_TODO_CHANNEL}
 Check your private team thread and say hi
 
@@ -371,8 +357,8 @@ Daily goal reminder: post your daily list in {DAILY_TODO_CHANNEL}
 
 Links
 
-Tracker: {HMTI_URL}
-YPT group: {YPT_LINK}
+Tracker: https://holdmetoit.vercel.app
+YPT group: https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Ends: {END_TS}
 
 Good luck this week. Stay consistent and don't skip breaks.`,
@@ -395,8 +381,8 @@ How to win Duos week Share your daily plan with your buddy, nudge them on YPT if
 
 Links
 
-Tracker: {HMTI_URL}
-YPT group: {YPT_LINK}
+Tracker: https://holdmetoit.vercel.app
+YPT group: https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==
 Ends: {END_TS}
 
 Good luck to every pair.`,
@@ -417,11 +403,11 @@ Daily accountability: label your sessions clearly in YPT by subject, post your d
 Subject A - X hrs
 Subject B - Y hrs
 Total: Z hrs
-Missing teammate on HoldMeToIt? Check your team roster right now and ping anyone not showing up on {HMTI_URL}
+Missing teammate on HoldMeToIt? Check your team roster right now and ping anyone not showing up on https://holdmetoit.vercel.app
 Sickness or emergencies: tell a mod right away so we can handle hours fairly
 VC etiquette: if you're in a cam/ss VC, keep cam or screen share on while studying
 
-Track live standings on {HMTI_URL}. Keep each other accountable, pace yourselves, and take care of your health. Good luck to both sides.`,
+Track live standings on https://holdmetoit.vercel.app. Keep each other accountable, pace yourselves, and take care of your health. Good luck to both sides.`,
       },
    },
    CHALLENGE_ENDED: {
@@ -459,9 +445,8 @@ Punishment PFP If you missed your weekly to-do list or finished below {MIN_WEEKL
 
 After the challenge
 
-Check your Weekly Wrapped on {HMTI_URL}
+Check your Weekly Wrapped on https://holdmetoit.vercel.app
 Drop your feedback on HoldMeToIt (takes a minute, helps us tune the next round)
-Optional reflection: {REFLECTION_THREAD}
 
 Rest up, and see you in the next one.`,
       },
@@ -497,15 +482,10 @@ Top 3 Individual Performers
 {MVP_2_USER} : {MVP_2_HRS}
 {MVP_3_USER} : {MVP_3_HRS}
 
-Consistency shoutout {CONSISTENCY_SHOUTOUT} (e.g. "Zero missed daily targets: @UserA, @UserB")
-
-Rewards & stakes {RESULTS_STAKES_BLOCK}
-
 After the challenge
 
-Check your Weekly Wrapped on {HMTI_URL}
+Check your Weekly Wrapped on https://holdmetoit.vercel.app
 Leave feedback on HoldMeToIt so we can keep improving pairings and rules
-Share a quick reflection if you want: {REFLECTION_THREAD}
 
 Good game, everyone.`,
       },
@@ -518,7 +498,7 @@ Timers off. The battle is officially over.
 Before results are locked
 
 Update your weekly to-do list in {WEEKLY_TODO_CHANNEL}
-Double-check your final hours on HoldMeToIt ({HMTI_URL}) against YPT
+Double-check your final hours on HoldMeToIt (https://holdmetoit.vercel.app) against YPT
 Spot a mismatch or need an approved edit? Send it in {ACC_CHAT} in this exact format: Day & date: YPT time -> HMTI time | reason (if extra/offline)
 Note: hours beyond individual committed targets will be trimmed per the cap rule
 
@@ -557,7 +537,7 @@ Top 3 : {TEAM_2_EMOJI} {TEAM_2_NAME}
 Roles & victory cards
 
 {WINNER_ROLE} gets the {REWARD_ROLE} role
-All Top 3 lists above get victory cards in {GLORY_GARDEN} (card info request will follow from mods)
+All Top 3 lists above get victory cards (card info request will follow from mods)
 
 Punishment PFP (7 days, attached below)
 
@@ -568,10 +548,8 @@ Exemption: Top 3 players who finished their weekly goals do not have to wear the
 Wrap-up checklist
 
 Team battle threads are now open to everyone, go see how both sides fought
-Check your Weekly Wrapped on {HMTI_URL}
+Check your Weekly Wrapped on https://holdmetoit.vercel.app
 Fill out the mandatory feedback form on HoldMeToIt
-Drop your reflection in {REFLECTION_THREAD}
-{MOVIE_NIGHT_LINE} (remove if no post-battle watch party)
 
 Good game, everyone. Appreciate the effort both teams put in.`,
       },
