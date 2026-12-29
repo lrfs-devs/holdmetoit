@@ -99,6 +99,7 @@ interface TeamFormItem {
    color: string;
    iconEmoji: string;
    mascotUrl?: string;
+   discordRoleId?: string;
 }
 
 /** Renders administrator controls for roster, lifecycle, and challenge settings. */
@@ -436,6 +437,8 @@ export function ChallengeManageTab({
             color: t.color || "#FFB066",
             iconEmoji: t.iconEmoji || "🐝",
             mascotUrl: t.mascotUrl || "",
+            discordRoleId:
+               (t as { discordRoleId?: string | null }).discordRoleId || "",
          }))
    );
 
@@ -468,6 +471,8 @@ export function ChallengeManageTab({
                color: t.color || "#FFB066",
                iconEmoji: t.iconEmoji || "🐝",
                mascotUrl: t.mascotUrl || "",
+               discordRoleId:
+                  (t as { discordRoleId?: string | null }).discordRoleId || "",
             }))
       );
       const map: Record<string, string> = {};
@@ -576,6 +581,7 @@ export function ChallengeManageTab({
                   color: t.color,
                   iconEmoji: t.iconEmoji,
                   mascotUrl: t.mascotUrl,
+                  discordRoleId: t.discordRoleId,
                })),
             });
 
@@ -939,73 +945,96 @@ export function ChallengeManageTab({
                   {teams.map((team, idx) => (
                      <div
                         key={team.id || `team-${idx}`}
-                        className="flex items-center gap-2 sm:gap-3 min-w-0"
+                        className="flex flex-col gap-2 min-w-0"
                      >
-                        {/* Emoji Avatar Box */}
-                        <div className="relative h-12 w-12 rounded-2xl bg-surface-nested border border-border-strong flex items-center justify-center shrink-0">
-                           <input
-                              type="text"
-                              value={team.iconEmoji}
-                              onChange={(e) =>
-                                 handleUpdateTeam(
-                                    idx,
-                                    "iconEmoji",
-                                    e.target.value.slice(0, 2)
-                                 )
-                              }
-                              className="w-full text-center bg-transparent border-0 text-xl focus:outline-none cursor-pointer"
-                              title="Change House Emoji"
-                           />
-                        </div>
+                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                           {/* Emoji Avatar Box */}
+                           <div className="relative h-12 w-12 rounded-2xl bg-surface-nested border border-border-strong flex items-center justify-center shrink-0">
+                              <input
+                                 type="text"
+                                 value={team.iconEmoji}
+                                 onChange={(e) =>
+                                    handleUpdateTeam(
+                                       idx,
+                                       "iconEmoji",
+                                       e.target.value.slice(0, 2)
+                                    )
+                                 }
+                                 className="w-full text-center bg-transparent border-0 text-xl focus:outline-none cursor-pointer"
+                                 title="Change House Emoji"
+                              />
+                           </div>
 
-                        {/* Team Name Input */}
-                        <div className="flex-1 min-w-0">
-                           <Input
-                              value={team.name}
-                              onChange={(e) =>
-                                 handleUpdateTeam(idx, "name", e.target.value)
-                              }
-                              placeholder="Team Name"
-                              className="h-12 rounded-2xl bg-surface-nested border-border-strong focus:border-input-bg text-white px-3 sm:px-4 text-sm min-w-0"
-                           />
-                        </div>
+                           {/* Team Name Input */}
+                           <div className="flex-1 min-w-0">
+                              <Input
+                                 value={team.name}
+                                 onChange={(e) =>
+                                    handleUpdateTeam(
+                                       idx,
+                                       "name",
+                                       e.target.value
+                                    )
+                                 }
+                                 placeholder="Team Name"
+                                 className="h-12 rounded-2xl bg-surface-nested border-border-strong focus:border-input-bg text-white px-3 sm:px-4 text-sm min-w-0"
+                              />
+                           </div>
 
-                        {/* Color Swatch Badge */}
-                        <Label
-                           htmlFor={`manage-team-${team.id ?? idx}-color`}
-                           className="relative h-12 px-2.5 sm:px-3 rounded-2xl bg-surface-nested border border-border-strong flex items-center gap-2 cursor-pointer shrink-0 hover:bg-surface-nested transition-colors"
-                        >
-                           <span
-                              className="h-5 w-5 rounded-md border border-white/20 shrink-0"
-                              style={{
-                                 backgroundColor: team.color || "#FFB066",
-                              }}
-                           />
-                           <span className="hidden sm:inline text-xs font-sans text-text-secondary uppercase select-none">
-                              {team.color || "#FFB066"}
-                           </span>
-                           <input
-                              id={`manage-team-${team.id ?? idx}-color`}
-                              type="color"
-                              value={team.color || "#FFB066"}
-                              onChange={(e) =>
-                                 handleUpdateTeam(idx, "color", e.target.value)
-                              }
-                              className="sr-only"
-                           />
-                        </Label>
-
-                        {/* Delete Team Button */}
-                        {teams.length > 2 && (
-                           <button
-                              type="button"
-                              onClick={() => handleRemoveTeam(idx)}
-                              className="h-12 w-12 rounded-2xl border border-transparent hover:border-border-strong hover:bg-surface-nested text-text-tertiary hover:text-feedback-error flex items-center justify-center transition-colors shrink-0"
-                              title="Remove Team"
+                           {/* Color Swatch Badge */}
+                           <Label
+                              htmlFor={`manage-team-${team.id ?? idx}-color`}
+                              className="relative h-12 px-2.5 sm:px-3 rounded-2xl bg-surface-nested border border-border-strong flex items-center gap-2 cursor-pointer shrink-0 hover:bg-surface-nested transition-colors"
                            >
-                              <Trash2 className="h-4 w-4" />
-                           </button>
-                        )}
+                              <span
+                                 className="h-5 w-5 rounded-md border border-white/20 shrink-0"
+                                 style={{
+                                    backgroundColor: team.color || "#FFB066",
+                                 }}
+                              />
+                              <span className="hidden sm:inline text-xs font-sans text-text-secondary uppercase select-none">
+                                 {team.color || "#FFB066"}
+                              </span>
+                              <input
+                                 id={`manage-team-${team.id ?? idx}-color`}
+                                 type="color"
+                                 value={team.color || "#FFB066"}
+                                 onChange={(e) =>
+                                    handleUpdateTeam(
+                                       idx,
+                                       "color",
+                                       e.target.value
+                                    )
+                                 }
+                                 className="sr-only"
+                              />
+                           </Label>
+
+                           {/* Delete Team Button */}
+                           {teams.length > 2 && (
+                              <button
+                                 type="button"
+                                 onClick={() => handleRemoveTeam(idx)}
+                                 className="h-12 w-12 rounded-2xl border border-transparent hover:border-border-strong hover:bg-surface-nested text-text-tertiary hover:text-feedback-error flex items-center justify-center transition-colors shrink-0"
+                                 title="Remove Team"
+                              >
+                                 <Trash2 className="h-4 w-4" />
+                              </button>
+                           )}
+                        </div>
+
+                        <Input
+                           value={team.discordRoleId || ""}
+                           onChange={(e) =>
+                              handleUpdateTeam(
+                                 idx,
+                                 "discordRoleId",
+                                 e.target.value
+                              )
+                           }
+                           placeholder="Team Discord role ID (optional)"
+                           className="h-10 rounded-2xl bg-surface-nested border-border-strong focus:border-input-bg text-white px-3 sm:px-4 text-xs min-w-0"
+                        />
                      </div>
                   ))}
                </div>

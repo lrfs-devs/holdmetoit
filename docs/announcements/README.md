@@ -1,0 +1,176 @@
+# Announcements
+
+> **Layer:** cross-app (`packages/database`, `packages/discord`, `apps/web`, `apps/ypt-bot`, `apps/tasker`)
+> **Source:** GH #337
+
+## 1. Executive Summary & Scope
+
+Automated Discord announcements for challenge lifecycle events, managed by admins from the
+web admin panel and scheduled by the ypt-bot.
+
+| Event kind            | Fires when                                                                   |
+| :-------------------- | :--------------------------------------------------------------------------- |
+| `CHALLENGE_CREATED`   | A host creates a challenge                                                   |
+| `TEAM_FORMATION_DONE` | Every active participant has been assigned to a team (team formats)          |
+| `CHALLENGE_STARTED`   | `startAt` (+ offset) has passed                                              |
+| `CHALLENGE_ENDED`     | `endAt` (+ offset) has passed, or results are locked                         |
+| `ENROLLMENT_REMINDER` | `enrollmentReminderLeadHours` (default 12h) before `startAt`, if users exist |
+
+**Architectural guardrails**
+
+- No new delivery mechanism: the Tasker bot posts with its existing discord.js gateway client.
+- No parallel tables: everything lives in the shared schema.
+- Scheduling stays in the ypt-bot, which already owns the monorepo's timer loops.
+- Enqueueing is best-effort: an announcement can never fail or roll back the action that triggered it.
+- Placeholder rendering, default templates and splitting logic are pure shared helpers in
+  `@holdmetoit/discord/announcement` (Law L7), so web and ypt-bot produce identical payloads.
+
+## 2. Domain State Machine & Decisions
+
+```
+web action (create / kickoff / lock) ─┐
+ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ AnnouncementOutbox ──▶ Tasker dispatcher ──▶ Discord (chunked)
+                                                    ▲                         │
+                                                    └──── status/attempts ◀───┘
+```
+
+- **Templates** (`AnnouncementTemplate`) hold the editable copy per kind and are keyed by
+  `(kind, challengeId, format)`. `challengeId = null` is the global default and a non-null row
+  is a per-challenge override; `format = null` is the shared/normal "Universal" copy, while
+  `SOLOS`/`DUOS`/`TEAM_VS_TEAM` rows are format-specific variants. Resolution order:
+  challenge+format -> challenge shared -> global+format -> global shared -> built-in default
+  (`packages/discord/src/announcement-templates.ts`). A disabled matching row is an additive
+  kill switch that mutes the kind.
+- **Schedule** (`AnnouncementSchedule`, single `default` row) stores offsets in seconds:
+  `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`.
+- **Placeholder config** (`AnnouncementSettings`, single `default` row) stores static values
+  used by the placeholder engine: links (`websiteUrl`, `yptGroupLink`, `registrationFormLink`,
+  `discordEventLink`), role IDs (`pingRoleId`, `participantRoleId`, `rewardRoleId`,
+  `winnerRoleId`, `loserRoleId`), channel IDs (`accountabilityChannelId`,
+  `weeklyTodoChannelId`, `dailyTodoChannelId`, `gloryGardenChannelId`, `reflectionThreadId`)
+  and optional flavor text (`stakesLine`, `punishmentPreviewLine`, `resultsStakesBlock`,
+  `consistencyShoutout`, `movieNightLine`, `emojiOrNameStep`).
+- **Team roles:** `Team.discordRoleId` (nullable snowflake) feeds `{teamMentions}` and the
+  per-team `{TEAM_N_ROLE}` / `{TEAM_N_*}` placeholders; editable in the challenge creator and
+  the Manage tab team editor.
+- **Outbox** (`AnnouncementOutbox`) holds concrete deliveries. `dedupeKey` is unique, so the
+  same event can be enqueued from many places (web action, scheduler tick, lock hook) and is
+  only ever delivered once. `sentParts` + `messageIds` let a retry resume a partially sent
+  multi-message announcement without duplicating earlier parts.
+- **Delivery claim:** Tasker claims a row with
+  `updateMany({ where: { id, status: PENDING, claimedAt: null } })` and proceeds only when
+  `count === 1`, so multiple Tasker instances race safely. Stale claims are reclaimed.
+- **Retry:** transient failures reset the row to `PENDING`; after `ANNOUNCEMENT_MAX_ATTEMPTS`
+  it becomes `FAILED`. Unknown channel / missing access goes straight to `FAILED`.
+
+### 2.1 Placeholder engine
+
+`packages/discord/src/announcement-vars.ts` exports `buildAnnouncementVars(input)` and the
+`ANNOUNCEMENT_PLACEHOLDERS` catalog. Both web (`apps/web/features/announcements/data/announcement-vars.ts`)
+and ypt-bot (`apps/ypt-bot/src/announcement/vars.js`) load a challenge snapshot (teams,
+participants, daily logs, punishment records, settings, placeholder config), compute scored
+seconds with the platform's caps, and call the shared builder.
+
+Placeholder tokens exist in canonical camelCase (`{challengeTitle}`, `{rosterBlock}` …) with
+UPPER_SNAKE aliases (`{CHALLENGE_NAME}`, `{PARTICIPANT_ROLE}` …). Every placeholder in the
+built-in default templates is registered; registered-but-unset values render as empty strings
+(unknown typos are still left untouched so admins notice them).
+
+Core groups:
+
+- **Challenge:** `challengeTitle`/`CHALLENGE_NAME`, `challengeUrl`, `challengeFormat`,
+  `durationDays`/`DURATION_DAYS`, `startAt`, `endAt`, Discord timestamps `START_TS`, `END_TS`,
+  `DEADLINE_TS`, `PAIR_REVEAL_TS`, `TEAM_REVEAL_TS`, `FORMATION_TS`, `teamCount`, `participantCount`.
+- **Limits (Platform Settings):** `maxSessionHours`/`MAX_SESSION_HRS` (from
+  `maxContinuousSessionSeconds`), `maxDailyHours`/`MAX_DAILY_HRS` (from
+  `maxCountedDailyStudySeconds`), `minWeeklyHours`/`MIN_WEEKLY_HRS` (from `soloMinWeeklyHours`,
+  default 21h; empty string for non-SOLOS formats).
+- **Links/mentions (AnnouncementSettings):** `hmtiUrl`/`HMTI_URL`, `yptLink`/`YPT_LINK`,
+  `formLink`/`FORM_LINK`, `discordEventLink`/`DISCORD_EVENT_LINK`, `pingRole`/`PING_ROLE`,
+  `participantRole`/`PARTICIPANT_ROLE`, `rewardRole`/`REWARD_ROLE`, `winnerRole`/`WINNER_ROLE`,
+  `loserRole`/`LOSER_ROLE`, `accountabilityChannel`/`ACC_CHAT`, `weeklyTodoChannel`, `dailyTodoChannel`,
+  `gloryGarden`, `reflectionThread`, `teamMentions` (all `Team.discordRoleId` mentions).
+- **Roster (team/duo/solo, target hours):** `rosterBlock` (aliases `PARTICIPANTS_LIST`,
+  `DUOS_LIST`, `ROSTER_OR_TEAMS_BLOCK`), and indexed team slots `TEAM_1_NAME`, `TEAM_1_EMOJI`,
+  `TEAM_1_ROLE`, `TEAM_1_COUNT`, `TEAM_1_TOTAL`, `TEAM_1_MEMBERS` (repeat for each team index).
+- **Results (locked standings):** `winnerName`/`WINNER_NAME`, `standingsBlock` (DUOS shows
+  averages), `topOverall`/`TOP_OVERALL`, `winMargin`/`MARGIN`, `topByTeam`/`TOP_BY_TEAM`,
+  `incompleteUsers` (aliases `INCOMPLETE_USERS`, `INCOMPLETE_LIST`, `PUNISHMENT_LIST`),
+  `WINNER_EMOJI`/`WINNER_TOTAL`, `RUNNER_UP_EMOJI`/`RUNNER_UP_NAME`/`RUNNER_UP_TOTAL`,
+  `DUO_1_NAME`/`DUO_1_MEMBERS`/`DUO_1_AVG` (1–3), `TOP_N_USER`/`TOP_N_HRS`, `MVP_N_USER`/`MVP_N_HRS`,
+  `OVERALL_N`/`TOP_N`, `T1_TOP_N`/`T2_TOP_N` (team index + rank), `WINNERS_BLOCK`.
+- **Prose:** `formatLabel`/`FORMAT_LABEL`, `formatSummary`, `formatSpecificRule`, `rewardSummary`,
+  `punishmentSummary`, `formOptionalLine`, `stakesLine`, `punishmentPreviewLine`,
+  `resultsStakesBlock`, `consistencyShoutout`, `movieNightLine`, `emojiOrNameStep`.
+- **Reminder:** `missingUsersList`/`MISSING_USERS_LIST` (populated only for `ENROLLMENT_REMINDER`).
+
+### 2.2 Missing-enrollment reminder
+
+The ypt-bot scheduler evaluates `startAt - enrollmentReminderLeadHours <= now < startAt` for
+upcoming unlocked challenges. Missing users are website `User` rows with a `discordId` that
+are not `ChallengeParticipant`s of that challenge, excluding the challenge host and
+`ADMIN`/`DEV` roles. `{MISSING_USERS_LIST}` renders them as `<@id>` mentions. When nobody is
+missing, the event is skipped entirely (no empty callout, no dedupe row). Lead hours live in
+`YptCronSettings.enrollmentReminderLeadHours` and are editable in `/devboard?tab=platform-settings`.
+
+### 2.3 Message composition & delivery
+
+`packages/discord/src/announcement.ts` composes `title\n\nbody` and splits it at paragraph,
+line, or word boundaries into chunks of at most 2,000 characters (`splitAnnouncementContent` /
+`buildAnnouncementMessages`), keeping mentions, custom emojis, URLs and markdown links intact.
+The Tasker dispatcher sends every part in order using the shared gateway channel and records
+`sentParts` + `messageIds` after each delivery.
+
+Allowed mentions are restricted to the role IDs (`<@&id>`) and user IDs (`<@id>` / `<@!id>`)
+actually present in each part (capped at 100 per category) with `parse: []`; `@everyone`/
+`@here` can never be pinged.
+
+Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_VERSION = 1`,
+`parseAnnouncementPayload`, `buildAnnouncementContent`, `renderAnnouncementTemplate`,
+`buildAnnouncementMessages`). Announcements are **plain Discord messages**, not embeds.
+
+## 3. Database Persistence Models
+
+- `AnnouncementTemplate` (`kind`, `format`, `challengeId`, `enabled`, `channelId`, `title`, `body`, `updatedById`)
+- `AnnouncementSchedule` (`id = "default"`, four offset columns, `enabled`, `updatedById`)
+- `AnnouncementSettings` (`id = "default"`, links/roles/channels/optional text columns, `updatedById`)
+- `AnnouncementOutbox` (`kind`, `dedupeKey @unique`, `challengeId`, `channelId`, `payload Json`,
+  `status`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
+- `Team.discordRoleId` (`VARCHAR(32)`, nullable)
+- `YptCronSettings.announcementsEnabled`, `announcementChannelId`,
+  `enrollmentReminderLeadHours`, `soloMinWeeklyHours`
+
+## 4. Developer & Operator Usage Guide
+
+- **Admin UI:** `/admin/announcements` (ADMIN+ role). Pick a kind + format variant, edit the
+  title/body, use the placeholder reference panel, load the built-in default copy, preview all
+  split messages, configure **Message settings** (links, role/channel IDs, optional text),
+  set schedule offsets, and re-queue failed deliveries.
+- **Platform Settings (DEV):** `/devboard?tab=platform-settings` exposes
+  `enrollmentReminderLeadHours` (1–168h, default 12) and `soloMinWeeklyHours` (0–168h, default 21).
+- **Channel resolution:** template `channelId` -> `YptCronSettings.announcementChannelId` ->
+  env `DISCORD_ANNOUNCEMENT_CHANNEL_ID` (ypt-bot). No channel means no enqueue.
+- **Tasker env:** `ANNOUNCEMENT_POLL_SECONDS` (default 30), `ANNOUNCEMENT_MAX_ATTEMPTS` (default 5).
+- **ypt-bot env:** optional `DISCORD_ANNOUNCEMENT_CHANNEL_ID`; optional `AUTH_URL` fallback for
+  `{HMTI_URL}` when `AnnouncementSettings.websiteUrl` is blank.
+- **Cron log:** the scheduler run appears in the DevBoard Cron Logs tab as job `ANNOUNCEMENTS`.
+- **Manual test:** save a test channel in the admin panel, create/kick off a challenge, and
+  watch the outbox row move `PENDING -> SENT`.
+
+## 5. Security & Authorization Rules
+
+- Template, schedule, placeholder config and delivery settings writes require
+  `requireAdminUser()` and are audit-logged (`ANNOUNCEMENT_*` action types, including
+  `ANNOUNCEMENT_CONFIG_UPDATED`).
+- The outbox row is written by trusted server code only; Tasker renders a strict, validated
+  payload and allows only the roles/users referenced in the message text.
+- `lastError` stores only sanitized messages (`sanitizeTaskerError`), never raw Discord/Prisma
+  internals.
+
+## 6. Feature Lifecycle & Decommissioning
+
+1. **Dormant deploy:** migration applied, `announcementsEnabled = false`.
+2. **Targeted test:** set a test channel, enable one kind, verify delivery in the outbox log.
+3. **Global GA:** enable all kinds and set the production announcement channel.
+4. **Decommission:** disable in the admin panel (scheduler stops via settings hot-reload),
+   keep outbox history until `CronLog`/row retention is decided.

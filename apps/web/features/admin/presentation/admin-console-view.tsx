@@ -11,6 +11,7 @@ import {
    Wrench,
    Users,
    MessageSquareText,
+   Bell,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +86,14 @@ export function AdminConsoleView({
                         <span>Platform Feedback</span>
                      </Link>
                   ) : null}
+
+                  <Link
+                     href="/admin/announcements"
+                     className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-elevated border border-border-default text-text-secondary hover:text-white transition-colors"
+                  >
+                     <Bell className="h-3.5 w-3.5" />
+                     <span>Announcements</span>
+                  </Link>
 
                   <Link
                      href="/challenges"

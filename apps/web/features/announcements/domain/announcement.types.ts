@@ -1,0 +1,99 @@
+export type AnnouncementKindValue =
+   | "CHALLENGE_CREATED"
+   | "TEAM_FORMATION_DONE"
+   | "CHALLENGE_STARTED"
+   | "CHALLENGE_ENDED"
+   | "ENROLLMENT_REMINDER";
+
+export type AnnouncementStatusValue = "PENDING" | "SENT" | "FAILED" | "SKIPPED";
+
+export interface AnnouncementTemplateView {
+   id: string;
+   kind: AnnouncementKindValue;
+   /** null = shared fallback for every challenge format. */
+   format: "SOLOS" | "DUOS" | "TEAM_VS_TEAM" | null;
+   challengeId: string | null;
+   enabled: boolean;
+   channelId: string | null;
+   title: string;
+   body: string;
+   color: string | null;
+   updatedAt: string | null;
+   updatedBy: {
+      id: string;
+      username: string | null;
+      displayName: string | null;
+   } | null;
+}
+
+export interface AnnouncementScheduleView {
+   enabled: boolean;
+   createdLeadSec: number | null;
+   teamFormationSec: number | null;
+   startedOffsetSec: number | null;
+   endedOffsetSec: number | null;
+   updatedAt: string | null;
+}
+
+export interface AnnouncementOutboxRowView {
+   id: string;
+   kind: AnnouncementKindValue;
+   challengeId: string | null;
+   channelId: string;
+   status: AnnouncementStatusValue;
+   attempts: number;
+   lastError: string | null;
+   dedupeKey: string;
+   sentAt: string | null;
+   messageId: string | null;
+   createdAt: string;
+}
+
+export interface AnnouncementSettingsView {
+   channelId: string | null;
+   enabled: boolean;
+}
+
+export interface AnnouncementConfigView {
+   websiteUrl: string | null;
+   yptGroupLink: string | null;
+   registrationFormLink: string | null;
+   discordEventLink: string | null;
+   pingRoleId: string | null;
+   participantRoleId: string | null;
+   rewardRoleId: string | null;
+   winnerRoleId: string | null;
+   loserRoleId: string | null;
+   accountabilityChannelId: string | null;
+   weeklyTodoChannelId: string | null;
+   dailyTodoChannelId: string | null;
+   gloryGardenChannelId: string | null;
+   reflectionThreadId: string | null;
+   stakesLine: string | null;
+   punishmentPreviewLine: string | null;
+   resultsStakesBlock: string | null;
+   consistencyShoutout: string | null;
+   movieNightLine: string | null;
+   emojiOrNameStep: string | null;
+}
+
+export interface AnnouncementAdminView {
+   templates: AnnouncementTemplateView[];
+   schedule: AnnouncementScheduleView;
+   outbox: AnnouncementOutboxRowView[];
+   settings: AnnouncementSettingsView;
+   config: AnnouncementConfigView;
+}
+
+export type AnnouncementActionResult<T> =
+   { ok: true; data: T } | { ok: false; code: string; message: string };
+
+export interface AnnouncementPreview {
+   title: string;
+   description: string;
+   /** Full composed message (title line + body), as it will be sent. */
+   content: string;
+   /** Split messages in the order they will be posted. */
+   parts: string[];
+   partCount: number;
+}

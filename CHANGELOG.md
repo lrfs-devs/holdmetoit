@@ -5,11 +5,32 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-29
+
+### Rich challenge announcements, missing-enrollment reminder & long-message splitting [user]
+
+Challenge announcements now use full format-specific templates (Solos, Duos, Team vs Team, plus a universal fallback) with links, role/channel mentions, rosters, final standings, winners and top performers. Admins can edit link/role/channel placeholder settings and team Discord role IDs, load built-in defaults, and preview messages split automatically across Discord's 2,000-character limit. A new reminder fires 12 hours before start (configurable in Platform Settings) listing website users who aren't enrolled yet; it is skipped when nobody is missing.
+
+### Announcement placeholder engine, settings model and resumable multi-part delivery [internal]
+
+Added shared `announcement-templates.ts` and `announcement-vars.ts` to `@holdmetoit/discord/announcement` (full placeholder catalog with UPPER_SNAKE aliases, format-aware roster/standings/winner builders, user+role allowed-mention extraction, message splitting). Migration `20261229000000_announcement_vars_and_reminder` adds `ENROLLMENT_REMINDER`, `AnnouncementSettings`, `Team.discordRoleId`, `YptCronSettings.enrollmentReminderLeadHours`/`soloMinWeeklyHours`, and outbox `sentParts`/`messageIds`. Web and ypt-bot now render identical snapshots and fall back to built-in default templates; Tasker resumes partial multi-part deliveries instead of truncating.
+
+## 2026-12-09
+
+### Automatic challenge announcements with admin-managed templates [user]
+
+Challenges now post automated Discord announcements on creation, team formation completion, kickoff, and end. Hosts edit the message copy and per-event timing from the new **Announcements** page in the admin panel, and can preview, toggle and re-queue failed deliveries.
+
+### Announcement outbox, scheduler and Tasker dispatcher [internal]
+
+Added `AnnouncementTemplate`, `AnnouncementSchedule` and `AnnouncementOutbox` models (unique `dedupeKey`, lease-based claims), a ypt-bot scheduler that enqueues due lifecycle events with `CronLog` bookkeeping, a Tasker outbox dispatcher with retry/dead-letter and sanitized errors, and a shared payload renderer in `@holdmetoit/discord`.
+
 ## 2026-12-08
 
 ### Fractional weekly challenge targets [user]
 
 Challenge enrollment now accepts decimal weekly target hours with either a comma or period and previews the equivalent `HH:MM:SS` duration, so values such as `24.5` are saved as `24:30:00` without losing the fractional hour.
+
 ### Feedback submissions from scholar profile pages [internal]
 
 Fixed the feedback dialog rejecting profile paths such as `/@username` with "URL must be a page within the app". Invalid, foreign, or preview-origin page URLs now fall back to `/` instead of blocking feedback submission.

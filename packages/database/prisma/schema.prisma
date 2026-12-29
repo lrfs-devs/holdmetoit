@@ -72,6 +72,9 @@ model User {
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
   yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
+  announcementTemplatesUpdated AnnouncementTemplate[] @relation("AnnouncementTemplateUpdater")
+  announcementSchedulesUpdated AnnouncementSchedule[] @relation("AnnouncementScheduleUpdater")
+  announcementSettingsUpdated  AnnouncementSettings[] @relation("AnnouncementSettingsUpdater")
   platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
   platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
 
@@ -175,6 +178,8 @@ model Team {
   color       String?
   iconEmoji   String?
   mascotUrl   String?
+  /// Discord role snowflake for team mentions in announcements.
+  discordRoleId String? @db.VarChar(32)
   /// Law L1: Solo = 1, Duo = 2. Null for uncapped squad rosters (TEAM_VS_TEAM).
   maxMembers  Int?
   sortOrder   Int    @default(0)
@@ -1201,11 +1206,131 @@ model YptCronSettings {
   minWeeklyTargetSeconds      Int?
   maxWeeklyTargetSeconds      Int?
   capChallengeHoursAtTarget   Boolean?
+  announcementsEnabled        Boolean?
+  announcementChannelId       String?  @db.VarChar(32)
+  enrollmentReminderLeadHours Int?
+  soloMinWeeklyHours          Int?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt
 
   updatedBy User? @relation("YptCronSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+// ---------------------------------------------------------------------------
+// Challenge announcements (admin-managed templates -> outbox -> Tasker bot)
+// ---------------------------------------------------------------------------
+
+enum AnnouncementKind {
+  CHALLENGE_CREATED
+  TEAM_FORMATION_DONE
+  CHALLENGE_STARTED
+  CHALLENGE_ENDED
+  ENROLLMENT_REMINDER
+}
+
+enum AnnouncementStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model AnnouncementTemplate {
+  id          String           @id @default(cuid())
+  kind        AnnouncementKind
+  /// null = every format (shared fallback); otherwise this template only
+  /// applies to that challenge format.
+  format      ChallengeFormat?
+  /// null = global default; non-null = per-challenge override.
+  challengeId String?          @db.VarChar(64)
+  enabled     Boolean          @default(true)
+  channelId   String?          @db.VarChar(32)
+  title       String           @db.VarChar(256)
+  /// Supports placeholders: {challengeTitle}, {challengeFormat}, {startAt}, {endAt}, {teamCount}, {participantCount}
+  body        String           @db.Text
+  color       String?          @db.VarChar(16)
+  updatedById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  updatedBy   User? @relation("AnnouncementTemplateUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([kind, challengeId, format])
+  @@index([kind])
+}
+
+model AnnouncementSchedule {
+  id               String   @id @default("default") @db.VarChar(32)
+  /// null = fire immediately on the creation event.
+  createdLeadSec   Int?
+  /// Delay/check window for team formation detection.
+  teamFormationSec Int?
+  /// 0 = at startAt; negative = early reminder.
+  startedOffsetSec Int?
+  /// 0 = at endAt.
+  endedOffsetSec   Int?
+  enabled          Boolean  @default(true)
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  updatedBy        User? @relation("AnnouncementScheduleUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model AnnouncementOutbox {
+  id          String             @id @default(cuid())
+  kind        AnnouncementKind
+  dedupeKey   String             @unique @db.VarChar(128)
+  challengeId String?            @db.VarChar(64)
+  channelId   String             @db.VarChar(32)
+  payload     Json
+  status      AnnouncementStatus @default(PENDING)
+  attempts    Int                @default(0)
+  lastError   String?            @db.Text
+  claimedAt   DateTime?
+  sentAt      DateTime?
+  messageId   String?            @db.VarChar(32)
+  /// Number of split message parts already delivered (resume on retry).
+  sentParts   Int                @default(0)
+  /// Discord message IDs for all delivered parts, in order.
+  messageIds  Json?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([challengeId, kind])
+}
+
+/// Singleton admin-managed static values used to render announcement placeholders
+/// (role/channel mentions, links and optional flavor text).
+model AnnouncementSettings {
+  id                      String   @id @default("default") @db.VarChar(32)
+  websiteUrl              String?  @db.VarChar(256)
+  yptGroupLink            String?  @db.VarChar(256)
+  registrationFormLink    String?  @db.VarChar(256)
+  discordEventLink        String?  @db.VarChar(256)
+  pingRoleId              String?  @db.VarChar(32)
+  participantRoleId       String?  @db.VarChar(32)
+  rewardRoleId            String?  @db.VarChar(32)
+  winnerRoleId            String?  @db.VarChar(32)
+  loserRoleId             String?  @db.VarChar(32)
+  accountabilityChannelId String?  @db.VarChar(32)
+  weeklyTodoChannelId     String?  @db.VarChar(32)
+  dailyTodoChannelId      String?  @db.VarChar(32)
+  gloryGardenChannelId    String?  @db.VarChar(32)
+  reflectionThreadId      String?  @db.VarChar(32)
+  stakesLine              String?  @db.Text
+  punishmentPreviewLine   String?  @db.Text
+  resultsStakesBlock      String?  @db.Text
+  consistencyShoutout     String?  @db.Text
+  movieNightLine          String?  @db.Text
+  emojiOrNameStep         String?  @db.Text
+  updatedById             String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  updatedBy User? @relation("AnnouncementSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ---------------------------------------------------------------------------

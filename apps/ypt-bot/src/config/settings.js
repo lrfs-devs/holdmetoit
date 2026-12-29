@@ -9,6 +9,8 @@ import {
 
 export const SETTINGS_ROW_ID = "default";
 export const MAX_POSSIBLE_DAILY_SECONDS = 24 * 60 * 60; // 86400
+export const DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS = 12;
+export const DEFAULT_SOLO_MIN_WEEKLY_HOURS = 21;
 const SETTINGS_CACHE_TTL_MS = 15_000;
 
 let cachedSettings = null;
@@ -73,6 +75,8 @@ function normalizeGroupIds(value, fallback) {
  *   backupCatchUpDelaySeconds: number,
  *   backupRetentionDays: number,
  *   backupPrefix: string,
+ *   announcementsEnabled: boolean,
+ *   announcementChannelId: string|null,
  *   updatedAt: Date|null,
  * }}
  */
@@ -148,6 +152,25 @@ export function mergeSettingsRow(row, baseEnv = env) {
          { min: 1 }
       ),
       backupPrefix: dbPrefix || envPrefix,
+      announcementsEnabled:
+         typeof row?.announcementsEnabled === "boolean"
+            ? row.announcementsEnabled
+            : true,
+      announcementChannelId:
+         (typeof row?.announcementChannelId === "string" &&
+         row.announcementChannelId.trim()
+            ? row.announcementChannelId.trim()
+            : baseEnv.DISCORD_ANNOUNCEMENT_CHANNEL_ID) || null,
+      enrollmentReminderLeadHours: toNonNegInt(
+         row?.enrollmentReminderLeadHours,
+         DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
+         { min: 1, max: 168 }
+      ),
+      soloMinWeeklyHours: toNonNegInt(
+         row?.soloMinWeeklyHours,
+         DEFAULT_SOLO_MIN_WEEKLY_HOURS,
+         { min: 0, max: 168 }
+      ),
       updatedAt: row?.updatedAt ?? null,
    };
 }

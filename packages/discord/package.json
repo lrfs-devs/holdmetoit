@@ -11,6 +11,11 @@
          "import": "./dist/index.js",
          "default": "./dist/index.js"
       },
+      "./announcement": {
+         "types": "./dist/announcement.d.ts",
+         "import": "./dist/announcement.js",
+         "default": "./dist/announcement.js"
+      },
       "./bot": {
          "types": "./dist/bot/index.d.ts",
          "import": "./dist/bot/index.js",

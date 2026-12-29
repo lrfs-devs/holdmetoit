@@ -22,9 +22,29 @@ disabled with `DISCORD_ENABLE_PREFIX_COMMANDS=false`.
   `discord.com/api` calls and no `discord.js` client construction.
 - Tasks and categories are the monorepo's canonical `Task` / `Category` tables, so a task
   created from Discord appears in the web cockpit and vice versa.
-- No new schema, no parallel tables, no per-bot database.
+- Uses the shared schema (including the announcement tables) — no parallel tables, no per-bot database.
 - Out of scope: the P1 `@HoldMeToItBot` commands (`/stats`, `/standings`, `/deficit`) and
-  scheduled broadcasts.
+  scheduled broadcasts. The bot does run the **announcement dispatcher** (below), which only
+  delivers queued rows written by trusted server code.
+
+### 2.6 Announcement dispatcher
+
+- `src/lib/announcement-dispatcher.ts` polls `AnnouncementOutbox` for `PENDING` rows on a
+  self-rescheduling timer started from `events/ready.ts` and stopped on graceful shutdown.
+- Claims are leases: `updateMany({ where: { id, status: PENDING, claimedAt: null } })` and
+  only `count === 1` proceeds, so multiple instances cannot double-send. Stale claims (older
+  than 5 minutes) are reclaimed.
+- Delivery renders `AnnouncementPayload` from `@holdmetoit/discord` into a plain message
+  (title line + body), splits it into <= 2,000 character chunks when needed, and sends each
+  part in order to the row's channel. Allowed mentions are limited to the roles/users
+  referenced in the text (`parse: []`), so `@everyone`/`@here` are never pinged.
+- Multi-part progress is persisted per part (`sentParts`, `messageIds`); a retry resumes from
+  the next unsent part instead of re-posting earlier chunks.
+- Outcomes: `SENT` (with `messageId`/`messageIds`), retry back to `PENDING` on transient
+  errors, `FAILED` after `ANNOUNCEMENT_MAX_ATTEMPTS`, `SKIPPED`/`FAILED` for unknown channels.
+  `lastError` is sanitized by `sanitizeTaskerError`.
+- Env: `ANNOUNCEMENT_POLL_SECONDS` (default 30), `ANNOUNCEMENT_MAX_ATTEMPTS` (default 5).
+- Full feature documentation: [`docs/announcements/README.md`](../announcements/README.md).
 
 ## 2. Domain State Machine & Decisions
 
@@ -141,6 +161,8 @@ npm run backfill -w @holdmetoit/tasker -- --apply
 | `GEMINI_API_KEY`, `_2`, `_3`, `GEMINI_MODEL` | No       | `/yapperize` only; keys rotate on 429, models on 503.                                                   |
 | `WEB_APP_URL`                                | No       | Sign-in link; default `https://holdmetoit.com`.                                                         |
 | `PORT`                                       | No       | Health server, default `3001`.                                                                          |
+| `ANNOUNCEMENT_POLL_SECONDS`                  | No       | Announcement outbox poll interval, default `30`.                                                        |
+| `ANNOUNCEMENT_MAX_ATTEMPTS`                  | No       | Max delivery attempts before `FAILED`, default `5`.                                                     |
 | `TASKER_SOURCE_DATABASE_URL`                 | No       | Backfill source only.                                                                                   |
 
 `src/config/env.ts` is the single point of contact: it loads the repo-root `.env` then the

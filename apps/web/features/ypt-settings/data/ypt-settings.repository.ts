@@ -310,6 +310,13 @@ export async function updateYptCronSettings(
                   data.capChallengeHoursAtTarget =
                      input.capChallengeHoursAtTarget;
                }
+               if (input.enrollmentReminderLeadHours !== undefined) {
+                  data.enrollmentReminderLeadHours =
+                     input.enrollmentReminderLeadHours;
+               }
+               if (input.soloMinWeeklyHours !== undefined) {
+                  data.soloMinWeeklyHours = input.soloMinWeeklyHours;
+               }
 
                const saved = await tx.yptCronSettings.upsert({
                   where: { id: YPT_CRON_SETTINGS_ID },
@@ -392,6 +399,10 @@ function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
          return { maxWeeklyTargetSeconds: null };
       case "capChallengeHoursAtTarget":
          return { capChallengeHoursAtTarget: null };
+      case "enrollmentReminderLeadHours":
+         return { enrollmentReminderLeadHours: null };
+      case "soloMinWeeklyHours":
+         return { soloMinWeeklyHours: null };
       default:
          throw new Error(`Unknown YPT setting field: ${String(field)}`);
    }

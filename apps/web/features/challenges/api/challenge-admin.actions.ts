@@ -92,6 +92,16 @@ const createChallengeSchema = z.object({
             color: z.string().optional().nullable(),
             iconEmoji: z.string().optional().nullable(),
             mascotUrl: z.string().optional().nullable(),
+            discordRoleId: z
+               .string()
+               .trim()
+               .max(32)
+               .optional()
+               .nullable()
+               .refine(
+                  (value) => !value || /^\d{17,20}$/.test(value),
+                  "Team role ID must be a Discord snowflake (17-20 digits)."
+               ),
          })
       )
       .min(1),
@@ -469,6 +479,16 @@ const updateChallengeSchema = z.object({
             color: z.string().optional().nullable(),
             iconEmoji: z.string().optional().nullable(),
             mascotUrl: z.string().optional().nullable(),
+            discordRoleId: z
+               .string()
+               .trim()
+               .max(32)
+               .optional()
+               .nullable()
+               .refine(
+                  (value) => !value || /^\d{17,20}$/.test(value),
+                  "Team role ID must be a Discord snowflake (17-20 digits)."
+               ),
          })
       )
       .min(1),

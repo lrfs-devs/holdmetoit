@@ -4,7 +4,9 @@ import {
    DEFAULT_BACKUP_RETENTION_DAYS,
    DEFAULT_CONTINUOUS_SESSION_SECONDS,
    DEFAULT_CRON_LOG_RETENTION_DAYS,
+   DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
    DEFAULT_POLL_INTERVAL_SECONDS,
+   DEFAULT_SOLO_MIN_WEEKLY_HOURS,
    MAX_COUNTED_DAILY_STUDY_SECONDS,
    MAX_DAILY_LOG_SECONDS,
    MAX_POSSIBLE_DAILY_SECONDS,
@@ -39,6 +41,8 @@ export interface RawYptSettingsRow {
    minWeeklyTargetSeconds?: number | null;
    maxWeeklyTargetSeconds?: number | null;
    capChallengeHoursAtTarget?: boolean | null;
+   enrollmentReminderLeadHours?: number | null;
+   soloMinWeeklyHours?: number | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -118,6 +122,8 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
       maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
       capChallengeHoursAtTarget: true,
+      enrollmentReminderLeadHours: DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
+      soloMinWeeklyHours: DEFAULT_SOLO_MIN_WEEKLY_HOURS,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -180,6 +186,14 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          typeof row?.capChallengeHoursAtTarget === "boolean"
             ? row.capChallengeHoursAtTarget
+            : null,
+      enrollmentReminderLeadHours:
+         typeof row?.enrollmentReminderLeadHours === "number"
+            ? row.enrollmentReminderLeadHours
+            : null,
+      soloMinWeeklyHours:
+         typeof row?.soloMinWeeklyHours === "number"
+            ? row.soloMinWeeklyHours
             : null,
    };
 
@@ -261,6 +275,18 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          overrides.capChallengeHoursAtTarget ??
          fallbacks.capChallengeHoursAtTarget,
+      enrollmentReminderLeadHours: clampInt(
+         overrides.enrollmentReminderLeadHours,
+         fallbacks.enrollmentReminderLeadHours,
+         1,
+         168
+      ),
+      soloMinWeeklyHours: clampInt(
+         overrides.soloMinWeeklyHours,
+         fallbacks.soloMinWeeklyHours,
+         0,
+         168
+      ),
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -286,6 +312,8 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
       maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
       capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
+      enrollmentReminderLeadHours: resolveSource("enrollmentReminderLeadHours"),
+      soloMinWeeklyHours: resolveSource("soloMinWeeklyHours"),
    };
 
    return { effective, overrides, fallbacks, sources };

@@ -45,6 +45,8 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
       capChallengeHoursAtTarget: true,
+      enrollmentReminderLeadHours: 12,
+      soloMinWeeklyHours: 21,
    },
    overrides: {
       ingestEnabled: null,
@@ -63,6 +65,8 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: null,
       maxWeeklyTargetSeconds: null,
       capChallengeHoursAtTarget: null,
+      enrollmentReminderLeadHours: null,
+      soloMinWeeklyHours: null,
    },
    fallbacks: {
       ingestEnabled: true,
@@ -81,6 +85,8 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
       capChallengeHoursAtTarget: true,
+      enrollmentReminderLeadHours: 12,
+      soloMinWeeklyHours: 21,
    },
    sources: {
       ingestEnabled: "DEFAULT" as const,
@@ -99,6 +105,8 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: "DEFAULT" as const,
       maxWeeklyTargetSeconds: "DEFAULT" as const,
       capChallengeHoursAtTarget: "DEFAULT" as const,
+      enrollmentReminderLeadHours: "DEFAULT" as const,
+      soloMinWeeklyHours: "DEFAULT" as const,
    },
    updatedAt: "2026-12-02T12:51:49.000Z",
    updatedBy: {

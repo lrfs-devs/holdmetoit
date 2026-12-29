@@ -6,6 +6,7 @@ import { getEffectiveSettings } from "../config/settings.js";
 export const CRON_JOBS = {
    YPT_INGEST: "YPT_INGEST",
    DB_BACKUP: "DB_BACKUP",
+   ANNOUNCEMENTS: "ANNOUNCEMENTS",
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;

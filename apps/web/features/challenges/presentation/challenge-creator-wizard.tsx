@@ -39,6 +39,7 @@ interface TeamConfig {
    color: string;
    iconEmoji: string;
    mascotUrl?: string;
+   discordRoleId?: string;
 }
 
 const PRESET_THEMES: Record<string, { label: string; teams: TeamConfig[] }> = {
@@ -418,56 +419,69 @@ export function ChallengeCreatorWizard() {
                {teams.map((team, idx) => (
                   <div
                      key={idx}
-                     className="flex items-center gap-3 p-2.5 rounded-xl border border-border-default bg-surface-primary"
+                     className="flex flex-col gap-2 p-2.5 rounded-xl border border-border-default bg-surface-primary"
                   >
-                     <div className="w-12 shrink-0">
-                        <Input
-                           type="text"
-                           maxLength={4}
-                           value={team.iconEmoji || ""}
-                           onChange={(e) =>
-                              updateTeam(idx, "iconEmoji", e.target.value)
-                           }
-                           className="h-10 text-center font-sans bg-input-bg border-input-border text-lg rounded-xl text-white"
-                        />
+                     <div className="flex items-center gap-3">
+                        <div className="w-12 shrink-0">
+                           <Input
+                              type="text"
+                              maxLength={4}
+                              value={team.iconEmoji || ""}
+                              onChange={(e) =>
+                                 updateTeam(idx, "iconEmoji", e.target.value)
+                              }
+                              className="h-10 text-center font-sans bg-input-bg border-input-border text-lg rounded-xl text-white"
+                           />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                           <Input
+                              type="text"
+                              value={team.name}
+                              onChange={(e) =>
+                                 updateTeam(idx, "name", e.target.value)
+                              }
+                              required
+                              placeholder="Team Name"
+                              className="h-10 bg-input-bg border-input-border text-text-primary rounded-xl text-xs"
+                           />
+                        </div>
+
+                        <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-xl px-2 h-10 shrink-0">
+                           <input
+                              type="color"
+                              value={team.color || "#22c55e"}
+                              onChange={(e) =>
+                                 updateTeam(idx, "color", e.target.value)
+                              }
+                              className="h-6 w-6 cursor-pointer rounded border-none bg-transparent p-0"
+                           />
+                           <span className="font-sans text-xs text-text-secondary">
+                              {team.color}
+                           </span>
+                        </div>
+
+                        {format === "TEAM_VS_TEAM" && teams.length > 2 && (
+                           <button
+                              type="button"
+                              onClick={() => removeTeam(idx)}
+                              className="text-xs text-feedback-error-text hover:underline px-2"
+                           >
+                              Remove
+                           </button>
+                        )}
                      </div>
 
-                     <div className="flex-1 min-w-0">
-                        <Input
-                           type="text"
-                           value={team.name}
-                           onChange={(e) =>
-                              updateTeam(idx, "name", e.target.value)
-                           }
-                           required
-                           placeholder="Team Name"
-                           className="h-10 bg-input-bg border-input-border text-text-primary rounded-xl text-xs"
-                        />
-                     </div>
-
-                     <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-xl px-2 h-10 shrink-0">
-                        <input
-                           type="color"
-                           value={team.color || "#22c55e"}
-                           onChange={(e) =>
-                              updateTeam(idx, "color", e.target.value)
-                           }
-                           className="h-6 w-6 cursor-pointer rounded border-none bg-transparent p-0"
-                        />
-                        <span className="font-sans text-xs text-text-secondary">
-                           {team.color}
-                        </span>
-                     </div>
-
-                     {format === "TEAM_VS_TEAM" && teams.length > 2 && (
-                        <button
-                           type="button"
-                           onClick={() => removeTeam(idx)}
-                           className="text-xs text-feedback-error-text hover:underline px-2"
-                        >
-                           Remove
-                        </button>
-                     )}
+                     <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={team.discordRoleId || ""}
+                        onChange={(e) =>
+                           updateTeam(idx, "discordRoleId", e.target.value)
+                        }
+                        placeholder="Team Discord role ID (optional)"
+                        className="h-9 bg-input-bg border-input-border text-text-primary rounded-xl text-xs"
+                     />
                   </div>
                ))}
 

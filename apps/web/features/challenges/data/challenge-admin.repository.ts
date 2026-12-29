@@ -33,8 +33,51 @@ import {
    reverseChallengeTrophies,
 } from "@/features/trophies/data/trophy.repository";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
+import { enqueueChallengeAnnouncement } from "@/features/announcements/data/announcement.repository";
+import { buildChallengeAnnouncementVars } from "@/features/announcements/data/announcement-vars";
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
+
+function announceChallengeEvent(
+   kind: "CHALLENGE_CREATED" | "CHALLENGE_STARTED" | "CHALLENGE_ENDED",
+   challenge: {
+      id: string;
+      format?: string | null;
+   }
+) {
+   void (async () => {
+      try {
+         const vars = await buildChallengeAnnouncementVars(challenge.id, kind);
+         if (!vars) return;
+         await enqueueChallengeAnnouncement(
+            kind,
+            challenge.id,
+            vars,
+            (challenge.format as "SOLOS" | "DUOS" | "TEAM_VS_TEAM" | null) ??
+               null
+         );
+      } catch {
+         // Announcements are best-effort and must never break lifecycle actions.
+      }
+   })();
+}
+
+/**
+ * Maps the challenge format enum to the short label used in announcement copy
+ * ("It's DUO week everyone!!").
+ */
+export function formatChallengeFormat(format?: string | null): string {
+   switch (format) {
+      case "DUOS":
+         return "DUO";
+      case "SOLOS":
+         return "SOLO";
+      case "TEAM_VS_TEAM":
+         return "TEAM";
+      default:
+         return "CHALLENGE";
+   }
+}
 
 export async function listAllChallengesForAdmin() {
    return listAllChallenges();
@@ -99,7 +142,7 @@ export async function createAdminChallenge(
    const maxMembers =
       input.format === "SOLOS" ? null : input.format === "DUOS" ? 2 : null;
 
-   return prisma.$transaction(async (tx) => {
+   const created = await prisma.$transaction(async (tx) => {
       const challenge = await tx.challenge.create({
          data: {
             title: input.title.trim(),
@@ -121,6 +164,7 @@ export async function createAdminChallenge(
                   color: team.color?.trim() || null,
                   iconEmoji: team.iconEmoji?.trim() || null,
                   mascotUrl: team.mascotUrl?.trim() || null,
+                  discordRoleId: team.discordRoleId?.trim() || null,
                   maxMembers,
                   sortOrder: idx,
                })),
@@ -149,6 +193,10 @@ export async function createAdminChallenge(
 
       return challenge;
    });
+
+   announceChallengeEvent("CHALLENGE_CREATED", created);
+
+   return created;
 }
 
 export async function kickoffChallenge(
@@ -190,6 +238,8 @@ export async function kickoffChallenge(
       auditReason: "Host manually triggered event kickoff (FEAT-CHAL-02)",
    });
 
+   announceChallengeEvent("CHALLENGE_STARTED", updated);
+
    return {
       ...updated,
       status: calculateChallengeStatus(updated),
@@ -201,7 +251,7 @@ export async function lockChallengeResults(
    actor: { id: string; username: string },
    options?: { settleTrophies?: boolean; settleRewards?: boolean }
 ) {
-   return prisma.$transaction(async (tx) => {
+   const locked = await prisma.$transaction(async (tx) => {
       // 1. Serialise lock / unlock / withdrawal / input writers on this challenge.
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${challengeId} FOR UPDATE`;
 
@@ -488,6 +538,10 @@ export async function lockChallengeResults(
          status: calculateChallengeStatus(completedChallenge),
       };
    });
+
+   announceChallengeEvent("CHALLENGE_ENDED", locked);
+
+   return locked;
 }
 
 /**
@@ -735,6 +789,7 @@ export interface UpdateAdminChallengeInput {
       color?: string | null;
       iconEmoji?: string | null;
       mascotUrl?: string | null;
+      discordRoleId?: string | null;
    }>;
 }
 
@@ -805,6 +860,7 @@ export async function updateAdminChallenge(
                   color: teamInput.color?.trim() || null,
                   iconEmoji: teamInput.iconEmoji?.trim() || null,
                   mascotUrl: teamInput.mascotUrl?.trim() || null,
+                  discordRoleId: teamInput.discordRoleId?.trim() || null,
                   sortOrder: i,
                },
             });
@@ -816,6 +872,7 @@ export async function updateAdminChallenge(
                   color: teamInput.color?.trim() || null,
                   iconEmoji: teamInput.iconEmoji?.trim() || null,
                   mascotUrl: teamInput.mascotUrl?.trim() || null,
+                  discordRoleId: teamInput.discordRoleId?.trim() || null,
                   maxMembers,
                   sortOrder: i,
                },

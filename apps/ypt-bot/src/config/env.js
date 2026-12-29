@@ -44,6 +44,8 @@ export const env = Object.freeze({
    DATABASE_URL: process.env.DATABASE_URL || "",
    DIRECT_URL: process.env.DIRECT_URL || "",
 
+   AUTH_URL: (process.env.AUTH_URL || "").trim() || null,
+
    YPT_EMAIL: (process.env.YPT_EMAIL || "").trim(),
    YPT_PASSWORD: (process.env.YPT_PASSWORD || "").trim(),
 
@@ -67,6 +69,9 @@ export const env = Object.freeze({
    ACTIVE_CHALLENGE_ID: process.env.ACTIVE_CHALLENGE_ID
       ? process.env.ACTIVE_CHALLENGE_ID.trim()
       : null,
+
+   DISCORD_ANNOUNCEMENT_CHANNEL_ID:
+      (process.env.DISCORD_ANNOUNCEMENT_CHANNEL_ID || "").trim() || null,
 
    CRON_LOG_RETENTION_DAYS: Math.max(
       1,

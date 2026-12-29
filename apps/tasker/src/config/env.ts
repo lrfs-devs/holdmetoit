@@ -49,6 +49,9 @@ const envSchema = z.object({
    WEB_APP_URL: z.string().url().default("https://holdmetoit.com"),
    PORT: z.coerce.number().int().positive().default(3001),
 
+   ANNOUNCEMENT_POLL_SECONDS: z.coerce.number().int().positive().default(30),
+   ANNOUNCEMENT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
    TASKER_SOURCE_DATABASE_URL: z.string().trim().optional(),
 });
 

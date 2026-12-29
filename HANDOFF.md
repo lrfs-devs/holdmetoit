@@ -4,7 +4,7 @@
 > **Repository:** `github.com/Afnanpathan2004/holdmetoit`  
 > **Integration/Deploy Branch:** `dev` (latest `8de6b8d`; Vercel deploys `dev`; `main` trails) · Personal branches: `krish`, `afnan`, `afnan-jr`, `dev`  
 > **Document Status:** Active Operational Relay (Living Document)  
-> **Last Updated:** 2026-12-08 (Session 230 — Fractional Weekly Challenge Targets on `issue331`)
+> **Last Updated:** 2026-12-29 (Session 232 — Announcement v2: placeholders, defaults, enrollment reminder on `cc/auto-announcement-from-tasker-bot`, GH #337)
 > **Governance:** Subject to strict **Handoff Pruning & Obsolescence Rule (§9.3 in `AGENTS.md`)**
 
 ---
@@ -156,6 +156,9 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 > [!IMPORTANT]
 > **EXACT NEXT STEP (For Incoming Agent):**
 >
+> **Current branch: `cc/auto-announcement-from-tasker-bot` (Session 232, GH #337).** Announcement v2 is implemented: full placeholder catalog with UPPER_SNAKE aliases, Solos/Duos/Team + universal default templates, missing-enrollment reminder (`ENROLLMENT_REMINDER`, 12h lead from Platform Settings), auto-splitting long messages, team Discord role IDs, and `AnnouncementSettings`. Migration `20261229000000_announcement_vars_and_reminder` was applied to local `holdmetoit7` (note: `packages/database/.env` points to `holdmetoit6`; use the `holdmetoit7` URL from `apps/web/.env`). **NEXT:** apply the migration on the hosted DB, configure `AnnouncementSettings` links/role/channel IDs and team `discordRoleId`s, smoke-test create → formation → kickoff → lock + reminder with a test channel, then merge latest `dev` (one schema conflict in `YptCronSettings`: keep announcement columns and `wrappedDisclosureAt`) and open the PR to `dev`.
+>
+> _(Legacy note from Session 228 retained below; superseded by the announcement v2 work above.)_
 > **Current branch: `issue232_security_headers` (Session 228, GH #232 / SEC-10).** Baseline security headers (`next.config.mjs`) and per-request nonce-based `Content-Security-Policy-Report-Only` (`proxy.ts` + `core/security/csp.ts`, toggleable via `CSP_ENFORCE=true`) are implemented and verified. Note: no `report-uri`/`report-to` collector is configured, so **do not** rely on empty server logs as evidence the policy is clean. **NEXT:** After merging PR #326 to `dev`, inspect browser DevTools Console (and Network/Security tabs) in staging/preview with `Content-Security-Policy-Report-Only` active across main flows—`/` (including cockpit rollover banner and Discord/Supabase images), `/challenges`, `/challenge/[id]`, `/pokemon`, `/admin`, feedback image/video uploads, and an active LogRocket session—confirm zero report-only CSP violations in the browser console, and then set `CSP_ENFORCE=true`. Do **not** mark GH #232 `Done` until merged into `dev` and `main`.
 >
 > _(Pending deploy note carried from `dev` Session 227: apply `npm run db:migrate -w @holdmetoit/database` and `npm run db:seed:flags` on target environments before deploying the streamlined feedback release.)_
@@ -186,6 +189,26 @@ Legend: ✅ Done end-to-end · ⚠️ Partial / backend-only / deviates from spe
 ---
 
 ## 7. Session Changelog (Last 3–5 Sessions)
+
+### Session 232 — 2026-12-29 (Announcement v2: placeholders, defaults, enrollment reminder on `cc/auto-announcement-from-tasker-bot`, GH #337)
+
+- **Migration:** `20261229000000_announcement_vars_and_reminder` — adds `ENROLLMENT_REMINDER` kind, `Team.discordRoleId`, `YptCronSettings.enrollmentReminderLeadHours`/`soloMinWeeklyHours`, `AnnouncementSettings` singleton, and `AnnouncementOutbox.sentParts`/`messageIds`. Applied locally to `holdmetoit7` (web/ypt-bot DB).
+- **Shared engine:** new `packages/discord/src/announcement-templates.ts` (new 4-event × 3-format + universal default copy, `ENROLLMENT_REMINDER` default) and `packages/discord/src/announcement-vars.ts` (full placeholder catalog + aliases, format-aware rosters/standings/winners/top performers, `buildAnnouncementVars`). `announcement.ts` gains `splitAnnouncementContent`/`buildAnnouncementMessages` (no truncation) and user+role allowed mentions. ypt-bot `resolveTemplate` now falls back to built-in defaults when no DB row exists.
+- **Producers/scheduler:** web `features/announcements/data/announcement-vars.ts` builds snapshot vars for created/kickoff/locked events; ypt-bot `src/announcement/vars.js` + `announcement-repository.js` enqueue full snapshots, detect `isEnrollmentReminderDue` (lead from Platform Settings, default 12h), and list missing users (website users with `discordId` not in challenge participants, host/ADMIN/DEV excluded; skipped when none).
+- **Tasker:** dispatcher sends multi-part messages in order, persists `sentParts`/`messageIds`, resumes partial deliveries; allowed mentions cover referenced users and roles (never `@everyone`).
+- **Admin/Platform settings:** `/admin/announcements` adds Message settings (links, role/channel snowflakes, optional text), placeholder catalog, split preview, Load default; challenge creator + Manage tab add team `discordRoleId`; Platform Settings adds `enrollmentReminderLeadHours`/`soloMinWeeklyHours`; new audit action `ANNOUNCEMENT_CONFIG_UPDATED`.
+- **Verification:** `db:validate` ✅; `typecheck:web` / `typecheck:tasker` 0 errors; `test:web` 284 files / 3,031 tests; `test:tasker` 102 tests; `test:ypt-bot` 137 tests. `build:web` requires placeholder `DATABASE_URL`/`DIRECT_URL` in this environment (no DB env at build).
+- **NEXT STEP:** Apply migration on the hosted DB, configure AnnouncementSettings + team role IDs, smoke-test create → formation → kickoff → lock + 12h reminder in a test channel, then merge latest `dev` (resolve `YptCronSettings` schema conflict keeping `announcementsEnabled`/`announcementChannelId`/`enrollmentReminderLeadHours`/`soloMinWeeklyHours` and `wrappedDisclosureAt`) and open PR to `dev`.
+
+### Session 231 — 2026-12-09 (Auto Announcement From Tasker Bot on `cc/auto-announcement-from-tasker-bot`, GH #337)
+
+- **Schema:** `AnnouncementKind`/`AnnouncementStatus` enums plus `AnnouncementTemplate` (global or per-challenge copy, keyed by `(kind, challengeId, format)` so SOLOS/DUOS/TEAM_VS_TEAM can have separate messages), `AnnouncementSchedule` (event offsets) and `AnnouncementOutbox` (unique `dedupeKey`, lease claim, attempts, lastError). `YptCronSettings` gained `announcementsEnabled`/`announcementChannelId`. Migration `20261209000000_challenge_announcements` was authored by hand (no DB was reachable) and must be reviewed against a real database before deploy.
+- **Shared contract:** `packages/discord/src/announcement.ts` (`parseAnnouncementPayload`, `buildAnnouncementContent`, `renderAnnouncementTemplate`) - announcements are plain messages (title line + body), not embeds.
+- **ypt-bot (scheduler/triggers):** `src/announcement/scheduler.js` ticks every poll interval, `src/db/announcement-repository.js` resolves templates and enqueues idempotently, `ANNOUNCEMENTS` CronLog job, settings hot-reload in `server.js`, and the auto-lock path enqueues `CHALLENGE_ENDED`.
+- **Tasker (poster):** `src/lib/announcement-dispatcher.ts` claims and delivers outbox rows with retry/dead-letter, sanitized errors and a `stop()` handle wired into graceful shutdown.
+- **Admin panel:** `/admin/announcements` (`features/announcements/`) for template editing, schedule offsets, delivery channel, preview and re-queue, all audit-logged. Challenge create/kickoff/lock enqueue their events best-effort after commit.
+- **Verification:** `npm run test:ypt-bot` 130/130, `npm run test:tasker` 98/98, `npm run test:web` 282 files / 3,016 tests, `typecheck:tasker` and `typecheck:web` 0 errors.
+- **NEXT STEP:** With a real `DATABASE_URL`, run `npm run db:migrate:dev` (or `npx prisma migrate diff` to cross-check the hand-written migration), deploy commands, then smoke-test one challenge through create → kickoff → lock with a test announcement channel.
 
 ### Session 230 — 2026-12-08 (Fractional Weekly Challenge Targets on `issue331`, GH #331)
 
