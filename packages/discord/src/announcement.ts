@@ -146,6 +146,17 @@ export interface AnnouncementTemplateLike {
 }
 
 /**
+ * Enrollment reminders are format-independent; every other kind uses the
+ * challenge's format when resolving templates.
+ */
+export function normalizeAnnouncementFormat<
+   T extends string | null | undefined,
+>(kind: string, format: T): Exclude<T, undefined> | null {
+   if (kind === "ENROLLMENT_REMINDER") return null;
+   return (format ?? null) as Exclude<T, undefined> | null;
+}
+
+/**
  * Picks the most specific template for copy: challenge+format, challenge
  * shared, global+format, then global shared.
  */

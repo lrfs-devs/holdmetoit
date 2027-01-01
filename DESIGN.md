@@ -72,7 +72,7 @@ elevation, opacity and motion primitives are declared in the same `:root` block.
 
 | Group      | Tokens                                                                                                                                                                | Example utility                                       |
 | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
-| text       | `text-primary` `text-secondary` `text-tertiary` `text-inverse` `text-disabled` `text-link` `text-brand`                                                               | `text-text-tertiary`                                  |
+| text       | `text-primary` `text-secondary` `text-tertiary` `text-muted` `text-inverse` `text-disabled` `text-link` `text-brand`                                                  | `text-text-muted`                                     |
 | surface    | `surface-page` `surface-primary` `surface-secondary` `surface-tertiary` `surface-elevated` `surface-nested` `surface-inverse` `surface-disabled` `surface-brand-1..3` | `bg-surface-primary`                                  |
 | border     | `border-default` `border-subtle` `border-strong` `border-focus` `border-disabled` `border-brand`                                                                      | `border-border-default`                               |
 | icon       | `icon-primary` `icon-secondary` `icon-inverse` `icon-disabled` `icon-brand`                                                                                           | `text-icon-primary`                                   |

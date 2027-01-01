@@ -352,7 +352,7 @@ describe("resolveTemplate", () => {
       assert.ok(row);
       assert.equal(row.kind, "CHALLENGE_STARTED");
       assert.equal(row.title, "{CHALLENGE_NAME} Is Live");
-      assert.ok(row.body.includes("{PARTICIPANT_ROLE}"));
+      assert.ok(row.body.includes("Key rules"));
    });
 
    it("prefers a format-specific template over the shared one", async () => {
@@ -379,6 +379,24 @@ describe("resolveTemplate", () => {
       assert.equal(duo.id, "duo");
       assert.equal(solo.id, "shared");
       assert.equal(team.id, "shared");
+   });
+
+   it("treats enrollment reminders as format-independent", async () => {
+      const db = createDb({
+         templates: [
+            template("ENROLLMENT_REMINDER", { id: "shared" }),
+            template("ENROLLMENT_REMINDER", {
+               id: "solos",
+               format: "SOLOS",
+            }),
+         ],
+      });
+
+      const row = await resolveTemplate("ENROLLMENT_REMINDER", null, {
+         db,
+         format: "SOLOS",
+      });
+      assert.equal(row.id, "shared");
    });
 });
 

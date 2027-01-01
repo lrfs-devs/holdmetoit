@@ -66,9 +66,7 @@ export const DEFAULT_ANNOUNCEMENT_TEMPLATES: Record<
 > = {
    CHALLENGE_CREATED: {
       title: "{CHALLENGE_NAME} ({FORMAT_LABEL})",
-      body: `{PING_ROLE}
-
-A new challenge is open for registration.
+      body: `A new challenge is open for registration.
 
 Format {FORMAT_SUMMARY} (e.g. Solo: individual weekly goals | Duos: balanced pairs scored by average hours | Team vs Team: balanced teams competing by total capped hours)
 
@@ -94,9 +92,7 @@ React with ✅ once you're in.`,
    },
    TEAM_FORMATION_DONE: {
       title: "{CHALLENGE_NAME} : Lineup Confirmed",
-      body: `{PARTICIPANT_ROLE} {PING_ROLE}
-
-Registration is closed and your lineup for {FORMAT_LABEL} is set:
+      body: `Registration is closed and your lineup for {FORMAT_LABEL} is set:
 
 {ROSTER_OR_TEAMS_BLOCK}
 
@@ -111,9 +107,7 @@ Starts {START_TS}. React with ✅ once your setup is ready.`,
    },
    CHALLENGE_STARTED: {
       title: "{CHALLENGE_NAME} Is Live",
-      body: `{PARTICIPANT_ROLE}
-
-The {FORMAT_LABEL} challenge has started. Turn on your YPT timer when you begin studying and pause it during breaks.
+      body: `The {FORMAT_LABEL} challenge has started. Turn on your YPT timer when you begin studying and pause it during breaks.
 
 Key rules
 
@@ -130,9 +124,7 @@ Track everything live at https://holdmetoit.vercel.app. Ends {END_TS}. Good luck
    },
    CHALLENGE_ENDED: {
       title: "{CHALLENGE_NAME} Has Ended",
-      body: `{PARTICIPANT_ROLE}
-
-Time is up. Stop your YPT timers now.
+      body: `Time is up. Stop your YPT timers now.
 
 Final steps
 
@@ -143,8 +135,6 @@ Need a correction? Post in {ACC_CHAT}: Day & date: YPT time -> HMTI time | reaso
 Results will go up once verification wraps.
 
 {CHALLENGE_NAME} : Final Results
-
-{PARTICIPANT_ROLE} {PING_ROLE}
 
 That wraps up {CHALLENGE_NAME} ({FORMAT_LABEL}).
 
@@ -184,9 +174,7 @@ export const FORMAT_ANNOUNCEMENT_TEMPLATES: Partial<
    CHALLENGE_CREATED: {
       SOLOS: {
          title: "{CHALLENGE_NAME} (Solo Challenge)",
-         body: `{PING_ROLE}
-
-It's Solo week. This round is you vs your own goals (plus optional 1v1 side rivalries if you want to call someone out in {ACC_CHAT}).
+         body: `It's Solo week. This round is you vs your own goals (plus optional 1v1 side rivalries if you want to call someone out in {ACC_CHAT}).
 
 How it works
 
@@ -201,7 +189,7 @@ Runs: {START_TS} to {END_TS}
 
 Rewards & stakes
 
-Top 3 by study hours earn the {REWARD_ROLE} role
+Top 3 by study hours earn the reward role
 Miss your weekly to-do or finish below {MIN_WEEKLY_HRS} hrs, and you wear the punishment PFP until your list is done
 
 Join before deadline
@@ -214,9 +202,7 @@ React with ✅ once you've registered.`,
       },
       DUOS: {
          title: "{CHALLENGE_NAME} (Duos Challenge)",
-         body: `{PING_ROLE}
-
-Duos week is open. You'll be paired with one accountability partner to compete against other duos.
+         body: `Duos week is open. You'll be paired with one accountability partner to compete against other duos.
 
 How scoring works
 
@@ -240,9 +226,7 @@ React with ✅ once you're registered.`,
       },
       TEAM_VS_TEAM: {
          title: "{CHALLENGE_NAME} : {TEAM_1_NAME} vs {TEAM_2_NAME}",
-         body: `{PING_ROLE}
-
-Registrations are open for this month's Team Battle. Participants will be split into balanced teams based on committed weekly study hours, and the teams compete over {DURATION_DAYS} days.
+         body: `Registrations are open for this month's Team Battle. Participants will be split into balanced teams based on committed weekly study hours, and the teams compete over {DURATION_DAYS} days.
 
 How it works
 
@@ -259,7 +243,7 @@ Runs: {START_TS} to {END_TS}
 
 Rewards & punishments
 
-Winning team earns the {REWARD_ROLE} role
+Winning team earns the reward role
 Victory cards for Top 3 overall and Top 3 per team
 Losing team + anyone who misses their personal target/to-do wears the punishment PFP for 7 days (Top 3 who completed their goals are exempt)
 
@@ -277,9 +261,7 @@ React with ✅ once you've completed registration.`,
    TEAM_FORMATION_DONE: {
       SOLOS: {
          title: "{CHALLENGE_NAME} : Roster Locked",
-         body: `{PING_ROLE}
-
-Registration for the Solo Challenge is closed. Everyone below is locked in with the {PARTICIPANT_ROLE} role:
+         body: `Registration for the Solo Challenge is closed. Everyone below is locked in:
 
 {PARTICIPANTS_LIST}
 
@@ -296,9 +278,7 @@ Challenge starts {START_TS}. React with ✅ once your setup is ready.`,
       },
       DUOS: {
          title: "{CHALLENGE_NAME} : Your Duos Are Set",
-         body: `{PARTICIPANT_ROLE} {PING_ROLE}
-
-Pairs are finalized based on your committed target hours. Say hi to your partner:
+         body: `Pairs are finalized based on your committed target hours. Say hi to your partner:
 
 {DUOS_LIST} (Example line: 1. @UserA (50h) & @UserB (46h) | Avg target: 48h)
 
@@ -317,9 +297,7 @@ Challenge starts {START_TS}. React with ✅ once you've connected with your part
       },
       TEAM_VS_TEAM: {
          title: "{CHALLENGE_NAME} : Teams Are Live",
-         body: `{PING_ROLE}
-
-Sorting is done. Both teams are balanced by total committed weekly hours (roster table attached above).
+         body: `Sorting is done. Both teams are balanced by total committed weekly hours (roster table attached above).
 
 {TEAM_1_EMOJI} {TEAM_1_NAME} ({TEAM_1_ROLE}) | {TEAM_1_COUNT} members | Total: {TEAM_1_TOTAL} hrs {TEAM_1_MEMBERS}
 
@@ -343,9 +321,7 @@ Kickoff is {START_TS}. React with ✅ when your YPT emoji, website entry, and we
    CHALLENGE_STARTED: {
       SOLOS: {
          title: "{CHALLENGE_NAME} Is Live",
-         body: `{PARTICIPANT_ROLE}
-
-The Solo Challenge has officially started. Turn your YPT timer on when you sit down to work, and pause it when you take a break or step away.
+         body: `The Solo Challenge has officially started. Turn your YPT timer on when you sit down to work, and pause it when you take a break or step away.
 
 Quick rules to keep in mind
 
@@ -365,9 +341,7 @@ Good luck this week. Stay consistent and don't skip breaks.`,
       },
       DUOS: {
          title: "{CHALLENGE_NAME} Is Live",
-         body: `{PARTICIPANT_ROLE}
-
-Duos Battle has started. Turn on your YPT timer and let your partner know when you're locking in today.
+         body: `Duos Battle has started. Turn on your YPT timer and let your partner know when you're locking in today.
 
 Rules to keep it fair
 
@@ -413,9 +387,7 @@ Track live standings on https://holdmetoit.vercel.app. Keep each other accountab
    CHALLENGE_ENDED: {
       SOLOS: {
          title: "{CHALLENGE_NAME} Has Ended",
-         body: `{PARTICIPANT_ROLE}
-
-Time is up. Stop your YPT timers now.
+         body: `Time is up. Stop your YPT timers now.
 
 Final steps before results go up
 
@@ -427,8 +399,6 @@ Results will be posted once checks are done.
 
 {CHALLENGE_NAME} : Final Results
 
-{PARTICIPANT_ROLE} {PING_ROLE}
-
 Another Solo week wrapped. Thanks to everyone who showed up and stuck with their goals.
 
 Top 3 Performers
@@ -437,7 +407,7 @@ Top 3 Performers
 {TOP_2_USER} : {TOP_2_HRS}
 {TOP_3_USER} : {TOP_3_HRS}
 
-You three earn the {REWARD_ROLE} role.
+You three earn the reward role.
 
 Punishment PFP If you missed your weekly to-do list or finished below {MIN_WEEKLY_HRS} hrs, switch to the attached PFP and keep it until your goals are done: {PUNISHMENT_LIST}
 
@@ -452,9 +422,7 @@ Rest up, and see you in the next one.`,
       },
       DUOS: {
          title: "{CHALLENGE_NAME} Has Ended",
-         body: `{PARTICIPANT_ROLE}
-
-Time is up. Stop your YPT timers now.
+         body: `Time is up. Stop your YPT timers now.
 
 Final check before results
 
@@ -465,8 +433,6 @@ If any time is missing or edited in YPT, post it in {ACC_CHAT}: Day & date: YPT 
 Make sure your partner sees this too. Results go up once everyone is checked.
 
 {CHALLENGE_NAME} : Final Results
-
-{PARTICIPANT_ROLE} {PING_ROLE}
 
 Duos Battle is officially wrapped. Thanks to every pair that showed up for each other this week.
 
@@ -506,7 +472,7 @@ Results and tiebreaker (if needed: most completed goals) go up once verification
 
 {CHALLENGE_NAME} : Final Results
 
-{TEAM_1_ROLE} {TEAM_2_ROLE} {PING_ROLE}
+{TEAM_1_ROLE} {TEAM_2_ROLE}
 
 After {DURATION_DAYS} days of grinding, the final scores are locked.
 
@@ -536,12 +502,11 @@ Top 3 : {TEAM_2_EMOJI} {TEAM_2_NAME}
 
 Roles & victory cards
 
-{WINNER_ROLE} gets the {REWARD_ROLE} role
+The winning team gets the reward role
 All Top 3 lists above get victory cards (card info request will follow from mods)
 
 Punishment PFP (7 days, attached below)
 
-Losing team: {LOSER_ROLE}
 Incomplete weekly hours/goals from the winning team: {INCOMPLETE_LIST}
 Exemption: Top 3 players who finished their weekly goals do not have to wear the punishment PFP
 

@@ -56,6 +56,23 @@ export type SaveAnnouncementTemplateInput = z.infer<
    typeof saveAnnouncementTemplateSchema
 >;
 
+export const setAnnouncementKindEnabledSchema = z.object({
+   kind: announcementKindSchema,
+   enabled: z.boolean(),
+});
+
+export type SetAnnouncementKindEnabledInput = z.infer<
+   typeof setAnnouncementKindEnabledSchema
+>;
+
+export const setAnnouncementsEnabledSchema = z.object({
+   enabled: z.boolean(),
+});
+
+export type SetAnnouncementsEnabledInput = z.infer<
+   typeof setAnnouncementsEnabledSchema
+>;
+
 export const saveAnnouncementScheduleSchema = z.object({
    enabled: z.boolean().optional(),
    createdLeadSec: z
@@ -80,6 +97,7 @@ export const saveAnnouncementScheduleSchema = z.object({
       .max(604_800)
       .nullable()
       .optional(),
+   enrollmentReminderLeadHours: z.number().int().min(1).max(168).optional(),
 });
 
 export type SaveAnnouncementScheduleInput = z.infer<
@@ -87,12 +105,15 @@ export type SaveAnnouncementScheduleInput = z.infer<
 >;
 
 export const previewAnnouncementSchema = z.object({
+   kind: announcementKindSchema.default("CHALLENGE_STARTED"),
+   format: announcementFormatSchema,
    title: z.string().trim().min(1).max(ANNOUNCEMENT_TITLE_MAX),
    body: z.string().trim().min(1).max(ANNOUNCEMENT_BODY_MAX),
 });
 
 export const testAnnouncementSchema = z.object({
-   channelId: announcementChannelIdSchema,
+   kind: announcementKindSchema.default("CHALLENGE_STARTED"),
+   format: announcementFormatSchema,
    title: z.string().trim().min(1).max(ANNOUNCEMENT_TITLE_MAX),
    body: z.string().trim().min(1).max(ANNOUNCEMENT_BODY_MAX),
 });
@@ -101,25 +122,10 @@ export const requeueAnnouncementSchema = z.object({
    outboxId: z.string().trim().min(1),
 });
 
-const nullableSnowflakeSchema = z
-   .string()
-   .trim()
-   .nullable()
-   .optional()
-   .transform((value) => (value ? value : null))
-   .refine(
-      (value) => value === null || /^\d{17,20}$/.test(value),
-      "Must be a Discord snowflake (17-20 digits)."
-   );
-
-export const saveAnnouncementConfigSchema = z.object({
-   pingRoleId: nullableSnowflakeSchema,
-   participantRoleId: nullableSnowflakeSchema,
-   rewardRoleId: nullableSnowflakeSchema,
-   winnerRoleId: nullableSnowflakeSchema,
-   loserRoleId: nullableSnowflakeSchema,
+export const saveAnnouncementSetupSchema = z.object({
+   channelId: announcementChannelIdSchema.nullable(),
 });
 
-export type SaveAnnouncementConfigInput = z.infer<
-   typeof saveAnnouncementConfigSchema
+export type SaveAnnouncementSetupInput = z.infer<
+   typeof saveAnnouncementSetupSchema
 >;

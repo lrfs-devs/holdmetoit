@@ -39,16 +39,34 @@ ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ Announc
   is a per-challenge override; `format = null` is the shared/normal "Universal" copy, while
   `SOLOS`/`DUOS`/`TEAM_VS_TEAM` rows are format-specific variants. Resolution order:
   challenge+format -> challenge shared -> global+format -> global shared -> built-in default
-  (`packages/discord/src/announcement-templates.ts`). A disabled matching row is an additive
-  kill switch that mutes the kind.
+  (`packages/discord/src/announcement-templates.ts`). The admin UI exposes one switch per event
+  (`setAnnouncementKindEnabled`): turning off normalizes every global row for that kind to
+  `enabled = false` (creating a shared disabled row when none exists) and turning on re-enables
+  them all. Saving template copy preserves the existing `enabled` state and never re-enables a
+  disabled event; challenge-scoped overrides (`challengeId != null`) are not edited by the
+  admin page and keep their own flags. `ENROLLMENT_REMINDER` is format-independent in resolution
+  and the admin UI (legacy format-specific reminder rows are ignored).
 - **Schedule** (`AnnouncementSchedule`, single `default` row) stores offsets in seconds:
-  `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`.
-- **Placeholder config** (`AnnouncementSettings`, single `default` row) stores the role IDs
-  used by the placeholder engine (`pingRoleId`, `participantRoleId`, `rewardRoleId`,
-  `winnerRoleId`, `loserRoleId`). The YPT group invite URL is literal text in the default
-  templates (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`), not a setting. The accountability, weekly to-do
-  and daily to-do channel IDs are fixed constants in `packages/discord/src/announcement-vars.ts`
-  (`1503063552603193403`, `1503063279423979551`, `1256647668739080305`) and are not editable.
+  `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`. The admin Timing
+  tab edits human-friendly values (before/at/after creation/start/end in minutes/hours/days)
+  and converts them to seconds. `teamFormationSec` is retained for compatibility but is not
+  read by the scheduler: team-formation announcements fire as soon as rosters are finalized.
+  `enrollmentReminderLeadHours` lives on `YptCronSettings` and is editable from both the Timing
+  tab (ADMIN+) and Platform Settings (DEV). The global announcements switch writes both
+  `YptCronSettings.announcementsEnabled` and `AnnouncementSchedule.enabled` together.
+- **Role mentions:** there is no configurable role-ID settings table or role placeholder
+  variables. Admins type `@` in the title or message editor to search the Discord server's
+  roles and insert canonical `<@&roleId>` markup; preview renders the live role name and
+  delivery already allows role mentions referenced in the message text. The default templates
+  therefore no longer contain `{PING_ROLE}`/`{PARTICIPANT_ROLE}`/`{REWARD_ROLE}`/`{WINNER_ROLE}`/
+  `{LOSER_ROLE}`. Previously saved database rows may still contain those tokens; they render
+  as empty strings and should be updated with `@` role mentions or reset to default copy.
+  `AnnouncementSettings` was removed by migration `20261230000000_remove_announcement_role_config`.
+  The YPT group invite URL is literal text in the default templates
+  (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`), not a setting. The
+  accountability, weekly to-do and daily to-do channel IDs are fixed constants in
+  `packages/discord/src/announcement-vars.ts` (`1503063552603193403`, `1503063279423979551`,
+  `1256647668739080305`) and are not editable.
 - **Team roles:** `Team.discordRoleId` (nullable snowflake) feeds `{teamMentions}` and the
   per-team `{TEAM_N_ROLE}` / `{TEAM_N_*}` placeholders; editable in the challenge creator and
   the Manage tab team editor.
@@ -60,20 +78,22 @@ ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ Announc
   `updateMany({ where: { id, status: PENDING, claimedAt: null } })` and proceeds only when
   `count === 1`, so multiple Tasker instances race safely. Stale claims are reclaimed.
 - **Retry:** transient failures reset the row to `PENDING`; after `ANNOUNCEMENT_MAX_ATTEMPTS`
-  it becomes `FAILED`. Unknown channel / missing access goes straight to `FAILED`.
+  it becomes `FAILED`. A missing channel is marked `SKIPPED`; permanent access errors are marked
+  `FAILED`.
 
 ### 2.1 Placeholder engine
 
 `packages/discord/src/announcement-vars.ts` exports `buildAnnouncementVars(input)` and the
 `ANNOUNCEMENT_PLACEHOLDERS` catalog. Both web (`apps/web/features/announcements/data/announcement-vars.ts`)
 and ypt-bot (`apps/ypt-bot/src/announcement/vars.js`) load a challenge snapshot (teams,
-participants, daily logs, punishment records, settings, placeholder config), compute scored
-seconds with the platform's caps, and call the shared builder.
+participants, daily logs, punishment records, settings), compute scored seconds with the
+platform's caps, and call the shared builder.
 
 Placeholder tokens exist in canonical camelCase (`{challengeTitle}`, `{rosterBlock}` …) with
-UPPER_SNAKE aliases (`{CHALLENGE_NAME}`, `{PARTICIPANT_ROLE}` …). Every placeholder in the
+UPPER_SNAKE aliases (`{CHALLENGE_NAME}`, `{TEAM_1_ROLE}` …). Every placeholder in the
 built-in default templates is registered; registered-but-unset values render as empty strings
-(unknown typos are still left untouched so admins notice them).
+(unknown typos are still left untouched so admins notice them). Role mentions are not
+placeholders: use `@` autocomplete to insert `<@&roleId>` directly.
 
 Core groups:
 
@@ -85,14 +105,14 @@ Core groups:
   `maxContinuousSessionSeconds`), `maxDailyHours`/`MAX_DAILY_HRS` (from
   `maxCountedDailyStudySeconds`), `minWeeklyHours`/`MIN_WEEKLY_HRS` (from `soloMinWeeklyHours`,
   default 21h; empty string for non-SOLOS formats).
-- **Links/mentions:** `pingRole`/`PING_ROLE`, `participantRole`/`PARTICIPANT_ROLE`,
-  `rewardRole`/`REWARD_ROLE`, `winnerRole`/`WINNER_ROLE`, `loserRole`/`LOSER_ROLE`,
-  fixed channel mentions `accountabilityChannel`/`ACC_CHAT`,
+- **Links/mentions:** fixed channel mentions `accountabilityChannel`/`ACC_CHAT`,
   `weeklyTodoChannel`/`WEEKLY_TODO_CHANNEL`, `dailyTodoChannel`/`DAILY_TODO_CHANNEL`,
-  and `teamMentions` (all `Team.discordRoleId` mentions). HoldMeToIt URLs
-  (`https://holdmetoit.vercel.app`) and the YPT group link
-  (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`) are written as
-  literal text in the template copy rather than placeholders.
+  and `teamMentions` (all `Team.discordRoleId` mentions). Server role mentions are inserted
+  directly in message copy with `@` autocomplete (`<@&roleId>`); the removed configurable role
+  placeholders (`PING_ROLE`, `PARTICIPANT_ROLE`, `REWARD_ROLE`, `WINNER_ROLE`, `LOSER_ROLE`)
+  are no longer registered. HoldMeToIt URLs (`https://holdmetoit.vercel.app`) and the YPT
+  group link (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`) are
+  written as literal text in the template copy rather than placeholders.
 - **Roster (team/duo/solo, target hours):** `rosterBlock` (aliases `PARTICIPANTS_LIST`,
   `DUOS_LIST`, `ROSTER_OR_TEAMS_BLOCK`), and indexed team slots `TEAM_1_NAME`, `TEAM_1_EMOJI`,
   `TEAM_1_ROLE`, `TEAM_1_COUNT`, `TEAM_1_TOTAL`, `TEAM_1_MEMBERS` (repeat for each team index).
@@ -113,7 +133,10 @@ upcoming unlocked challenges. Missing users are website `User` rows with a `disc
 are not `ChallengeParticipant`s of that challenge, excluding the challenge host and
 `ADMIN`/`DEV` roles. `{MISSING_USERS_LIST}` renders them as `<@id>` mentions. When nobody is
 missing, the event is skipped entirely (no empty callout, no dedupe row). Lead hours live in
-`YptCronSettings.enrollmentReminderLeadHours` and are editable in `/devboard?tab=platform-settings`.
+`YptCronSettings.enrollmentReminderLeadHours` and are editable in `/devboard?tab=platform-settings`
+as well as the `/admin/announcements` Timing tab (1–168h, default 12). The reminder always
+resolves against the shared/format-independent template (ypt-bot and web normalize
+`ENROLLMENT_REMINDER` format to `null`).
 
 ### 2.3 Message composition & delivery
 
@@ -135,22 +158,42 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 
 - `AnnouncementTemplate` (`kind`, `format`, `challengeId`, `enabled`, `channelId`, `title`, `body`, `updatedById`)
 - `AnnouncementSchedule` (`id = "default"`, four offset columns, `enabled`, `updatedById`)
-- `AnnouncementSettings` (`id = "default"`, role ID columns, `updatedById`)
 - `AnnouncementOutbox` (`kind`, `dedupeKey @unique`, `challengeId`, `channelId`, `payload Json`,
   `status`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
 - `Team.discordRoleId` (`VARCHAR(32)`, nullable)
 - `YptCronSettings.announcementsEnabled`, `announcementChannelId`,
   `enrollmentReminderLeadHours`, `soloMinWeeklyHours`
+- Migration `20261230000000_remove_announcement_role_config` drops the removed
+  `AnnouncementSettings` table.
 
 ## 4. Developer & Operator Usage Guide
 
-- **Admin UI:** `/admin/announcements` (ADMIN+ role). Pick a kind + format variant, edit the
-  title/body, use the placeholder reference panel, load the built-in default copy, preview all
-  split messages, pick role mentions, the default channel and per-template channel overrides
-  from searchable Discord-populated comboboxes (height-capped with internal scrolling), set
-  schedule offsets, and re-queue failed deliveries. Typing `:` in the title or message box
-  autocompletes server emojis.
-- **Discord comboboxes & emoji autocomplete:** the admin page loads guild roles
+- **Admin UI:** `/admin/announcements` (ADMIN+ role) is an event-first Configure workspace:
+   - **Messages tab:** event rail with per-event On/Off switches (saves immediately), message
+     editor with event title, "Applies to" format selector and a plain-language format note
+     (no template-state badge), title/message fields with `@` server-role and `:` server-emoji
+     autocomplete and an **Insert variable** picker (human descriptions, inserts canonical
+     `{token}` at the caret; technical reference collapsed below), "Post to" channel combobox,
+     and one commit bar ("All changes saved"/"Unsaved changes", Reset to default, Save changes).
+     Unsaved drafts are kept per event/format while switching.
+   - **Live preview:** debounced sample-rendered preview in a Discord-style message card with
+     readable live server role/channel mentions (no "fits in one message" badge; a plain
+     warning appears only when the message will split into multiple Discord messages). **Send
+     test message** renders the same sample variables and sends them to the signed-in admin's
+     Discord DMs, with no channel required.
+   - **Timing tab:** plain-language timing rows (created/start/end offsets in before/at/after
+     with minutes/hours/days; enrollment reminder lead; teams-formed row is static because no
+     delay is applied) saved through `saveAnnouncementScheduleAction` including
+     `enrollmentReminderLeadHours`.
+   - **Delivery history tab:** human event names, channel and time, status labels (`Sent`,
+     `Scheduled`, `Needs attention`) with icons + text, friendly errors, labelled **Try again**
+     for FAILED/SKIPPED, empty state, and raw error/attempts/dedupe key inside Technical details.
+   - **Settings tab:** default channel picker, one **Save settings** action
+     (`saveAnnouncementSetupAction`), and closed Technical details with channel IDs/connection
+     reason. There is no role configuration section; role mentions are inserted in the message
+     editor. Header master switch toggles all announcements immediately via
+     `setAnnouncementsEnabledAction` without touching unsaved settings.
+- **Discord comboboxes, role mentions & autocomplete:** the admin page loads guild roles
   (`GET /guilds/{id}/roles`, excludes `@everyone`), postable channels
   (`GET /guilds/{id}/channels`, text/announcement only, grouped by category), and guild emojis
   (`GET /guilds/{id}/emojis`, best-effort so an emoji permission failure does not disable
@@ -159,12 +202,15 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
   (list channels), and `Manage Emojis and Stickers` (list emojis; the existing `:name:`
   Test-send resolver uses the same endpoint). If role/channel loading fails, the page shows a
   warning and falls back to manual snowflake inputs. Unknown saved IDs are preserved as
-  "unavailable" options in the comboboxes. Typing `:` at the start of the title/message or
-  after whitespace opens a height-capped, scrollable server-emoji suggestion list (ArrowUp/
-  ArrowDown navigate, Enter/Tab or click inserts, Escape closes). Selection inserts canonical
-  `<:name:id>` / `<a:name:id>` Discord markup plus a trailing space, so the emoji renders in
-  every delivery path; manually typed `:name:` shortcodes resolve only on Test send via
-  `resolveEmojiShortcodes`.
+  "unavailable" options in the comboboxes. In the title/message fields:
+   - Typing `:` at the start or after whitespace opens a height-capped, scrollable server-emoji
+     list; selection inserts `<:name:id>` / `<a:name:id>` plus a trailing space.
+   - Typing `@` at the start or after whitespace opens a height-capped, scrollable server-role
+     list (prefix matches first); selection inserts `<@&roleId>` plus a trailing space at the
+     caret. The preview labels it with the live role name, and real deliveries allow the role
+     mention because `buildAnnouncementAllowedMentions` extracts `<@&id>` from the message.
+   - ArrowUp/ArrowDown navigate, Enter/Tab or click inserts, Escape closes. Existing markup
+     (`<@&id>`) and emails do not trigger completion.
 - **Platform Settings (DEV):** `/devboard?tab=platform-settings` exposes
   `enrollmentReminderLeadHours` (1–168h, default 12) and `soloMinWeeklyHours` (0–168h, default 21).
 - **Channel resolution:** template `channelId` (override) -> `YptCronSettings.announcementChannelId`
@@ -173,14 +219,22 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 - **Tasker env:** `ANNOUNCEMENT_POLL_SECONDS` (default 30), `ANNOUNCEMENT_MAX_ATTEMPTS` (default 5).
 - **ypt-bot env:** optional `DISCORD_ANNOUNCEMENT_CHANNEL_ID`.
 - **Cron log:** the scheduler run appears in the DevBoard Cron Logs tab as job `ANNOUNCEMENTS`.
-- **Manual test:** save a test channel in the admin panel, create/kick off a challenge, and
-  watch the outbox row move `PENDING -> SENT`.
+- **Test sends:** `testAnnouncementAction` uses the signed-in admin's Discord ID from the Auth.js
+  session, opens/reuses the bot DM channel via `POST /users/@me/channels`, and sends the
+  sample-rendered test message with the same emoji resolution and splitting logic. Test sends
+  require a linked Discord account and allow DMs from the bot; failures show a friendly
+  privacy-settings message in the toast. Real announcements are routed by template channel
+  override -> default channel instead; the preview channel label describes that destination.
+- **Manual test:** use **Send test message** with no channel selected to verify delivery in
+  your Discord DMs, then kick off a real challenge to watch the outbox row move
+  `PENDING -> SENT`.
 
 ## 5. Security & Authorization Rules
 
-- Template, schedule, placeholder config and delivery settings writes require
-  `requireAdminUser()` and are audit-logged (`ANNOUNCEMENT_*` action types, including
-  `ANNOUNCEMENT_CONFIG_UPDATED`).
+- Template, schedule, delivery settings and test-send writes require `requireAdminUser()` and
+  are audit-logged (`ANNOUNCEMENT_*` action types; test sends record `ANNOUNCEMENT_TESTED` with
+  the DM recipient). The removed `ANNOUNCEMENT_CONFIG_UPDATED` write path no longer exists.
+  Role/channel/emoji REST lookups use the bot token only server-side.
 - The outbox row is written by trusted server code only; Tasker renders a strict, validated
   payload and allows only the roles/users referenced in the message text.
 - `lastError` stores only sanitized messages (`sanitizeTaskerError`), never raw Discord/Prisma

@@ -54,14 +54,6 @@ export interface AnnouncementSettingsView {
    enabled: boolean;
 }
 
-export interface AnnouncementConfigView {
-   pingRoleId: string | null;
-   participantRoleId: string | null;
-   rewardRoleId: string | null;
-   winnerRoleId: string | null;
-   loserRoleId: string | null;
-}
-
 export interface AnnouncementGuildRoleOption {
    id: string;
    name: string;
@@ -94,7 +86,7 @@ export interface AnnouncementAdminView {
    schedule: AnnouncementScheduleView;
    outbox: AnnouncementOutboxRowView[];
    settings: AnnouncementSettingsView;
-   config: AnnouncementConfigView;
+   reminderLeadHours: number;
 }
 
 export type AnnouncementActionResult<T> =
@@ -108,4 +100,6 @@ export interface AnnouncementPreview {
    /** Split messages in the order they will be posted. */
    parts: string[];
    partCount: number;
+   /** Discord mention ID → readable label used in the admin preview. */
+   mentionLabels: Record<string, string>;
 }

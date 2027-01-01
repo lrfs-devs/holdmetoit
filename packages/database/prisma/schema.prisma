@@ -74,7 +74,6 @@ model User {
   yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
   announcementTemplatesUpdated AnnouncementTemplate[] @relation("AnnouncementTemplateUpdater")
   announcementSchedulesUpdated AnnouncementSchedule[] @relation("AnnouncementScheduleUpdater")
-  announcementSettingsUpdated  AnnouncementSettings[] @relation("AnnouncementSettingsUpdater")
   platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
   platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
 
@@ -1300,22 +1299,6 @@ model AnnouncementOutbox {
 
   @@index([status, createdAt])
   @@index([challengeId, kind])
-}
-
-/// Singleton admin-managed static values used to render announcement placeholders
-/// (role mentions).
-model AnnouncementSettings {
-  id                String   @id @default("default") @db.VarChar(32)
-  pingRoleId        String?  @db.VarChar(32)
-  participantRoleId String?  @db.VarChar(32)
-  rewardRoleId      String?  @db.VarChar(32)
-  winnerRoleId      String?  @db.VarChar(32)
-  loserRoleId       String?  @db.VarChar(32)
-  updatedById       String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  updatedBy User? @relation("AnnouncementSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ---------------------------------------------------------------------------

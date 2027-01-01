@@ -39,21 +39,12 @@ export interface AnnouncementVarSettings {
    minWeeklyHours?: number | null;
 }
 
-export interface AnnouncementVarConfig {
-   pingRoleId?: string | null;
-   participantRoleId?: string | null;
-   rewardRoleId?: string | null;
-   winnerRoleId?: string | null;
-   loserRoleId?: string | null;
-}
-
 export interface AnnouncementVarInput {
    kind: AnnouncementKind;
    challenge: AnnouncementVarChallenge;
    teams?: AnnouncementVarTeam[];
    participants?: AnnouncementVarParticipant[];
    settings?: AnnouncementVarSettings;
-   config?: AnnouncementVarConfig;
    missingUsers?: Array<{
       discordId?: string | null;
       displayName?: string | null;
@@ -213,41 +204,6 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          group: "Mentions",
          description: "All team Discord role mentions",
          sample: "<@&111> <@&222>",
-      },
-      {
-         token: "pingRole",
-         aliases: ["PING_ROLE"],
-         group: "Mentions",
-         description: "General ping role mention",
-         sample: "<@&100>",
-      },
-      {
-         token: "participantRole",
-         aliases: ["PARTICIPANT_ROLE"],
-         group: "Mentions",
-         description: "Participant role mention",
-         sample: "<@&101>",
-      },
-      {
-         token: "rewardRole",
-         aliases: ["REWARD_ROLE"],
-         group: "Mentions",
-         description: "Reward role mention",
-         sample: "<@&102>",
-      },
-      {
-         token: "winnerRole",
-         aliases: ["WINNER_ROLE"],
-         group: "Mentions",
-         description: "Winner role mention",
-         sample: "<@&103>",
-      },
-      {
-         token: "loserRole",
-         aliases: ["LOSER_ROLE"],
-         group: "Mentions",
-         description: "Loser role mention",
-         sample: "<@&104>",
       },
       {
          token: "accountabilityChannel",
@@ -756,7 +712,6 @@ export function buildAnnouncementVars(
 
    const challenge = input.challenge;
    const format = normalizeFormat(challenge.format);
-   const config = input.config ?? {};
    const settings = input.settings ?? {};
    const participants = input.participants ?? [];
    const activeParticipants = participants.filter((p) => !p.isWithdrawn);
@@ -777,10 +732,7 @@ export function buildAnnouncementVars(
    const target = (p: AnnouncementVarParticipant): number =>
       Math.max(0, Math.round(safeNumber(p.targetSeconds)));
 
-   const roleForConfig = {
-      pingRole: roleMention(config.pingRoleId),
-      participantRole: roleMention(config.participantRoleId),
-      rewardRole: roleMention(config.rewardRoleId),
+   const fixedChannels = {
       accountabilityChannel: channelMention(
          ANNOUNCEMENT_ACCOUNTABILITY_CHANNEL_ID
       ),
@@ -962,8 +914,6 @@ export function buildAnnouncementVars(
    let runnerUpEmoji = "";
    let runnerUpTotal = "";
    let marginSeconds = 0;
-   let winnerRole = roleMention(config.winnerRoleId);
-   let loserRole = roleMention(config.loserRoleId);
 
    if (format === "SOLOS" || (!useTeams && format !== "DUOS")) {
       const first = individualRanking[0];
@@ -988,21 +938,6 @@ export function buildAnnouncementVars(
       runnerUpEmoji = second?.emoji ?? "";
       runnerUpTotal = second ? formatCompactHours(measureOf(second)) : "";
       marginSeconds = second ? Math.max(0, maxMeasure - measureOf(second)) : 0;
-
-      if (!winnerRole && first) {
-         winnerRole = first.discordRoleId
-            ? roleMention(first.discordRoleId) || first.name
-            : first.name;
-      }
-      if (!loserRole) {
-         const winnerIds = new Set(winners.map((t) => t.id));
-         const losingTeam = teamRanking.find((t) => !winnerIds.has(t.id));
-         if (losingTeam) {
-            loserRole = losingTeam.discordRoleId
-               ? roleMention(losingTeam.discordRoleId) || losingTeam.name
-               : losingTeam.name;
-         }
-      }
    }
 
    // Incomplete / punished user mentions.
@@ -1085,9 +1020,7 @@ export function buildAnnouncementVars(
          : format === "DUOS"
            ? "Duos are scored by average combined study time ((Partner A + Partner B) / 2)"
            : "Hours past your committed weekly target won't count toward team totals";
-   const rewardSummary = roleForConfig.rewardRole
-      ? `Top performers earn the ${roleForConfig.rewardRole} role.`
-      : "Top performers earn the reward role.";
+   const rewardSummary = "Top performers earn the reward role.";
    const punishmentSummary =
       "Miss your weekly to-do or finish below target and you wear the punishment PFP.";
 
@@ -1115,14 +1048,9 @@ export function buildAnnouncementVars(
          .map((t) => (t.discordRoleId ? roleMention(t.discordRoleId) : ""))
          .filter(Boolean)
          .join(" "),
-      pingRole: roleForConfig.pingRole,
-      participantRole: roleForConfig.participantRole,
-      rewardRole: roleForConfig.rewardRole,
-      winnerRole,
-      loserRole,
-      accountabilityChannel: roleForConfig.accountabilityChannel,
-      weeklyTodoChannel: roleForConfig.weeklyTodoChannel,
-      dailyTodoChannel: roleForConfig.dailyTodoChannel,
+      accountabilityChannel: fixedChannels.accountabilityChannel,
+      weeklyTodoChannel: fixedChannels.weeklyTodoChannel,
+      dailyTodoChannel: fixedChannels.dailyTodoChannel,
 
       rosterBlock,
       winnerName,

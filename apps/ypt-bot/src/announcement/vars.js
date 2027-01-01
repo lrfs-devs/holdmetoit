@@ -54,31 +54,15 @@ function filterLogsBeforeWithdrawal(logs, withdrawalAt) {
    return logs.filter((logRow) => isLogBeforeWithdrawal(logRow, withdrawalAt));
 }
 
-export async function loadAnnouncementSettingsRow(deps = {}) {
-   const db = deps.db || prisma;
-   const log = deps.log || logger;
-   if (typeof db?.announcementSettings?.findUnique !== "function") return null;
-   return safeQuery(
-      () =>
-         db.announcementSettings.findUnique({
-            where: { id: "default" },
-         }),
-      null,
-      log,
-      { query: "announcementSettings" }
-   );
-}
-
 /**
  * Loads a full challenge snapshot (teams, participants, logs, punishments,
- * settings, placeholder config) and renders every announcement placeholder.
+ * settings) and renders every announcement placeholder.
  */
 export async function loadAnnouncementVars({
    db = prisma,
    challengeId,
    kind,
    settings: providedSettings,
-   config: providedConfig,
    extra = {},
    log = logger,
 } = {}) {
@@ -117,11 +101,6 @@ export async function loadAnnouncementVars({
    );
 
    if (!challenge) return null;
-
-   const configRow =
-      providedConfig !== undefined
-         ? providedConfig
-         : await loadAnnouncementSettingsRow({ db, log });
 
    const maxCountedSeconds =
       challenge.lockedMaxCountedDailyStudySeconds ??
@@ -201,7 +180,6 @@ export async function loadAnnouncementVars({
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      config: configRow || {},
       missingUsers: extra.missingUsers,
    });
 }

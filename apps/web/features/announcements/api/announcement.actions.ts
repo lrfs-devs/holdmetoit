@@ -8,27 +8,27 @@ import {
 } from "@/features/auth/api/require-admin";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 import {
-   buildAnnouncementContent,
-   buildAnnouncementMessages,
-} from "@holdmetoit/discord";
-import {
    getAnnouncementAdminView,
    requeueAnnouncement,
-   saveAnnouncementConfig,
    saveAnnouncementSchedule,
    saveAnnouncementSettings,
+   saveAnnouncementSetup,
    saveAnnouncementTemplate,
    sendTestAnnouncement,
+   setAnnouncementKindEnabled,
+   setAnnouncementsEnabled,
 } from "../data/announcement.repository";
 import {
-   announcementChannelIdSchema,
    previewAnnouncementSchema,
    requeueAnnouncementSchema,
-   saveAnnouncementConfigSchema,
    saveAnnouncementScheduleSchema,
+   saveAnnouncementSetupSchema,
    saveAnnouncementTemplateSchema,
+   setAnnouncementKindEnabledSchema,
+   setAnnouncementsEnabledSchema,
    testAnnouncementSchema,
 } from "../domain/announcement.schema";
+import { buildAnnouncementPreview } from "../domain/announcement-preview";
 import type {
    AnnouncementActionResult,
    AnnouncementAdminView,
@@ -157,9 +157,9 @@ export async function saveAnnouncementSettingsAction(
 ): Promise<AnnouncementActionResult<AnnouncementAdminView>> {
    try {
       const admin = await requireAdminUser();
-      const parsed = announcementChannelIdSchema
-         .nullable()
-         .safeParse((input as { channelId?: unknown })?.channelId ?? null);
+      const parsed = saveAnnouncementSetupSchema.safeParse({
+         channelId: (input as { channelId?: unknown })?.channelId ?? null,
+      });
       if (!parsed.success) {
          return {
             ok: false,
@@ -170,7 +170,7 @@ export async function saveAnnouncementSettingsAction(
 
       await saveAnnouncementSettings(
          {
-            channelId: parsed.data,
+            channelId: parsed.data.channelId,
             enabled: Boolean((input as { enabled?: unknown })?.enabled ?? true),
          },
          {
@@ -197,12 +197,88 @@ export async function saveAnnouncementSettingsAction(
    }
 }
 
-export async function saveAnnouncementConfigAction(
+export async function setAnnouncementKindEnabledAction(
    input: unknown
 ): Promise<AnnouncementActionResult<AnnouncementAdminView>> {
    try {
       const admin = await requireAdminUser();
-      const parsed = saveAnnouncementConfigSchema.safeParse(input);
+      const parsed = setAnnouncementKindEnabledSchema.safeParse(input);
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message:
+               parsed.error.issues[0]?.message ??
+               "Invalid announcement toggle.",
+         };
+      }
+
+      await setAnnouncementKindEnabled(parsed.data.kind, parsed.data.enabled, {
+         id: admin.id,
+         username: admin.username,
+         displayName: admin.displayName,
+      });
+      revalidateAnnouncements();
+      return { ok: true, data: await getAnnouncementAdminView() };
+   } catch (error) {
+      if (isAdminAccessError(error)) return FORBIDDEN;
+      const clientError = toClientError(error, {
+         scope: "announcements.set_kind_enabled",
+         defaultCode: "SET_ANNOUNCEMENT_KIND_ENABLED_FAILED",
+         defaultMessage: "Failed to update the announcement switch.",
+      });
+      return {
+         ok: false,
+         code: clientError.code,
+         message: clientError.message,
+      };
+   }
+}
+
+export async function setAnnouncementsEnabledAction(
+   input: unknown
+): Promise<AnnouncementActionResult<AnnouncementAdminView>> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = setAnnouncementsEnabledSchema.safeParse(input);
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message:
+               parsed.error.issues[0]?.message ??
+               "Invalid announcement switch.",
+         };
+      }
+
+      await setAnnouncementsEnabled(parsed.data.enabled, {
+         id: admin.id,
+         username: admin.username,
+         displayName: admin.displayName,
+      });
+      revalidateAnnouncements();
+      return { ok: true, data: await getAnnouncementAdminView() };
+   } catch (error) {
+      if (isAdminAccessError(error)) return FORBIDDEN;
+      const clientError = toClientError(error, {
+         scope: "announcements.set_enabled",
+         defaultCode: "SET_ANNOUNCEMENTS_ENABLED_FAILED",
+         defaultMessage: "Failed to update announcements.",
+      });
+      return {
+         ok: false,
+         code: clientError.code,
+         message: clientError.message,
+      };
+   }
+}
+
+export async function saveAnnouncementSetupAction(
+   input: unknown
+): Promise<AnnouncementActionResult<AnnouncementAdminView>> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = saveAnnouncementSetupSchema.safeParse(input);
       if (!parsed.success) {
          return {
             ok: false,
@@ -213,20 +289,19 @@ export async function saveAnnouncementConfigAction(
          };
       }
 
-      await saveAnnouncementConfig(parsed.data, {
+      await saveAnnouncementSetup(parsed.data, {
          id: admin.id,
          username: admin.username,
          displayName: admin.displayName,
       });
       revalidateAnnouncements();
-
       return { ok: true, data: await getAnnouncementAdminView() };
    } catch (error) {
       if (isAdminAccessError(error)) return FORBIDDEN;
       const clientError = toClientError(error, {
-         scope: "announcements.save_config",
-         defaultCode: "SAVE_ANNOUNCEMENT_CONFIG_FAILED",
-         defaultMessage: "Failed to save the announcement settings.",
+         scope: "announcements.save_setup",
+         defaultCode: "SAVE_ANNOUNCEMENT_SETUP_FAILED",
+         defaultMessage: "Failed to save announcement settings.",
       });
       return {
          ok: false,
@@ -298,25 +373,14 @@ export async function previewAnnouncementAction(
          };
       }
 
-      const payload = {
-         version: 1,
-         kind: "CHALLENGE_STARTED" as const,
+      const preview = buildAnnouncementPreview({
+         kind: parsed.data.kind,
+         format: parsed.data.format ?? null,
          title: parsed.data.title,
-         description: parsed.data.body,
-      };
-      const content = buildAnnouncementContent(payload);
-      const parts = buildAnnouncementMessages(payload);
+         body: parsed.data.body,
+      });
 
-      return {
-         ok: true,
-         data: {
-            title: parsed.data.title,
-            description: parsed.data.body,
-            content,
-            parts,
-            partCount: parts.length,
-         },
-      };
+      return { ok: true, data: preview };
    } catch (error) {
       if (isAdminAccessError(error)) return FORBIDDEN;
       const clientError = toClientError(error, {
@@ -333,12 +397,12 @@ export async function previewAnnouncementAction(
 }
 
 /**
- * Sends the current draft to a Discord channel immediately (no outbox), so
- * admins can verify formatting and channel permissions before saving.
+ * Sends the current draft to the admin's Discord DMs immediately (no outbox),
+ * so admins can verify formatting before saving.
  */
 export async function testAnnouncementAction(
    input: unknown
-): Promise<AnnouncementActionResult<{ channelId: string }>> {
+): Promise<AnnouncementActionResult<{ delivered: true }>> {
    try {
       const admin = await requireAdminUser();
       const parsed = testAnnouncementSchema.safeParse(input);
@@ -350,12 +414,33 @@ export async function testAnnouncementAction(
          };
       }
 
-      const result = await sendTestAnnouncement(parsed.data);
+      if (!admin.discordId) {
+         return {
+            ok: false,
+            code: "NO_DISCORD_ACCOUNT",
+            message:
+               "Your account is not linked to Discord. Sign in with Discord and try again.",
+         };
+      }
+
+      const rendered = buildAnnouncementPreview({
+         kind: parsed.data.kind,
+         format: parsed.data.format ?? null,
+         title: parsed.data.title,
+         body: parsed.data.body,
+      });
+
+      const result = await sendTestAnnouncement({
+         discordUserId: admin.discordId,
+         title: rendered.title,
+         body: rendered.description,
+      });
       if (!result.success) {
          return {
             ok: false,
             code: "TEST_ANNOUNCEMENT_FAILED",
-            message: result.error ?? "Failed to send the test message.",
+            message:
+               "Could not send a Discord DM. Allow direct messages from server members in Discord and try again.",
          };
       }
 
@@ -364,14 +449,14 @@ export async function testAnnouncementAction(
          actorUsername: admin.username,
          actorDisplayName: admin.displayName,
          actionType: "ANNOUNCEMENT_TESTED",
-         targetEntityId: parsed.data.channelId,
+         targetEntityId: admin.id,
          targetEntityType: "ANNOUNCEMENT_SETTINGS",
          targetEntityName: "Announcement test send",
-         newValue: { channelId: parsed.data.channelId },
-         auditReason: "Admin sent a test announcement to Discord",
+         newValue: { recipient: "dm", discordUserId: admin.discordId },
+         auditReason: "Admin sent a test announcement to Discord DMs",
       });
 
-      return { ok: true, data: { channelId: parsed.data.channelId } };
+      return { ok: true, data: { delivered: true } };
    } catch (error) {
       if (isAdminAccessError(error)) return FORBIDDEN;
       const clientError = toClientError(error, {

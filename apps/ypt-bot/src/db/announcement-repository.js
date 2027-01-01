@@ -5,6 +5,7 @@ import {
    buildAnnouncementVars,
    getDefaultAnnouncementTemplate,
    isAnnouncementEnabled,
+   normalizeAnnouncementFormat,
    pickAnnouncementTemplate,
    renderAnnouncementTemplate,
 } from "@holdmetoit/discord/announcement";
@@ -60,7 +61,7 @@ function getReminderLeadHours(settings) {
  */
 export async function resolveTemplate(kind, challengeId, deps = {}) {
    const db = deps.db || prisma;
-   const format = deps.format ?? null;
+   const format = normalizeAnnouncementFormat(kind, deps.format ?? null);
 
    const rows = await db.announcementTemplate.findMany({
       where: {

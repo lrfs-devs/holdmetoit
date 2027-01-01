@@ -201,6 +201,56 @@ export async function sendChannelMessage(
    }
 }
 
+export type DirectMessageChannelResult =
+   { success: true; channelId: string } | { success: false; error: string };
+
+/**
+ * Opens (or reuses) the bot's DM channel with a Discord user.
+ */
+export async function openDirectMessageChannel(
+   userId: string
+): Promise<DirectMessageChannelResult> {
+   if (!getDiscordToken()) {
+      return { success: false, error: MISSING_TOKEN_ERROR };
+   }
+
+   try {
+      const channel = await requestDiscord<{ id: string }>(
+         "/users/@me/channels",
+         {
+            method: "POST",
+            body: { recipient_id: userId },
+         }
+      );
+      return { success: true, channelId: channel.id };
+   } catch (error) {
+      return { success: false, error: formatDiscordError(error) };
+   }
+}
+
+export interface SendDirectMessageInput extends ChannelMessageBodyInput {
+   userId: string;
+}
+
+/**
+ * Sends a message to a user's Discord DMs. Mention behavior matches channel
+ * messages (blocked unless explicitly allowed via `allowedMentions`).
+ */
+export async function sendDirectMessage(
+   input: SendDirectMessageInput
+): Promise<DiscordSendResult> {
+   const opened = await openDirectMessageChannel(input.userId);
+   if (!opened.success) {
+      return { success: false, error: opened.error };
+   }
+
+   const { userId: _userId, ...message } = input;
+   return sendChannelMessage({
+      ...message,
+      channelId: opened.channelId,
+   });
+}
+
 export interface EditChannelMessageInput extends ChannelMessageBodyInput {
    channelId: string;
    messageId: string;

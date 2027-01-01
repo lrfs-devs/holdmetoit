@@ -26,14 +26,6 @@ const baseChallenge = {
    hostId: "host_1",
 };
 
-const config = {
-   pingRoleId: "900000000000000001",
-   participantRoleId: "900000000000000002",
-   rewardRoleId: "900000000000000003",
-   winnerRoleId: "900000000000000004",
-   loserRoleId: "900000000000000005",
-};
-
 const settings = { maxSessionHours: 4, maxDailyHours: 14, minWeeklyHours: 21 };
 
 const teamParticipants = [
@@ -134,7 +126,6 @@ describe("announcement placeholder catalog", () => {
                teams,
                participants: teamParticipants,
                settings,
-               config,
                missingUsers: [
                   {
                      discordId: "300000000000000001",
@@ -152,6 +143,31 @@ describe("announcement placeholder catalog", () => {
                leftovers,
                `${kind}/${format ?? "ALL"} left unresolved`
             ).toEqual([]);
+         }
+      }
+   });
+
+   it("does not include removed role placeholders in default templates", () => {
+      const removedTokens = [
+         "{PING_ROLE}",
+         "{PARTICIPANT_ROLE}",
+         "{REWARD_ROLE}",
+         "{WINNER_ROLE}",
+         "{LOSER_ROLE}",
+      ];
+      for (const { kind } of ANNOUNCEMENT_KIND_META) {
+         for (const format of [
+            null,
+            ...ANNOUNCEMENT_FORMATS.map((item) => item.value),
+         ]) {
+            const template = getDefaultAnnouncementTemplate(
+               kind,
+               format as (typeof ANNOUNCEMENT_FORMATS)[number]["value"] | null
+            );
+            for (const token of removedTokens) {
+               expect(template.title).not.toContain(token);
+               expect(template.body).not.toContain(token);
+            }
          }
       }
    });
@@ -181,7 +197,6 @@ describe("announcement placeholder catalog", () => {
          teams,
          participants: teamParticipants,
          settings,
-         config,
       });
 
       expect(vars.challengeUrl).toBe(
@@ -203,6 +218,16 @@ describe("announcement placeholder catalog", () => {
       expect(vars.CONSISTENCY_SHOUTOUT).toBeUndefined();
       expect(vars.MOVIE_NIGHT_LINE).toBeUndefined();
       expect(vars.EMOJI_OR_NAME_STEP).toBeUndefined();
+      expect(vars.PING_ROLE).toBeUndefined();
+      expect(vars.PARTICIPANT_ROLE).toBeUndefined();
+      expect(vars.REWARD_ROLE).toBeUndefined();
+      expect(vars.WINNER_ROLE).toBeUndefined();
+      expect(vars.LOSER_ROLE).toBeUndefined();
+      expect(vars.pingRole).toBeUndefined();
+      expect(vars.participantRole).toBeUndefined();
+      expect(vars.rewardRole).toBeUndefined();
+      expect(vars.winnerRole).toBeUndefined();
+      expect(vars.loserRole).toBeUndefined();
       expect(vars.durationDays).toBe("6");
       expect(vars.maxSessionHours).toBe("4");
       expect(vars.maxDailyHours).toBe("14");
@@ -236,8 +261,6 @@ describe("announcement placeholder catalog", () => {
       );
       expect(vars.INCOMPLETE_LIST).toBe(vars.incompleteUsers);
       expect(vars.PUNISHMENT_LIST).toBe(vars.incompleteUsers);
-      expect(vars.winnerRole).toBe("<@&900000000000000004>");
-      expect(vars.loserRole).toBe("<@&900000000000000005>");
    });
 
    it("computes DUOS averages and slots", () => {
@@ -290,7 +313,6 @@ describe("announcement placeholder catalog", () => {
          teams: duoTeams,
          participants: duoParticipants,
          settings,
-         config,
       });
 
       expect(vars.minWeeklyHours).toBe("");
@@ -334,7 +356,6 @@ describe("announcement placeholder catalog", () => {
          challenge: { ...baseChallenge, format: "SOLOS" },
          participants: soloParticipants,
          settings,
-         config,
       });
 
       expect(vars.minWeeklyHours).toBe("21");

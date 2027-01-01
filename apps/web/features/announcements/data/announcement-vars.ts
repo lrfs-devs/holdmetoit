@@ -10,7 +10,6 @@ import { getEffectiveYptSettings } from "@/features/ypt-settings/data/ypt-settin
 import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-presentation";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { capChallengeTargetSeconds } from "@/features/study-logs/domain/duration";
-import { getAnnouncementConfig } from "./announcement.repository";
 
 export interface ChallengeAnnouncementVarExtras {
    missingUsers?: Array<{
@@ -20,15 +19,15 @@ export interface ChallengeAnnouncementVarExtras {
 }
 
 /**
- * Loads a challenge snapshot (teams, participants, logs, punishments, settings,
- * placeholder config) and renders every announcement placeholder for the kind.
+ * Loads a challenge snapshot (teams, participants, logs, punishments, settings)
+ * and renders every announcement placeholder for the kind.
  */
 export async function buildChallengeAnnouncementVars(
    challengeId: string,
    kind: AnnouncementKind,
    extras: ChallengeAnnouncementVarExtras = {}
 ): Promise<Record<string, string> | null> {
-   const [challenge, yptSettings, config] = await Promise.all([
+   const [challenge, yptSettings] = await Promise.all([
       prisma.challenge.findUnique({
          where: { id: challengeId },
          include: {
@@ -52,7 +51,6 @@ export async function buildChallengeAnnouncementVars(
          },
       }),
       getEffectiveYptSettings(),
-      getAnnouncementConfig(),
    ]);
 
    if (!challenge) return null;
@@ -130,7 +128,6 @@ export async function buildChallengeAnnouncementVars(
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      config,
       missingUsers: extras.missingUsers,
    });
 }

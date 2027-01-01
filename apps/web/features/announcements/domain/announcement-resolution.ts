@@ -9,6 +9,7 @@
  */
 export {
    isAnnouncementEnabled,
+   normalizeAnnouncementFormat,
    pickAnnouncementTemplate,
 } from "@holdmetoit/discord/announcement";
 export type { AnnouncementTemplateLike as AnnouncementTemplateKey } from "@holdmetoit/discord/announcement";

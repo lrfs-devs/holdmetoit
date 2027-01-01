@@ -2,12 +2,15 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/core/db";
 import { getServerEnv } from "@/core/env/server";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
+import { resetYptSettingsCache } from "@/features/ypt-settings/data/ypt-settings.repository";
+import { DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS } from "@/features/ypt-settings/domain/ypt-settings.schema";
 import {
    ANNOUNCEMENT_PAYLOAD_VERSION,
    buildAnnouncementAllowedMentions,
    buildAnnouncementMessages,
    extractEmojiShortcodes,
    fetchGuildEmojis,
+   openDirectMessageChannel,
    renderAnnouncementTemplate,
    replaceEmojiShortcodes,
    sendChannelMessage,
@@ -15,16 +18,16 @@ import {
 import { getDefaultAnnouncementTemplate } from "../domain/announcement-templates";
 import {
    isAnnouncementEnabled,
+   normalizeAnnouncementFormat,
    pickAnnouncementTemplate,
 } from "../domain/announcement-resolution";
 import type {
-   SaveAnnouncementConfigInput,
    SaveAnnouncementScheduleInput,
+   SaveAnnouncementSetupInput,
    SaveAnnouncementTemplateInput,
 } from "../domain/announcement.schema";
 import type {
    AnnouncementAdminView,
-   AnnouncementConfigView,
    AnnouncementKindValue,
    AnnouncementOutboxRowView,
    AnnouncementScheduleView,
@@ -32,7 +35,6 @@ import type {
 } from "../domain/announcement.types";
 
 export const ANNOUNCEMENT_SCHEDULE_ID = "default";
-export const ANNOUNCEMENT_CONFIG_ID = "default";
 const OUTBOX_PAGE_SIZE = 25;
 
 export interface AnnouncementActor {
@@ -84,57 +86,43 @@ const DEFAULT_SCHEDULE: AnnouncementScheduleView = {
    updatedAt: null,
 };
 
-interface AnnouncementSettingsRow {
-   pingRoleId: string | null;
-   participantRoleId: string | null;
-   rewardRoleId: string | null;
-   winnerRoleId: string | null;
-   loserRoleId: string | null;
-}
-
-function toConfigView(
-   row: AnnouncementSettingsRow | null | undefined
-): AnnouncementConfigView {
-   return {
-      pingRoleId: row?.pingRoleId ?? null,
-      participantRoleId: row?.participantRoleId ?? null,
-      rewardRoleId: row?.rewardRoleId ?? null,
-      winnerRoleId: row?.winnerRoleId ?? null,
-      loserRoleId: row?.loserRoleId ?? null,
-   };
+function toReminderLeadHours(value: number | null | undefined): number {
+   if (typeof value !== "number" || !Number.isFinite(value)) {
+      return DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS;
+   }
+   return Math.min(168, Math.max(1, Math.round(value)));
 }
 
 /**
  * Loads everything the admin announcements page renders: global templates,
- * scheduler offsets, delivery-level settings, placeholder config and the recent outbox.
+ * scheduler offsets, delivery-level settings and the recent outbox.
  */
 export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView> {
-   const [templates, schedule, settings, outbox, configRow] = await Promise.all(
-      [
-         prisma.announcementTemplate.findMany({
-            where: { challengeId: null },
-            include: {
-               updatedBy: {
-                  select: { id: true, username: true, displayName: true },
-               },
+   const [templates, schedule, settings, outbox] = await Promise.all([
+      prisma.announcementTemplate.findMany({
+         where: { challengeId: null },
+         include: {
+            updatedBy: {
+               select: { id: true, username: true, displayName: true },
             },
-         }),
-         prisma.announcementSchedule.findUnique({
-            where: { id: ANNOUNCEMENT_SCHEDULE_ID },
-         }),
-         prisma.yptCronSettings.findUnique({
-            where: { id: "default" },
-            select: { announcementChannelId: true, announcementsEnabled: true },
-         }),
-         prisma.announcementOutbox.findMany({
-            orderBy: { createdAt: "desc" },
-            take: OUTBOX_PAGE_SIZE,
-         }),
-         prisma.announcementSettings.findUnique({
-            where: { id: ANNOUNCEMENT_CONFIG_ID },
-         }),
-      ]
-   );
+         },
+      }),
+      prisma.announcementSchedule.findUnique({
+         where: { id: ANNOUNCEMENT_SCHEDULE_ID },
+      }),
+      prisma.yptCronSettings.findUnique({
+         where: { id: "default" },
+         select: {
+            announcementChannelId: true,
+            announcementsEnabled: true,
+            enrollmentReminderLeadHours: true,
+         },
+      }),
+      prisma.announcementOutbox.findMany({
+         orderBy: { createdAt: "desc" },
+         take: OUTBOX_PAGE_SIZE,
+      }),
+   ]);
 
    return {
       templates: templates.map((row) => toTemplateView(row as TemplateRow)),
@@ -152,7 +140,9 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
          channelId: settings?.announcementChannelId ?? null,
          enabled: settings?.announcementsEnabled ?? true,
       },
-      config: toConfigView(configRow),
+      reminderLeadHours: toReminderLeadHours(
+         settings?.enrollmentReminderLeadHours
+      ),
       outbox: outbox.map((row): AnnouncementOutboxRowView => ({
          id: row.id,
          kind: row.kind as AnnouncementKindValue,
@@ -169,59 +159,6 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
    };
 }
 
-/** Returns the singleton announcement placeholder config (nulls when unset). */
-export async function getAnnouncementConfig(): Promise<AnnouncementConfigView> {
-   const row = await prisma.announcementSettings.findUnique({
-      where: { id: ANNOUNCEMENT_CONFIG_ID },
-   });
-   return toConfigView(row);
-}
-
-/**
- * Upserts the singleton announcement placeholder config and audits the change.
- */
-export async function saveAnnouncementConfig(
-   input: SaveAnnouncementConfigInput,
-   actor: AnnouncementActor
-): Promise<void> {
-   const data = {
-      pingRoleId: input.pingRoleId ?? null,
-      participantRoleId: input.participantRoleId ?? null,
-      rewardRoleId: input.rewardRoleId ?? null,
-      winnerRoleId: input.winnerRoleId ?? null,
-      loserRoleId: input.loserRoleId ?? null,
-      updatedById: actor.id,
-   };
-
-   await prisma.$transaction(async (tx) => {
-      const existing = await tx.announcementSettings.findUnique({
-         where: { id: ANNOUNCEMENT_CONFIG_ID },
-      });
-
-      const saved = await tx.announcementSettings.upsert({
-         where: { id: ANNOUNCEMENT_CONFIG_ID },
-         create: { id: ANNOUNCEMENT_CONFIG_ID, ...data },
-         update: data,
-      });
-
-      await recordAuditEvent(
-         {
-            actorId: actor.id,
-            actorUsername: actor.username,
-            actorDisplayName: actor.displayName ?? null,
-            actionType: "ANNOUNCEMENT_CONFIG_UPDATED",
-            targetEntityId: ANNOUNCEMENT_CONFIG_ID,
-            targetEntityType: "ANNOUNCEMENT_CONFIG",
-            targetEntityName: "Announcement placeholder settings",
-            previousValue: existing ?? null,
-            newValue: saved,
-            auditReason: "Updated announcement placeholder settings",
-         },
-         { transactionClient: tx }
-      );
-   });
-}
-
 /**
  * Upserts the global (challengeId = null) template for a kind and writes an
  * immutable audit entry in the same transaction.
@@ -230,20 +167,36 @@ export async function saveAnnouncementTemplate(
    input: SaveAnnouncementTemplateInput,
    actor: AnnouncementActor
 ): Promise<void> {
+   const format = normalizeAnnouncementFormat(input.kind, input.format ?? null);
+
    await prisma.$transaction(async (tx) => {
       const existing = await tx.announcementTemplate.findFirst({
          where: {
             kind: input.kind,
             challengeId: null,
-            format: input.format ?? null,
+            format,
          },
       });
+
+      let enabled: boolean;
+      if (existing) {
+         enabled = input.enabled ?? existing.enabled;
+      } else if (input.enabled !== undefined) {
+         enabled = input.enabled;
+      } else if (format !== null) {
+         const shared = await tx.announcementTemplate.findFirst({
+            where: { kind: input.kind, challengeId: null, format: null },
+         });
+         enabled = shared?.enabled ?? true;
+      } else {
+         enabled = true;
+      }
 
       const data = {
          title: input.title,
          body: input.body,
          channelId: input.channelId ?? null,
-         enabled: input.enabled ?? true,
+         enabled,
          updatedById: actor.id,
       };
 
@@ -256,7 +209,7 @@ export async function saveAnnouncementTemplate(
               data: {
                  kind: input.kind,
                  challengeId: null,
-                 format: input.format ?? null,
+                 format,
                  ...data,
               },
            });
@@ -273,6 +226,68 @@ export async function saveAnnouncementTemplate(
             previousValue: existing ?? null,
             newValue: saved,
             auditReason: `Updated ${input.kind} announcement template`,
+         },
+         { transactionClient: tx }
+      );
+   });
+}
+
+/**
+ * Turns all global templates for a kind on or off. The shared row is used as
+ * the durable kill-switch row (created disabled when needed); every format
+ * row is normalized to the same state.
+ */
+export async function setAnnouncementKindEnabled(
+   kind: AnnouncementKindValue,
+   enabled: boolean,
+   actor: AnnouncementActor
+): Promise<void> {
+   await prisma.$transaction(async (tx) => {
+      const rows = await tx.announcementTemplate.findMany({
+         where: { kind, challengeId: null },
+      });
+      if (rows.length === 0 && enabled) return;
+
+      const shared = rows.find((row) => (row.format ?? null) === null);
+      let sharedId = shared?.id ?? null;
+
+      if (!shared && !enabled) {
+         const fallback = getDefaultAnnouncementTemplate(kind, null);
+         const created = await tx.announcementTemplate.create({
+            data: {
+               kind,
+               challengeId: null,
+               format: null,
+               title: fallback.title,
+               body: fallback.body,
+               channelId: null,
+               enabled,
+               updatedById: actor.id,
+            },
+         });
+         sharedId = created.id;
+      }
+
+      await tx.announcementTemplate.updateMany({
+         where: { kind, challengeId: null },
+         data: { enabled, updatedById: actor.id },
+      });
+
+      await recordAuditEvent(
+         {
+            actorId: actor.id,
+            actorUsername: actor.username,
+            actorDisplayName: actor.displayName ?? null,
+            actionType: "ANNOUNCEMENT_TEMPLATE_UPDATED",
+            targetEntityId: sharedId ?? `kind:${kind}`,
+            targetEntityType: "ANNOUNCEMENT_TEMPLATE",
+            targetEntityName: kind,
+            previousValue: {
+               kind,
+               enabled: rows.every((row) => row.enabled !== false),
+            },
+            newValue: { kind, enabled },
+            auditReason: `Turned ${kind} announcements ${enabled ? "on" : "off"}`,
          },
          { transactionClient: tx }
       );
@@ -314,6 +329,23 @@ export async function saveAnnouncementSchedule(
          update: data,
       });
 
+      let reminderLeadHours: number | undefined;
+      if (input.enrollmentReminderLeadHours !== undefined) {
+         reminderLeadHours = input.enrollmentReminderLeadHours;
+         await tx.yptCronSettings.upsert({
+            where: { id: "default" },
+            create: {
+               id: "default",
+               enrollmentReminderLeadHours: reminderLeadHours,
+               updatedById: actor.id,
+            },
+            update: {
+               enrollmentReminderLeadHours: reminderLeadHours,
+               updatedById: actor.id,
+            },
+         });
+      }
+
       await recordAuditEvent(
          {
             actorId: actor.id,
@@ -324,12 +356,19 @@ export async function saveAnnouncementSchedule(
             targetEntityType: "ANNOUNCEMENT_SCHEDULE",
             targetEntityName: "Announcement schedule",
             previousValue: existing ?? null,
-            newValue: saved,
+            newValue:
+               reminderLeadHours !== undefined
+                  ? { ...saved, enrollmentReminderLeadHours: reminderLeadHours }
+                  : saved,
             auditReason: "Updated announcement schedule offsets",
          },
          { transactionClient: tx }
       );
    });
+
+   if (input.enrollmentReminderLeadHours !== undefined) {
+      resetYptSettingsCache();
+   }
 }
 
 /**
@@ -384,6 +423,122 @@ export async function saveAnnouncementSettings(
          { transactionClient: tx }
       );
    });
+}
+
+/**
+ * Sets the global announcements kill switch on both legacy storage locations
+ * (YptCronSettings + AnnouncementSchedule) so they can never disagree.
+ */
+export async function setAnnouncementsEnabled(
+   enabled: boolean,
+   actor: AnnouncementActor
+): Promise<void> {
+   await prisma.$transaction(async (tx) => {
+      const existingYpt = await tx.yptCronSettings.findUnique({
+         where: { id: "default" },
+      });
+      const existingSchedule = await tx.announcementSchedule.findUnique({
+         where: { id: ANNOUNCEMENT_SCHEDULE_ID },
+      });
+
+      await tx.yptCronSettings.upsert({
+         where: { id: "default" },
+         create: {
+            id: "default",
+            announcementsEnabled: enabled,
+            updatedById: actor.id,
+         },
+         update: {
+            announcementsEnabled: enabled,
+            updatedById: actor.id,
+         },
+      });
+
+      await tx.announcementSchedule.upsert({
+         where: { id: ANNOUNCEMENT_SCHEDULE_ID },
+         create: {
+            id: ANNOUNCEMENT_SCHEDULE_ID,
+            enabled,
+            updatedById: actor.id,
+         },
+         update: { enabled, updatedById: actor.id },
+      });
+
+      await recordAuditEvent(
+         {
+            actorId: actor.id,
+            actorUsername: actor.username,
+            actorDisplayName: actor.displayName ?? null,
+            actionType: "ANNOUNCEMENT_SETTINGS_UPDATED",
+            targetEntityId: "default",
+            targetEntityType: "ANNOUNCEMENT_SETTINGS",
+            targetEntityName: "Announcement delivery settings",
+            previousValue: {
+               enabled:
+                  (existingYpt?.announcementsEnabled ?? true) &&
+                  (existingSchedule?.enabled ?? true),
+            },
+            newValue: { enabled },
+            auditReason: "Updated global announcement switch",
+         },
+         { transactionClient: tx }
+      );
+   });
+
+   resetYptSettingsCache();
+}
+
+/**
+ * Saves the Settings tab default channel without touching the global enabled
+ * flag or reminder lead time.
+ */
+export async function saveAnnouncementSetup(
+   input: SaveAnnouncementSetupInput,
+   actor: AnnouncementActor
+): Promise<void> {
+   await prisma.$transaction(async (tx) => {
+      const existingYpt = await tx.yptCronSettings.findUnique({
+         where: { id: "default" },
+      });
+      const savedYpt = await tx.yptCronSettings.upsert({
+         where: { id: "default" },
+         create: {
+            id: "default",
+            announcementChannelId: input.channelId,
+            updatedById: actor.id,
+         },
+         update: {
+            announcementChannelId: input.channelId,
+            updatedById: actor.id,
+         },
+      });
+
+      await recordAuditEvent(
+         {
+            actorId: actor.id,
+            actorUsername: actor.username,
+            actorDisplayName: actor.displayName ?? null,
+            actionType: "ANNOUNCEMENT_SETTINGS_UPDATED",
+            targetEntityId: "default",
+            targetEntityType: "ANNOUNCEMENT_SETTINGS",
+            targetEntityName: "Announcement delivery settings",
+            previousValue: existingYpt
+               ? {
+                    channelId: existingYpt.announcementChannelId,
+                    enabled: existingYpt.announcementsEnabled,
+                 }
+               : null,
+            newValue: {
+               channelId: savedYpt.announcementChannelId,
+               enabled: savedYpt.announcementsEnabled,
+            },
+            auditReason: "Updated announcement delivery settings",
+         },
+         { transactionClient: tx }
+      );
+   });
+
+   resetYptSettingsCache();
 }
 
 /**
@@ -457,16 +612,24 @@ export async function buildOutboxEntry(
       }) ?? Promise.resolve(null),
    ]);
 
-   // Per-kind toggle: any matching row disabled suppresses the announcement.
-   if (!isAnnouncementEnabled(templates, challengeId, format)) return null;
+   const effectiveFormat = normalizeAnnouncementFormat(kind, format);
 
-   const template = pickAnnouncementTemplate(templates, challengeId, format);
+   // Per-kind toggle: any matching row disabled suppresses the announcement.
+   if (!isAnnouncementEnabled(templates, challengeId, effectiveFormat)) {
+      return null;
+   }
+
+   const template = pickAnnouncementTemplate(
+      templates,
+      challengeId,
+      effectiveFormat
+   );
 
    const channelId =
       template?.channelId ?? settings?.announcementChannelId ?? null;
    if (!channelId) return null;
 
-   const fallback = getDefaultAnnouncementTemplate(kind, format);
+   const fallback = getDefaultAnnouncementTemplate(kind, effectiveFormat);
    const title = renderAnnouncementTemplate(
       template?.title ?? fallback.title,
       vars
@@ -530,12 +693,12 @@ export async function resolveEmojiShortcodes(text: string): Promise<string> {
 }
 
 /**
- * Sends a one-off test message straight to Discord through the shared
- * `@holdmetoit/discord` REST helper. Unlike real announcements this bypasses
+ * Sends a one-off test message to the admin's Discord DMs through the shared
+ * `@holdmetoit/discord` REST helpers. Unlike real announcements this bypasses
  * the outbox and the Tasker bot, so admins get immediate delivery feedback.
  */
 export async function sendTestAnnouncement(input: {
-   channelId: string;
+   discordUserId: string;
    title: string;
    body: string;
 }): Promise<{ success: boolean; error?: string }> {
@@ -553,9 +716,14 @@ export async function sendTestAnnouncement(input: {
       return { success: false, error: "Message is empty." };
    }
 
+   const opened = await openDirectMessageChannel(input.discordUserId);
+   if (!opened.success) {
+      return { success: false, error: opened.error };
+   }
+
    for (const content of parts) {
       const result = await sendChannelMessage({
-         channelId: input.channelId,
+         channelId: opened.channelId,
          content,
          allowedMentions: buildAnnouncementAllowedMentions(content),
       });

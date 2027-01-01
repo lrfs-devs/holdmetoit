@@ -2,8 +2,11 @@
 import * as React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AnnouncementGuildEmojiOption } from "../domain/announcement.types";
-import { EmojiAutocompleteField } from "./emoji-autocomplete-field";
+import type {
+   AnnouncementGuildEmojiOption,
+   AnnouncementGuildRoleOption,
+} from "../domain/announcement.types";
+import { AnnouncementAutocompleteField } from "./announcement-autocomplete-field";
 
 beforeAll(() => {
    if (!globalThis.ResizeObserver) {
@@ -34,32 +37,40 @@ const emojis: AnnouncementGuildEmojiOption[] = [
    { id: "3", name: "party", animated: true },
 ];
 
+const roles: AnnouncementGuildRoleOption[] = [
+   { id: "900000000000000001", name: "Winter Grind Participants", color: 0 },
+   { id: "900000000000000002", name: "Study Moderators", color: 0xf59e0b },
+];
+
 function Harness({
    multiline = false,
    initial = "",
-   list = emojis,
+   emojiList = emojis,
+   roleList = roles,
 }: {
    multiline?: boolean;
    initial?: string;
-   list?: AnnouncementGuildEmojiOption[];
+   emojiList?: AnnouncementGuildEmojiOption[];
+   roleList?: AnnouncementGuildRoleOption[];
 }) {
    const [value, setValue] = React.useState(initial);
    return (
       <div>
          <label htmlFor="field">Field</label>
-         <EmojiAutocompleteField
+         <AnnouncementAutocompleteField
             id="field"
             multiline={multiline}
             rows={4}
             value={value}
             onChange={setValue}
-            emojis={list}
+            emojis={emojiList}
+            roles={roleList}
          />
       </div>
    );
 }
 
-describe("EmojiAutocompleteField", () => {
+describe("AnnouncementAutocompleteField", () => {
    it("shows server emojis after typing a colon query and inserts on Enter", () => {
       render(<Harness />);
       const field = screen.getByLabelText("Field") as HTMLInputElement;
@@ -76,6 +87,38 @@ describe("EmojiAutocompleteField", () => {
 
       expect(field.value).toBe("Hello <:smirk:2> ");
       expect(screen.queryByRole("listbox")).toBeNull();
+   });
+
+   it("shows server roles after typing an @ query and inserts the mention", () => {
+      render(<Harness />);
+      const field = screen.getByLabelText("Field") as HTMLInputElement;
+
+      fireEvent.change(field, { target: { value: "Hello @win" } });
+
+      expect(screen.getByRole("listbox")).toBeTruthy();
+      expect(
+         screen.getByRole("option", { name: "@Winter Grind Participants" })
+      ).toBeTruthy();
+      expect(
+         screen.queryByRole("option", { name: "@Study Moderators" })
+      ).toBeNull();
+
+      fireEvent.keyDown(field, { key: "Enter" });
+
+      expect(field.value).toBe("Hello <@&900000000000000001> ");
+      expect(screen.queryByRole("listbox")).toBeNull();
+   });
+
+   it("navigates multiple role suggestions with arrow keys", () => {
+      render(<Harness />);
+      const field = screen.getByLabelText("Field") as HTMLInputElement;
+
+      fireEvent.change(field, { target: { value: "@" } });
+      expect(screen.getAllByRole("option")).toHaveLength(2);
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+      fireEvent.keyDown(field, { key: "Enter" });
+
+      expect(field.value).toBe("<@&900000000000000002> ");
    });
 
    it("closes suggestions on Escape without changing the text", () => {
@@ -101,21 +144,27 @@ describe("EmojiAutocompleteField", () => {
       expect(field.value).toBe("Line one <:smile:1> ");
    });
 
-   it("does not open suggestions when no server emojis are available", () => {
-      render(<Harness list={[]} />);
+   it("does not open suggestions when no emojis or roles are available", () => {
+      render(<Harness emojiList={[]} roleList={[]} />);
       const field = screen.getByLabelText("Field") as HTMLInputElement;
 
       fireEvent.change(field, { target: { value: "Hello :sm" } });
+      expect(screen.queryByRole("listbox")).toBeNull();
 
+      fireEvent.change(field, { target: { value: "Hello @win" } });
       expect(screen.queryByRole("listbox")).toBeNull();
    });
 
-   it("does not open suggestions without a colon query", () => {
+   it("does not trigger on emails or existing mention markup", () => {
       render(<Harness />);
       const field = screen.getByLabelText("Field") as HTMLInputElement;
 
-      fireEvent.change(field, { target: { value: "Hello world" } });
+      fireEvent.change(field, { target: { value: "host@example" } });
+      expect(screen.queryByRole("listbox")).toBeNull();
 
+      fireEvent.change(field, {
+         target: { value: "Hi <@&900000000000000001>" },
+      });
       expect(screen.queryByRole("listbox")).toBeNull();
    });
 });

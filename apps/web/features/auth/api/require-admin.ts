@@ -17,6 +17,7 @@ export interface AdminSessionUser {
    username: string;
    displayName: string;
    role: UserRoleType;
+   discordId?: string | null;
 }
 
 export async function requireAdminUser(): Promise<AdminSessionUser> {
@@ -36,6 +37,7 @@ export async function requireAdminUser(): Promise<AdminSessionUser> {
                session.user.name ??
                (isDev ? "Developer" : "Host Admin"),
             role: session.user.role as UserRoleType,
+            discordId: session.user.discordId ?? null,
          };
       }
    }

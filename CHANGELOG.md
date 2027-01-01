@@ -5,7 +5,25 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2026-12-30
+
+### Server role autocomplete, DM test sends and cleaner announcement editor [user]
+
+Challenge announcements are easier to set up. Type `@` in the title or message box to search your Discord server's roles and insert a real role mention — no role configuration needed. The **Send test message** button now sends the rendered test message straight to your Discord DMs (no channel required), with a clear error if your DMs are closed. The editor no longer shows the template-state badge, and the preview no longer shows a "Fits in one Discord message" badge; a plain warning appears only when a message will be split across multiple Discord messages. The **Roles & settings** tab is now **Settings** and only holds the default channel. The default message copy no longer uses configurable role placeholders.
+
+### Dynamic announcement role config removed; DM test send backend and role autocomplete [internal]
+
+Removed `AnnouncementSettings` role IDs, the five role placeholder tokens (`PING_ROLE`, `PARTICIPANT_ROLE`, `REWARD_ROLE`, `WINNER_ROLE`, `LOSER_ROLE`), `saveAnnouncementConfigAction`, and the associated types/schemas/default-copy tokens. Added `domain/role-autocomplete.ts` and replaced `EmojiAutocompleteField` with `AnnouncementAutocompleteField` supporting both `:` emojis and `@` server roles; preview now merges live guild role/channel labels so inserted mentions render readable names. Added `discordId` to `AdminSessionUser`, `openDirectMessageChannel`/`sendDirectMessage` REST helpers in `@holdmetoit/discord`, and changed `sendTestAnnouncement`/`testAnnouncementAction` to send to the admin's Discord DMs and audit the DM recipient. Migration `20261230000000_remove_announcement_role_config` drops `AnnouncementSettings`.
+
 ## 2026-12-29
+
+### Redesigned Challenge Announcements admin with plain-language timing and live preview [user]
+
+The **Challenge announcements** admin page is now an event-first workspace. Select an announcement in the left rail and its On/Off switch saves immediately, edit the title and message with an **Insert variable** picker and server-emoji autocomplete, and see a live Discord-style preview with resolved role/channel mentions. Timing uses plain language (before/at/after start in minutes, hours, or days; enrollment reminder lead in hours or days) instead of raw seconds. Delivery history shows human event names, friendly status badges and errors, and a labelled **Try again** action. Roles & settings groups the default channel and role pickers with one save action; technical IDs and environment details stay inside a collapsed Technical details panel. Saving message copy no longer re-enables a disabled announcement.
+
+### Announcement admin actions, toggle semantics and sample preview [internal]
+
+Added pure helpers for schedule conversion (`schedule-format.ts`), event/status display (`announcement-display.ts`), draft resolution (`announcement-draft.ts`) and sample-rendered preview/test markup (`announcement-preview.ts`). New server actions `setAnnouncementKindEnabledAction`, `setAnnouncementsEnabledAction` and `saveAnnouncementSetupAction` normalize event toggles across global rows, keep both legacy kill switches in sync, and save channel + role config atomically with audit logging. `saveAnnouncementTemplate` now preserves disabled state on update and inherits it on create. `saveAnnouncementScheduleAction` can update `YptCronSettings.enrollmentReminderLeadHours`; `previewAnnouncementAction` and `testAnnouncementAction` render sample variables; `ENROLLMENT_REMINDER` is normalized as format-independent in web and ypt-bot resolution. Added semantic `text-muted` token for APCA-compliant helper text and updated loading/error states.
 
 ### Rich challenge announcements, missing-enrollment reminder & long-message splitting [user]
 
