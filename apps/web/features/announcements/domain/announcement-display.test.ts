@@ -18,16 +18,6 @@ describe("announcement-display", () => {
       });
    });
 
-   it("includes the reminder lead hours in the reminder subtitle", () => {
-      expect(getAnnouncementEventDisplay("ENROLLMENT_REMINDER", 12)).toEqual({
-         label: "Enrollment reminder",
-         timing: "12 hours before start, only for unenrolled members",
-      });
-      expect(
-         getAnnouncementEventDisplay("ENROLLMENT_REMINDER", 24).timing
-      ).toBe("1 day before start, only for unenrolled members");
-   });
-
    it("maps stored statuses to plain labels", () => {
       expect(getAnnouncementStatusDisplay("SENT").label).toBe("Sent");
       expect(getAnnouncementStatusDisplay("PENDING")).toMatchObject({

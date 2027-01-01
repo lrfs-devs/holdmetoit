@@ -62,7 +62,6 @@ const view: AnnouncementAdminView = {
    },
    outbox: [],
    settings: { channelId: "1503063279423979551", enabled: true },
-   reminderLeadHours: 12,
 };
 
 const actor = {
@@ -203,12 +202,11 @@ describe("announcement actions", () => {
       );
    });
 
-   it("passes reminder lead hours through the schedule action", async () => {
+   it("passes schedule offsets through the schedule action", async () => {
       const result = await saveAnnouncementScheduleAction({
          createdLeadSec: 0,
          startedOffsetSec: -43200,
          endedOffsetSec: 0,
-         enrollmentReminderLeadHours: 24,
       });
       expect(result).toEqual({ ok: true, data: view });
       expect(mocks.repo.saveAnnouncementSchedule).toHaveBeenCalledWith(
@@ -216,7 +214,6 @@ describe("announcement actions", () => {
             createdLeadSec: 0,
             startedOffsetSec: -43200,
             endedOffsetSec: 0,
-            enrollmentReminderLeadHours: 24,
          },
          actor
       );

@@ -86,16 +86,6 @@ export function getBaseDraft(
 ): BaseDraftInfo {
    const normalized = normalizeAnnouncementFormat(kind, format ?? null);
 
-   if (kind === "ENROLLMENT_REMINDER") {
-      const row = findGlobalTemplate(templates, kind, null);
-      return {
-         draft: row ? fromRow(row) : fromDefault(kind, null),
-         formatNote:
-            "Applies to every format. Sent only to people who haven't enrolled yet.",
-         savedRow: row,
-      };
-   }
-
    if (normalized === null) {
       const row = findGlobalTemplate(templates, kind, null);
       return {

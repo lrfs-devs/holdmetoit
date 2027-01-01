@@ -63,7 +63,6 @@ export async function loadAnnouncementVars({
    challengeId,
    kind,
    settings: providedSettings,
-   extra = {},
    log = logger,
 } = {}) {
    if (!challengeId) return null;
@@ -180,6 +179,5 @@ export async function loadAnnouncementVars({
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      missingUsers: extra.missingUsers,
    });
 }

@@ -4,6 +4,7 @@ import {
    buildAnnouncementMessages,
    buildAnnouncementVars,
    isKnownAnnouncementPlaceholder,
+   isTeamFormationDone,
    renderAnnouncementTemplate,
    splitAnnouncementContent,
    type AnnouncementKind,
@@ -108,7 +109,6 @@ describe("announcement placeholder catalog", () => {
          "TEAM_FORMATION_DONE",
          "CHALLENGE_STARTED",
          "CHALLENGE_ENDED",
-         "ENROLLMENT_REMINDER",
       ];
       const formats = [
          null,
@@ -117,21 +117,13 @@ describe("announcement placeholder catalog", () => {
 
       for (const kind of kinds) {
          for (const format of formats) {
-            const challengeFormat =
-               format ??
-               (kind === "ENROLLMENT_REMINDER" ? null : "TEAM_VS_TEAM");
+            const challengeFormat = format ?? "TEAM_VS_TEAM";
             const vars = buildAnnouncementVars({
                kind,
                challenge: { ...baseChallenge, format: challengeFormat },
                teams,
                participants: teamParticipants,
                settings,
-               missingUsers: [
-                  {
-                     discordId: "300000000000000001",
-                     displayName: "Missing User",
-                  },
-               ],
             });
             const template = getDefaultAnnouncementTemplate(
                kind,
@@ -425,5 +417,29 @@ describe("announcement splitting & mentions", () => {
       });
       expect(messages.length).toBeGreaterThan(1);
       expect(messages.every((message) => message.length <= 2000)).toBe(true);
+   });
+});
+
+describe("isTeamFormationDone", () => {
+   it("requires a team format, active participants and full assignment", () => {
+      expect(isTeamFormationDone({ format: "SOLOS" }, [{ teamId: "t1" }])).toBe(
+         false
+      );
+      expect(isTeamFormationDone({ format: null }, [{ teamId: "t1" }])).toBe(
+         false
+      );
+      expect(isTeamFormationDone({ format: "TEAM_VS_TEAM" }, [])).toBe(false);
+      expect(
+         isTeamFormationDone({ format: "DUOS" }, [
+            { teamId: "t1" },
+            { teamId: null },
+         ])
+      ).toBe(false);
+      expect(
+         isTeamFormationDone({ format: "DUOS" }, [
+            { teamId: "t1" },
+            { teamId: null, isWithdrawn: true },
+         ])
+      ).toBe(true);
    });
 });

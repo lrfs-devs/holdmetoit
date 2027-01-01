@@ -8,7 +8,6 @@ import {
    enqueueAnnouncement,
    isCreatedDue,
    isEndedDue,
-   isEnrollmentReminderDue,
    isStartedDue,
    isTeamFormationDone,
    resolveTemplate,
@@ -28,12 +27,7 @@ function createLoggerStub() {
    };
 }
 
-function createDb({
-   templates = [],
-   candidates = [],
-   participants = [],
-   users = [],
-} = {}) {
+function createDb({ templates = [], candidates = [], participants = [] } = {}) {
    const state = { enqueued: [] };
 
    return {
@@ -75,11 +69,6 @@ function createDb({
       challengeParticipant: {
          async findMany() {
             return participants;
-         },
-      },
-      user: {
-         async findMany() {
-            return users;
          },
       },
    };
@@ -162,80 +151,6 @@ describe("announcement payload helpers", () => {
       assert.equal(dedupeKeyFor("TEAM_FORMATION_DONE", "c1"), "teamformed:c1");
       assert.equal(dedupeKeyFor("CHALLENGE_STARTED", "c1"), "started:c1");
       assert.equal(dedupeKeyFor("CHALLENGE_ENDED", "c1"), "ended:c1");
-      assert.equal(dedupeKeyFor("ENROLLMENT_REMINDER", "c1"), "enrollment:c1");
-   });
-});
-
-describe("enrollment reminder due checks", () => {
-   const challenge = {
-      id: "c1",
-      startAt: new Date("2026-12-09T10:00:00.000Z"),
-   };
-
-   it("fires within the configured lead window before start", () => {
-      const settings = { enrollmentReminderLeadHours: 12 };
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            settings,
-            new Date("2026-12-08T21:59:59.000Z")
-         ),
-         false
-      );
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            settings,
-            new Date("2026-12-08T22:00:00.000Z")
-         ),
-         true
-      );
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            settings,
-            new Date("2026-12-09T09:59:59.000Z")
-         ),
-         true
-      );
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            settings,
-            new Date("2026-12-09T10:00:00.000Z")
-         ),
-         false
-      );
-   });
-
-   it("honors custom lead hours and ignores locked challenges", () => {
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            { enrollmentReminderLeadHours: 2 },
-            new Date("2026-12-09T07:00:00.000Z")
-         ),
-         false
-      );
-      assert.equal(
-         isEnrollmentReminderDue(
-            challenge,
-            { enrollmentReminderLeadHours: 2 },
-            new Date("2026-12-09T08:30:00.000Z")
-         ),
-         true
-      );
-      assert.equal(
-         isEnrollmentReminderDue(
-            {
-               ...challenge,
-               resultsLockedAt: new Date("2026-12-09T07:00:00.000Z"),
-            },
-            { enrollmentReminderLeadHours: 12 },
-            new Date("2026-12-09T01:00:00.000Z")
-         ),
-         false
-      );
    });
 });
 
@@ -379,24 +294,6 @@ describe("resolveTemplate", () => {
       assert.equal(duo.id, "duo");
       assert.equal(solo.id, "shared");
       assert.equal(team.id, "shared");
-   });
-
-   it("treats enrollment reminders as format-independent", async () => {
-      const db = createDb({
-         templates: [
-            template("ENROLLMENT_REMINDER", { id: "shared" }),
-            template("ENROLLMENT_REMINDER", {
-               id: "solos",
-               format: "SOLOS",
-            }),
-         ],
-      });
-
-      const row = await resolveTemplate("ENROLLMENT_REMINDER", null, {
-         db,
-         format: "SOLOS",
-      });
-      assert.equal(row.id, "shared");
    });
 });
 
@@ -545,52 +442,6 @@ describe("runAnnouncementTick", () => {
       assert.equal(db.state.enqueued.length, 0);
    });
 
-   it("enqueues the missing-enrollment reminder with user mentions", async () => {
-      const reminderNow = new Date("2026-12-09T07:00:00.000Z");
-      const upcoming = {
-         id: "c2",
-         title: "Upcoming Sprint",
-         format: "SOLOS",
-         createdAt: new Date("2026-12-09T09:00:00.000Z"), // not created-due yet
-         startAt: new Date("2026-12-09T10:00:00.000Z"),
-         endAt: new Date("2026-12-16T10:00:00.000Z"),
-      };
-      const db = createDb({
-         candidates: [upcoming],
-         participants: [{ userId: "u1", teamId: null, isWithdrawn: false }],
-         users: [
-            { discordId: "111111111111111111", displayName: "Alice" },
-            { discordId: "222222222222222222", displayName: "Bob" },
-         ],
-      });
-      const log = createLoggerStub();
-      const settings = {
-         announcementsEnabled: true,
-         announcementChannelId: "123",
-         enrollmentReminderLeadHours: 12,
-      };
-
-      const result = await runAnnouncementTick({
-         now: reminderNow,
-         settings,
-         deps: { db, log },
-      });
-
-      assert.equal(result.enqueued, 1);
-      const row = db.state.enqueued.find(
-         (entry) => entry.kind === "ENROLLMENT_REMINDER"
-      );
-      assert.ok(row);
-      assert.equal(row.dedupeKey, "enrollment:c2");
-      assert.ok(row.payload.title.includes("<@111111111111111111>"));
-      assert.ok(row.payload.title.includes("<@222222222222222222>"));
-      assert.ok(
-         row.payload.description.includes(
-            "You aren't enrolled on HoldMeToIt yet"
-         )
-      );
-   });
-
    it("prefers the template channel override over the default channel", async () => {
       const db = createDb({
          templates: [
@@ -616,36 +467,5 @@ describe("runAnnouncementTick", () => {
       );
       assert.ok(created);
       assert.equal(created.channelId, "999999999999999999");
-   });
-
-   it("skips the enrollment reminder when everyone is enrolled", async () => {
-      const reminderNow = new Date("2026-12-09T07:00:00.000Z");
-      const upcoming = {
-         id: "c3",
-         title: "Upcoming Sprint",
-         format: "SOLOS",
-         createdAt: new Date("2026-12-09T09:00:00.000Z"),
-         startAt: new Date("2026-12-09T10:00:00.000Z"),
-         endAt: new Date("2026-12-16T10:00:00.000Z"),
-      };
-      const db = createDb({
-         candidates: [upcoming],
-         participants: [{ userId: "u1", teamId: null, isWithdrawn: false }],
-         users: [],
-      });
-      const log = createLoggerStub();
-
-      const result = await runAnnouncementTick({
-         now: reminderNow,
-         settings: {
-            announcementsEnabled: true,
-            announcementChannelId: "123",
-            enrollmentReminderLeadHours: 12,
-         },
-         deps: { db, log },
-      });
-
-      assert.equal(result.enqueued, 0);
-      assert.equal(db.state.enqueued.length, 0);
    });
 });

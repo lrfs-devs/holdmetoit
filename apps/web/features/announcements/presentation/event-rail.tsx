@@ -14,14 +14,12 @@ import { ANNOUNCEMENT_KINDS } from "../domain/announcement-templates";
 export function EventRail({
    activeKind,
    templates,
-   reminderLeadHours,
    disabled,
    onSelect,
    onToggle,
 }: {
    activeKind: AnnouncementKindValue;
    templates: AnnouncementTemplateView[];
-   reminderLeadHours: number;
    disabled: boolean;
    onSelect: (kind: AnnouncementKindValue) => void;
    onToggle: (kind: AnnouncementKindValue, enabled: boolean) => void;
@@ -36,10 +34,7 @@ export function EventRail({
          </div>
          <ul className="flex gap-2 overflow-x-auto p-2 md:grid md:grid-cols-1 md:gap-0.5 md:overflow-visible">
             {ANNOUNCEMENT_KINDS.map(({ kind }) => {
-               const display = getAnnouncementEventDisplay(
-                  kind,
-                  reminderLeadHours
-               );
+               const display = getAnnouncementEventDisplay(kind);
                const enabled = isKindGloballyEnabled(templates, kind);
                const active = kind === activeKind;
                const switchId = `announcement-event-${kind}`;

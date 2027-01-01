@@ -19,6 +19,15 @@ Behavior by format:
   spread and variance of pair caliber averages. An odd median participant stays
   unassigned. Admins can compare the options and choose one.
 - `SOLOS`: no button, no presets.
+- After applying a preset, the action reports whether team formation is now complete.
+  When every non-withdrawn participant has a `teamId`, a pending `TEAM_FORMATION_DONE`
+  outbox row is created with `acceptReadyAt = now + 60s` (not sent immediately). The modal
+  switches to a **Teams formed** step with a live 60-second cooldown and an **Accept**
+  button that unlocks at `0:00`; Accept calls `acceptTeamFormationAnnouncementAction`,
+  which re-validates the cooldown and complete roster, then clears `acceptReadyAt` so
+  Tasker delivers the announcement. Closing and reopening **Auto Create Teams** resumes
+  the same cooldown/accept state. Incomplete rosters (e.g., odd DUOS leftover) create no
+  pending row and keep the scheduler fallback for later manual completion.
 
 A participant's caliber score is the nearest integer second of
 `0.6 × declared daily target + 0.4 × historical daily average`, where the
@@ -75,6 +84,10 @@ const applied = await applyAutoTeamPresetAction({
    challengeId,
    presetIndex: 0,
 });
+// applied.data?.teamFormationAnnouncement => { id, acceptReadyAt, remainingMs } | null
+
+// After the 60s cooldown, release the pending announcement
+const accepted = await acceptTeamFormationAnnouncementAction({ challengeId });
 ```
 
 Domain usage:
@@ -110,10 +123,14 @@ cards, avoiding the wide member matrix. Each pair card shows the team's configur
 color and name, both members' weekly and daily targets, and their average weekly
 target. The summary reports the pair count and the range of pair-average weekly
 targets. Selecting either a matrix header or Duo preset button updates the
-selection; "Apply Preset N" applies it via `applyAutoTeamPresetAction`. The
-Manage tab also offers an admin-confirmed bulk reset that moves assigned
-participants to the unassigned roster without deleting teams or changing logs,
-targets, goals, or challenge enrollment.
+selection; "Apply Preset N" applies it via `applyAutoTeamPresetAction`. When the
+roster becomes complete the modal stays open on the cooldown/Accept step
+(`auto-team-acceptance-step`, `auto-team-cooldown`, `auto-team-accept-button`)
+instead of closing; reopening the modal while a pending announcement exists
+resumes that step from `pendingTeamFormationAnnouncement`. The Manage tab also
+offers an admin-confirmed bulk reset that moves assigned participants to the
+unassigned roster without deleting teams or changing logs, targets, goals, or
+challenge enrollment.
 
 Tests: `apps/web/features/challenges/domain/auto-team-creation.test.ts`,
 `apps/web/features/challenges/data/auto-team.repository.test.ts`,
@@ -127,6 +144,7 @@ updates to `challenge-hero-banner.test.tsx`.
 - Only admins see the button; `SOLOS` never shows it.
 - The history query is server-side and batched by candidate user IDs. It excludes the current challenge, withdrawn participants, deleted challenges, and unlocked results. Internal user IDs are not returned in `AutoTeamCandidateInput`.
 - The apply path locks the `Challenge` row `FOR UPDATE` and re-validates state; a stale preset (participant already assigned, challenge completed/locked) throws and rolls back.
+- `acceptTeamFormationAnnouncementAction` is admin-gated and re-validates cooldown expiry and a complete active roster before clearing `acceptReadyAt`; incomplete rosters delete the stale pending announcement row.
 - Capacity limits (`maxMembers`) are enforced before any write.
 - Bulk reset is admin-only and locks/revalidates the challenge before clearing assignments. It skips participants already unassigned and records one challenge-scoped `ROSTER_RESET` audit event in the same transaction, including grouped prior assignments and the count. Results-locked challenges reject the reset.
 

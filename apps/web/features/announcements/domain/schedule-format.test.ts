@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-   combineLeadHours,
    combineOffset,
-   formatLeadHoursLabel,
-   isLeadHoursValid,
    isOffsetWithinBounds,
-   splitLeadHours,
    splitOffset,
 } from "./schedule-format";
 
@@ -74,30 +70,5 @@ describe("schedule-format offsets", () => {
       expect(isOffsetWithinBounds("startedOffsetSec", -604801)).toBe(false);
       expect(isOffsetWithinBounds("endedOffsetSec", -3600)).toBe(true);
       expect(isOffsetWithinBounds("endedOffsetSec", 12.5)).toBe(false);
-   });
-});
-
-describe("schedule-format reminder lead hours", () => {
-   it("splits whole days into the largest unit", () => {
-      expect(splitLeadHours(48)).toEqual({ amount: 2, unit: "days" });
-      expect(splitLeadHours(12)).toEqual({ amount: 12, unit: "hours" });
-      expect(splitLeadHours(null)).toEqual({ amount: 12, unit: "hours" });
-   });
-
-   it("combines hours and days with validation", () => {
-      expect(combineLeadHours(12, "hours")).toBe(12);
-      expect(combineLeadHours(2, "days")).toBe(48);
-      expect(() => combineLeadHours(0, "hours")).toThrow();
-      expect(() => combineLeadHours(8, "days")).toThrow();
-      expect(() => combineLeadHours(1.5, "hours")).toThrow();
-   });
-
-   it("validates lead bounds and labels", () => {
-      expect(isLeadHoursValid(1)).toBe(true);
-      expect(isLeadHoursValid(168)).toBe(true);
-      expect(isLeadHoursValid(0)).toBe(false);
-      expect(isLeadHoursValid(169)).toBe(false);
-      expect(formatLeadHoursLabel(12)).toBe("12 hours");
-      expect(formatLeadHoursLabel(24)).toBe("1 day");
    });
 });

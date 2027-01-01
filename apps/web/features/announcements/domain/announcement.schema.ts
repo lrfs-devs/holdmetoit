@@ -6,7 +6,6 @@ export const ANNOUNCEMENT_KIND_VALUES = [
    "TEAM_FORMATION_DONE",
    "CHALLENGE_STARTED",
    "CHALLENGE_ENDED",
-   "ENROLLMENT_REMINDER",
 ] as const satisfies readonly AnnouncementKindValue[];
 
 export const announcementKindSchema = z.enum(ANNOUNCEMENT_KIND_VALUES);
@@ -97,7 +96,6 @@ export const saveAnnouncementScheduleSchema = z.object({
       .max(604_800)
       .nullable()
       .optional(),
-   enrollmentReminderLeadHours: z.number().int().min(1).max(168).optional(),
 });
 
 export type SaveAnnouncementScheduleInput = z.infer<

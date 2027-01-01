@@ -5,23 +5,23 @@ import {
    buildAnnouncementVars,
    getDefaultAnnouncementTemplate,
    isAnnouncementEnabled,
+   isTeamFormationDone,
    normalizeAnnouncementFormat,
    pickAnnouncementTemplate,
    renderAnnouncementTemplate,
 } from "@holdmetoit/discord/announcement";
 import { loadAnnouncementVars } from "../announcement/vars.js";
 
+export { isTeamFormationDone };
+
 export const ANNOUNCEMENT_KINDS = Object.freeze({
    CHALLENGE_CREATED: "CHALLENGE_CREATED",
    TEAM_FORMATION_DONE: "TEAM_FORMATION_DONE",
    CHALLENGE_STARTED: "CHALLENGE_STARTED",
    CHALLENGE_ENDED: "CHALLENGE_ENDED",
-   ENROLLMENT_REMINDER: "ENROLLMENT_REMINDER",
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
-const DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS = 12;
 
 /**
  * Executes fn, logging instead of throwing when it fails.
@@ -45,12 +45,6 @@ function normalizeOffset(value, fallbackMs) {
    }
    const num = Number(value);
    return Number.isFinite(num) ? num * 1000 : fallbackMs;
-}
-
-function getReminderLeadHours(settings) {
-   const raw = Number(settings?.enrollmentReminderLeadHours);
-   if (!Number.isFinite(raw)) return DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS;
-   return Math.min(168, Math.max(1, Math.floor(raw)));
 }
 
 /**
@@ -121,8 +115,6 @@ export function buildTemplateVars(challenge, extra = {}) {
       teams: extra.teams,
       participants: extra.participants,
       settings: extra.settings,
-      config: extra.config,
-      missingUsers: extra.missingUsers,
    });
 
    const merged = { ...vars };
@@ -228,7 +220,6 @@ export function dedupeKeyFor(kind, challengeId) {
       TEAM_FORMATION_DONE: "teamformed",
       CHALLENGE_STARTED: "started",
       CHALLENGE_ENDED: "ended",
-      ENROLLMENT_REMINDER: "enrollment",
    }[kind];
    return `${prefix}:${challengeId}`;
 }
@@ -270,78 +261,6 @@ export function isCreatedDue(challenge, schedule, now) {
 }
 
 /**
- * Pure: team formation is "done" for team formats once every participant
- * (except withdrawn ones) is assigned to a team and at least one exists.
- * Solo challenges and empty rosters never emit it.
- */
-export function isTeamFormationDone(challenge, participants) {
-   if (!challenge?.format || challenge.format === "SOLOS") return false;
-   const active = (participants || []).filter((p) => !p.isWithdrawn);
-   if (active.length === 0) return false;
-   return active.every((p) => Boolean(p.teamId));
-}
-
-/**
- * Pure: is the missing-enrollment reminder due? Fires between
- * `startAt - enrollmentReminderLeadHours` and `startAt` for upcoming unlocked
- * challenges.
- */
-export function isEnrollmentReminderDue(challenge, settings, now) {
-   if (!challenge?.startAt) return false;
-   if (challenge.resultsLockedAt) return false;
-   const startMs = new Date(challenge.startAt).getTime();
-   const nowMs = new Date(now).getTime();
-   if (!Number.isFinite(startMs) || !Number.isFinite(nowMs)) return false;
-   const leadMs = getReminderLeadHours(settings) * HOUR_MS;
-   return nowMs >= startMs - leadMs && nowMs < startMs;
-}
-
-/**
- * Website users (with a Discord ID) who are not enrolled as participants in
- * the upcoming challenge. Excludes the host and staff roles.
- */
-export async function getMissingEnrollmentUsers(
-   challenge,
-   participants,
-   deps = {}
-) {
-   const db = deps.db || prisma;
-   const log = deps.log || logger;
-   if (typeof db?.user?.findMany !== "function") return [];
-
-   const excluded = new Set(
-      (participants || [])
-         .map((participant) => participant?.userId)
-         .filter(Boolean)
-   );
-   if (challenge?.hostId) excluded.add(challenge.hostId);
-
-   const where = {
-      discordId: { not: null },
-      role: { notIn: ["ADMIN", "DEV"] },
-      ...(excluded.size ? { id: { notIn: Array.from(excluded) } } : {}),
-   };
-
-   const users = await bestEffort(
-      () =>
-         db.user.findMany({
-            where,
-            select: { discordId: true, displayName: true, username: true },
-         }),
-      { challengeId: challenge?.id, query: "missingEnrollmentUsers" },
-      log
-   );
-
-   return (users || [])
-      .filter((user) => user?.discordId)
-      .map((user) => ({
-         discordId: user.discordId,
-         displayName: user.displayName || user.username || null,
-      }))
-      .sort((a, b) => String(a.discordId).localeCompare(String(b.discordId)));
-}
-
-/**
  * Reads the single scheduler config row (or nulls when absent).
  */
 export async function getAnnouncementSchedule(deps = {}) {
@@ -352,16 +271,14 @@ export async function getAnnouncementSchedule(deps = {}) {
 
 /**
  * Loads challenges the scheduler may need to announce about.
- * Window: [now - retention, now + lookahead] where lookahead covers the
- * enrollment reminder lead time (at least one day).
+ * Window: [now - retention, now + one day].
  */
 export async function getAnnouncementCandidates(now, deps = {}) {
    const db = deps.db || prisma;
    if (typeof db.challenge?.findMany !== "function") return [];
 
    const at = new Date(now).getTime();
-   const leadMs = getReminderLeadHours(deps.settings) * HOUR_MS;
-   const lookaheadMs = Math.max(DAY_MS, leadMs);
+   const lookaheadMs = DAY_MS;
 
    return db.challenge.findMany({
       where: {
@@ -422,10 +339,7 @@ export async function runAnnouncementTick({
    }
 
    const channelId = settings?.announcementChannelId || null;
-   const challenges = await getAnnouncementCandidates(now, {
-      ...deps,
-      settings,
-   });
+   const challenges = await getAnnouncementCandidates(now, deps);
    let enqueued = 0;
 
    for (const challenge of challenges) {
@@ -447,10 +361,6 @@ export async function runAnnouncementTick({
          {
             kind: ANNOUNCEMENT_KINDS.CHALLENGE_ENDED,
             due: isEndedDue(challenge, schedule, now),
-         },
-         {
-            kind: ANNOUNCEMENT_KINDS.ENROLLMENT_REMINDER,
-            due: isEnrollmentReminderDue(challenge, settings, now),
          },
       ].filter((event) => event.due);
 
@@ -479,29 +389,11 @@ export async function runAnnouncementTick({
          const targetChannel = template.channelId || channelId || null;
          if (!targetChannel) continue;
 
-         let extra = {};
-         if (event.kind === ANNOUNCEMENT_KINDS.ENROLLMENT_REMINDER) {
-            const missingUsers = await getMissingEnrollmentUsers(
-               challenge,
-               participants,
-               deps
-            );
-            if (missingUsers.length === 0) {
-               log.info("announcement_enrollment_reminder_skipped", {
-                  challengeId: challenge.id,
-                  cause: "no_missing_users",
-               });
-               continue;
-            }
-            extra = { missingUsers };
-         }
-
          let vars = await loadAnnouncementVars({
             db,
             challengeId: challenge.id,
             kind: event.kind,
             settings,
-            extra,
             log,
          }).catch((error) => {
             log.warn("announcement_vars_failed", {

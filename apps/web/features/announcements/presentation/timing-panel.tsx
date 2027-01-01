@@ -7,13 +7,9 @@ import { cn } from "@/lib/utils";
 import type { SaveAnnouncementScheduleInput } from "../domain/announcement.schema";
 import type { AnnouncementScheduleView } from "../domain/announcement.types";
 import {
-   combineLeadHours,
    combineOffset,
-   isLeadHoursValid,
    isOffsetWithinBounds,
-   splitLeadHours,
    splitOffset,
-   type LeadUnit,
    type OffsetDirection,
    type OffsetUnit,
 } from "../domain/schedule-format";
@@ -22,11 +18,6 @@ interface OffsetControl {
    direction: OffsetDirection;
    amount: string;
    unit: OffsetUnit;
-}
-
-interface LeadControl {
-   amount: string;
-   unit: LeadUnit;
 }
 
 const SELECT_CLASS =
@@ -54,11 +45,6 @@ function toOffsetControl(
       amount: String(parsed.amount),
       unit: parsed.unit,
    };
-}
-
-function toLeadControl(hours: number): LeadControl {
-   const parsed = splitLeadHours(hours);
-   return { amount: String(parsed.amount), unit: parsed.unit };
 }
 
 function parseAmount(value: string): number {
@@ -98,12 +84,10 @@ function TimingRow({
 
 export function TimingPanel({
    schedule,
-   reminderLeadHours,
    saving,
    onSave,
 }: {
    schedule: AnnouncementScheduleView;
-   reminderLeadHours: number;
    saving: boolean;
    onSave: (input: SaveAnnouncementScheduleInput) => Promise<boolean>;
 }) {
@@ -116,9 +100,6 @@ export function TimingPanel({
    const [ended, setEnded] = React.useState<OffsetControl>(() =>
       toOffsetControl(schedule.endedOffsetSec, "at")
    );
-   const [lead, setLead] = React.useState<LeadControl>(() =>
-      toLeadControl(reminderLeadHours)
-   );
    const [dirty, setDirty] = React.useState(false);
    const [error, setError] = React.useState<string | null>(null);
 
@@ -126,14 +107,12 @@ export function TimingPanel({
       setCreated(toOffsetControl(schedule.createdLeadSec, "after"));
       setStarted(toOffsetControl(schedule.startedOffsetSec, "at"));
       setEnded(toOffsetControl(schedule.endedOffsetSec, "at"));
-      setLead(toLeadControl(reminderLeadHours));
       setDirty(false);
       setError(null);
    }, [
       schedule.createdLeadSec,
       schedule.startedOffsetSec,
       schedule.endedOffsetSec,
-      reminderLeadHours,
    ]);
 
    const markDirty = () => {
@@ -183,21 +162,10 @@ export function TimingPanel({
             );
          }
 
-         const leadHours = combineLeadHours(
-            parseAmount(lead.amount),
-            lead.unit
-         );
-         if (!isLeadHoursValid(leadHours)) {
-            throw new Error(
-               "Reminder lead time must be between 1 hour and 7 days."
-            );
-         }
-
          const ok = await onSave({
             createdLeadSec: createdSec,
             startedOffsetSec: startedSec,
             endedOffsetSec: endedSec,
-            enrollmentReminderLeadHours: leadHours,
          });
          if (ok) setDirty(false);
       } catch (saveError) {
@@ -412,45 +380,6 @@ export function TimingPanel({
                         </select>
                      </>
                   ) : null}
-               </TimingRow>
-
-               <TimingRow
-                  title="Enrollment reminder"
-                  description="Only sent to people who haven't enrolled on HoldMeToIt yet."
-               >
-                  <span>Send</span>
-                  <Input
-                     type="number"
-                     min={1}
-                     value={lead.amount}
-                     onChange={(event) => {
-                        setLead((current) => ({
-                           ...current,
-                           amount: event.target.value,
-                        }));
-                        markDirty();
-                     }}
-                     disabled={saving}
-                     aria-label="Reminder lead amount"
-                     className="h-11 w-[84px] text-right tabular-nums"
-                  />
-                  <select
-                     value={lead.unit}
-                     onChange={(event) => {
-                        setLead((current) => ({
-                           ...current,
-                           unit: event.target.value as LeadUnit,
-                        }));
-                        markDirty();
-                     }}
-                     disabled={saving}
-                     aria-label="Reminder lead unit"
-                     className={SELECT_CLASS}
-                  >
-                     <option value="hours">hours</option>
-                     <option value="days">days</option>
-                  </select>
-                  <span>before start</span>
                </TimingRow>
             </div>
 

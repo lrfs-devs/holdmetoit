@@ -240,13 +240,22 @@ export function createPrismaAnnouncementStore(
          await reclaimStale().catch(() => {});
 
          const candidate = await prisma.announcementOutbox.findFirst({
-            where: { status: "PENDING", claimedAt: null },
+            where: {
+               status: "PENDING",
+               claimedAt: null,
+               acceptReadyAt: null,
+            },
             orderBy: { createdAt: "asc" },
          });
          if (!candidate) return null;
 
          const claim = await prisma.announcementOutbox.updateMany({
-            where: { id: candidate.id, status: "PENDING", claimedAt: null },
+            where: {
+               id: candidate.id,
+               status: "PENDING",
+               claimedAt: null,
+               acceptReadyAt: null,
+            },
             data: { claimedAt: new Date(), attempts: { increment: 1 } },
          });
          if (claim.count !== 1) return null;

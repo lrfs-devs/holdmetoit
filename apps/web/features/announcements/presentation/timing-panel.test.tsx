@@ -25,12 +25,7 @@ describe("TimingPanel", () => {
    it("shows negative offsets as before-start units and saves converted values", async () => {
       const onSave = vi.fn().mockResolvedValue(true);
       render(
-         <TimingPanel
-            schedule={schedule}
-            reminderLeadHours={12}
-            saving={false}
-            onSave={onSave}
-         />
+         <TimingPanel schedule={schedule} saving={false} onSave={onSave} />
       );
 
       expect(
@@ -48,12 +43,6 @@ describe("TimingPanel", () => {
       fireEvent.change(screen.getByLabelText("Start timing amount"), {
          target: { value: "2" },
       });
-      fireEvent.change(screen.getByLabelText("Reminder lead amount"), {
-         target: { value: "1" },
-      });
-      fireEvent.change(screen.getByLabelText("Reminder lead unit"), {
-         target: { value: "days" },
-      });
 
       fireEvent.click(screen.getByRole("button", { name: "Save timing" }));
 
@@ -62,7 +51,6 @@ describe("TimingPanel", () => {
             createdLeadSec: 0,
             startedOffsetSec: 7200,
             endedOffsetSec: 0,
-            enrollmentReminderLeadHours: 24,
          });
       });
    });
@@ -70,16 +58,11 @@ describe("TimingPanel", () => {
    it("rejects invalid timing values before saving", async () => {
       const onSave = vi.fn().mockResolvedValue(true);
       render(
-         <TimingPanel
-            schedule={schedule}
-            reminderLeadHours={12}
-            saving={false}
-            onSave={onSave}
-         />
+         <TimingPanel schedule={schedule} saving={false} onSave={onSave} />
       );
 
-      fireEvent.change(screen.getByLabelText("Reminder lead amount"), {
-         target: { value: "0" },
+      fireEvent.change(screen.getByLabelText("Creation timing amount"), {
+         target: { value: "-1" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Save timing" }));
 
@@ -89,12 +72,7 @@ describe("TimingPanel", () => {
 
    it("does not show a delay control for team formation", () => {
       render(
-         <TimingPanel
-            schedule={schedule}
-            reminderLeadHours={12}
-            saving={false}
-            onSave={vi.fn()}
-         />
+         <TimingPanel schedule={schedule} saving={false} onSave={vi.fn()} />
       );
 
       expect(screen.getByText("Teams formed")).toBeTruthy();
@@ -102,5 +80,6 @@ describe("TimingPanel", () => {
          screen.getByText("Sent as soon as rosters are finalized.")
       ).toBeTruthy();
       expect(screen.queryByLabelText(/Team formation/i)).toBeNull();
+      expect(screen.queryByText("Enrollment reminder")).toBeNull();
    });
 });

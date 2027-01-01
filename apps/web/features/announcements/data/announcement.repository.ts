@@ -3,13 +3,13 @@ import { prisma } from "@/core/db";
 import { getServerEnv } from "@/core/env/server";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 import { resetYptSettingsCache } from "@/features/ypt-settings/data/ypt-settings.repository";
-import { DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS } from "@/features/ypt-settings/domain/ypt-settings.schema";
 import {
    ANNOUNCEMENT_PAYLOAD_VERSION,
    buildAnnouncementAllowedMentions,
    buildAnnouncementMessages,
    extractEmojiShortcodes,
    fetchGuildEmojis,
+   isTeamFormationDone,
    openDirectMessageChannel,
    renderAnnouncementTemplate,
    replaceEmojiShortcodes,
@@ -26,12 +26,13 @@ import type {
    SaveAnnouncementSetupInput,
    SaveAnnouncementTemplateInput,
 } from "../domain/announcement.schema";
-import type {
-   AnnouncementAdminView,
-   AnnouncementKindValue,
-   AnnouncementOutboxRowView,
-   AnnouncementScheduleView,
-   AnnouncementTemplateView,
+import {
+   TEAM_FORMATION_ACCEPTANCE_COOLDOWN_SECONDS,
+   type AnnouncementAdminView,
+   type AnnouncementKindValue,
+   type AnnouncementOutboxRowView,
+   type AnnouncementScheduleView,
+   type AnnouncementTemplateView,
 } from "../domain/announcement.types";
 
 export const ANNOUNCEMENT_SCHEDULE_ID = "default";
@@ -86,13 +87,6 @@ const DEFAULT_SCHEDULE: AnnouncementScheduleView = {
    updatedAt: null,
 };
 
-function toReminderLeadHours(value: number | null | undefined): number {
-   if (typeof value !== "number" || !Number.isFinite(value)) {
-      return DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS;
-   }
-   return Math.min(168, Math.max(1, Math.round(value)));
-}
-
 /**
  * Loads everything the admin announcements page renders: global templates,
  * scheduler offsets, delivery-level settings and the recent outbox.
@@ -115,7 +109,6 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
          select: {
             announcementChannelId: true,
             announcementsEnabled: true,
-            enrollmentReminderLeadHours: true,
          },
       }),
       prisma.announcementOutbox.findMany({
@@ -140,9 +133,6 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
          channelId: settings?.announcementChannelId ?? null,
          enabled: settings?.announcementsEnabled ?? true,
       },
-      reminderLeadHours: toReminderLeadHours(
-         settings?.enrollmentReminderLeadHours
-      ),
       outbox: outbox.map((row): AnnouncementOutboxRowView => ({
          id: row.id,
          kind: row.kind as AnnouncementKindValue,
@@ -155,6 +145,7 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
          sentAt: row.sentAt?.toISOString() ?? null,
          messageId: row.messageId,
          createdAt: row.createdAt.toISOString(),
+         acceptReadyAt: row.acceptReadyAt?.toISOString() ?? null,
       })),
    };
 }
@@ -329,23 +320,6 @@ export async function saveAnnouncementSchedule(
          update: data,
       });
 
-      let reminderLeadHours: number | undefined;
-      if (input.enrollmentReminderLeadHours !== undefined) {
-         reminderLeadHours = input.enrollmentReminderLeadHours;
-         await tx.yptCronSettings.upsert({
-            where: { id: "default" },
-            create: {
-               id: "default",
-               enrollmentReminderLeadHours: reminderLeadHours,
-               updatedById: actor.id,
-            },
-            update: {
-               enrollmentReminderLeadHours: reminderLeadHours,
-               updatedById: actor.id,
-            },
-         });
-      }
-
       await recordAuditEvent(
          {
             actorId: actor.id,
@@ -356,19 +330,12 @@ export async function saveAnnouncementSchedule(
             targetEntityType: "ANNOUNCEMENT_SCHEDULE",
             targetEntityName: "Announcement schedule",
             previousValue: existing ?? null,
-            newValue:
-               reminderLeadHours !== undefined
-                  ? { ...saved, enrollmentReminderLeadHours: reminderLeadHours }
-                  : saved,
+            newValue: saved,
             auditReason: "Updated announcement schedule offsets",
          },
          { transactionClient: tx }
       );
    });
-
-   if (input.enrollmentReminderLeadHours !== undefined) {
-      resetYptSettingsCache();
-   }
 }
 
 /**
@@ -644,7 +611,6 @@ export async function buildOutboxEntry(
       TEAM_FORMATION_DONE: "teamformed",
       CHALLENGE_STARTED: "started",
       CHALLENGE_ENDED: "ended",
-      ENROLLMENT_REMINDER: "enrollment",
    }[kind];
 
    return {
@@ -766,4 +732,193 @@ export async function enqueueChallengeAnnouncement(
    } catch {
       return 0;
    }
+}
+
+export interface PendingTeamFormationAnnouncement {
+   id: string;
+   acceptReadyAt: string;
+   remainingMs: number;
+}
+
+function toPendingTeamFormationAnnouncement(
+   row: {
+      id: string;
+      acceptReadyAt: Date | null;
+   },
+   now = Date.now()
+): PendingTeamFormationAnnouncement | null {
+   if (!row.acceptReadyAt) return null;
+   return {
+      id: row.id,
+      acceptReadyAt: row.acceptReadyAt.toISOString(),
+      remainingMs: Math.max(0, row.acceptReadyAt.getTime() - now),
+   };
+}
+
+/**
+ * Returns the team-formation outbox row that is waiting for admin acceptance,
+ * including the remaining cooldown so a reopened modal can resume the timer.
+ */
+export async function getPendingTeamFormationAnnouncement(
+   challengeId: string
+): Promise<PendingTeamFormationAnnouncement | null> {
+   try {
+      const row = await prisma.announcementOutbox.findFirst({
+         where: {
+            kind: "TEAM_FORMATION_DONE",
+            challengeId,
+            status: "PENDING",
+            acceptReadyAt: { not: null },
+         },
+         orderBy: { createdAt: "desc" },
+         select: { id: true, acceptReadyAt: true },
+      });
+      if (!row) return null;
+      return toPendingTeamFormationAnnouncement(row);
+   } catch {
+      return null;
+   }
+}
+
+/**
+ * Creates a pending team-formation announcement locked behind a 60-second
+ * cooldown + admin acceptance. Returns null when the kind is disabled, no
+ * channel resolves, or a row for this challenge already exists.
+ */
+export async function createPendingTeamFormationAnnouncement(input: {
+   challengeId: string;
+   vars: Record<string, string | number | null | undefined>;
+   format: "SOLOS" | "DUOS" | "TEAM_VS_TEAM" | null;
+}): Promise<PendingTeamFormationAnnouncement | null> {
+   try {
+      const entry = await buildOutboxEntry(
+         "TEAM_FORMATION_DONE",
+         input.challengeId,
+         input.vars,
+         input.format
+      );
+      if (!entry) return null;
+
+      const now = new Date();
+      const acceptReadyAt = new Date(
+         now.getTime() + TEAM_FORMATION_ACCEPTANCE_COOLDOWN_SECONDS * 1000
+      );
+      try {
+         const created = await prisma.announcementOutbox.create({
+            data: {
+               ...entry,
+               payload: entry.payload as Prisma.InputJsonValue,
+               status: "PENDING",
+               acceptReadyAt,
+            },
+            select: { id: true, acceptReadyAt: true },
+         });
+         return toPendingTeamFormationAnnouncement(created, now.getTime());
+      } catch (error) {
+         if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            (error as { code?: unknown }).code === "P2002"
+         ) {
+            return getPendingTeamFormationAnnouncement(input.challengeId);
+         }
+         throw error;
+      }
+   } catch {
+      return null;
+   }
+}
+
+export type AcceptTeamFormationResult =
+   | { ok: true }
+   | {
+        ok: false;
+        code: "NOT_FOUND" | "COOLDOWN_ACTIVE" | "ROSTER_INCOMPLETE";
+        message: string;
+     };
+
+/**
+ * Releases a pending team-formation announcement after its cooldown elapsed,
+ * re-validating that the roster is still complete. Incomplete/stale rows are
+ * removed so the scheduler can enqueue later once the roster is finalized.
+ */
+export async function acceptPendingTeamFormationAnnouncement(
+   challengeId: string
+): Promise<AcceptTeamFormationResult> {
+   const row = await prisma.announcementOutbox.findFirst({
+      where: {
+         kind: "TEAM_FORMATION_DONE",
+         challengeId,
+         status: "PENDING",
+         acceptReadyAt: { not: null },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, acceptReadyAt: true },
+   });
+   if (!row || !row.acceptReadyAt) {
+      return {
+         ok: false,
+         code: "NOT_FOUND",
+         message: "No team formation announcement is waiting for acceptance.",
+      };
+   }
+
+   const now = Date.now();
+   const remainingMs = row.acceptReadyAt.getTime() - now;
+   if (remainingMs > 0) {
+      const seconds = Math.ceil(remainingMs / 1000);
+      return {
+         ok: false,
+         code: "COOLDOWN_ACTIVE",
+         message: `Cooldown is still active. Try again in ${seconds}s.`,
+      };
+   }
+
+   const [challenge, participants] = await Promise.all([
+      prisma.challenge.findUnique({
+         where: { id: challengeId },
+         select: {
+            id: true,
+            format: true,
+            isDeleted: true,
+            resultsLockedAt: true,
+         },
+      }),
+      prisma.challengeParticipant.findMany({
+         where: { challengeId, isWithdrawn: false },
+         select: { teamId: true },
+      }),
+   ]);
+
+   if (
+      !challenge ||
+      challenge.isDeleted ||
+      challenge.resultsLockedAt !== null ||
+      !isTeamFormationDone(challenge, participants)
+   ) {
+      await prisma.announcementOutbox
+         .deleteMany({ where: { id: row.id, acceptReadyAt: { not: null } } })
+         .catch(() => undefined);
+      return {
+         ok: false,
+         code: "ROSTER_INCOMPLETE",
+         message:
+            "Team roster changed; team formation is not complete anymore.",
+      };
+   }
+
+   const updated = await prisma.announcementOutbox.updateMany({
+      where: { id: row.id, status: "PENDING", acceptReadyAt: { not: null } },
+      data: { acceptReadyAt: null },
+   });
+   if (updated.count === 0) {
+      return {
+         ok: false,
+         code: "NOT_FOUND",
+         message: "No team formation announcement is waiting for acceptance.",
+      };
+   }
+
+   return { ok: true };
 }

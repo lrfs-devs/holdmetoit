@@ -714,38 +714,7 @@ export function YptSettingsPanel() {
 
                <Separator className="my-2 bg-border-strong/60" />
 
-               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
-                     <FieldHeader
-                        label="Missing Enrollment Reminder Lead (hours)"
-                        source={viewModel.sources.enrollmentReminderLeadHours}
-                        tooltip="How many hours before challenge start the missing-enrollment reminder announcement is enqueued (default 12h)."
-                        onReset={() =>
-                           void handleResetField("enrollmentReminderLeadHours")
-                        }
-                        resetting={
-                           resettingField === "enrollmentReminderLeadHours"
-                        }
-                     />
-                     <Input
-                        type="number"
-                        min={1}
-                        max={168}
-                        aria-label="Missing Enrollment Reminder Lead (hours)"
-                        value={draft.enrollmentReminderLeadHours}
-                        onChange={(e) =>
-                           setDraft({
-                              ...draft,
-                              enrollmentReminderLeadHours:
-                                 parseInt(e.target.value, 10) || 1,
-                           })
-                        }
-                     />
-                     <span className="block text-meta font-mono text-text-tertiary">
-                        fires {draft.enrollmentReminderLeadHours}h before start
-                     </span>
-                  </div>
-
+               <div className="grid grid-cols-1 gap-4">
                   <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-secondary/70 p-4">
                      <FieldHeader
                         label="SOLOS Minimum Weekly Hours"

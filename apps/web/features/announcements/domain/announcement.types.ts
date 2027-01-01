@@ -2,10 +2,11 @@ export type AnnouncementKindValue =
    | "CHALLENGE_CREATED"
    | "TEAM_FORMATION_DONE"
    | "CHALLENGE_STARTED"
-   | "CHALLENGE_ENDED"
-   | "ENROLLMENT_REMINDER";
+   | "CHALLENGE_ENDED";
 
 export type AnnouncementStatusValue = "PENDING" | "SENT" | "FAILED" | "SKIPPED";
+
+export const TEAM_FORMATION_ACCEPTANCE_COOLDOWN_SECONDS = 60;
 
 export interface AnnouncementTemplateView {
    id: string;
@@ -47,6 +48,7 @@ export interface AnnouncementOutboxRowView {
    sentAt: string | null;
    messageId: string | null;
    createdAt: string;
+   acceptReadyAt: string | null;
 }
 
 export interface AnnouncementSettingsView {
@@ -86,7 +88,6 @@ export interface AnnouncementAdminView {
    schedule: AnnouncementScheduleView;
    outbox: AnnouncementOutboxRowView[];
    settings: AnnouncementSettingsView;
-   reminderLeadHours: number;
 }
 
 export type AnnouncementActionResult<T> =

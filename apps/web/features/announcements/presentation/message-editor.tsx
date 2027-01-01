@@ -33,7 +33,6 @@ const FORMAT_OPTIONS: Array<{
 export function MessageEditor({
    kind,
    format,
-   showFormats,
    formatNote,
    eventLabel,
    eventTiming,
@@ -53,7 +52,6 @@ export function MessageEditor({
 }: {
    kind: AnnouncementKindValue;
    format: AnnouncementFormatValue | null;
-   showFormats: boolean;
    formatNote: string;
    eventLabel: string;
    eventTiming: string;
@@ -117,51 +115,45 @@ export function MessageEditor({
             </div>
          </div>
 
-         {showFormats ? (
-            <div className="mt-5">
-               <div className="flex flex-wrap items-center gap-3">
-                  <span
-                     id="announcement-format-label"
-                     className="text-sm font-medium text-text-secondary"
-                  >
-                     Applies to
-                  </span>
-                  <div
-                     role="group"
-                     aria-labelledby="announcement-format-label"
-                     className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border-default bg-surface-secondary p-0.5"
-                  >
-                     {FORMAT_OPTIONS.map((option) => {
-                        const selected = format === option.value;
-                        return (
-                           <button
-                              key={option.value ?? "ALL"}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => onFormatChange(option.value)}
-                              disabled={disabled}
-                              className={cn(
-                                 "min-h-11 shrink-0 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-9",
-                                 selected
-                                    ? "bg-surface-nested font-semibold text-text-primary"
-                                    : "text-text-muted hover:text-text-primary"
-                              )}
-                           >
-                              {option.label}
-                           </button>
-                        );
-                     })}
-                  </div>
+         <div className="mt-5">
+            <div className="flex flex-wrap items-center gap-3">
+               <span
+                  id="announcement-format-label"
+                  className="text-sm font-medium text-text-secondary"
+               >
+                  Applies to
+               </span>
+               <div
+                  role="group"
+                  aria-labelledby="announcement-format-label"
+                  className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border-default bg-surface-secondary p-0.5"
+               >
+                  {FORMAT_OPTIONS.map((option) => {
+                     const selected = format === option.value;
+                     return (
+                        <button
+                           key={option.value ?? "ALL"}
+                           type="button"
+                           aria-pressed={selected}
+                           onClick={() => onFormatChange(option.value)}
+                           disabled={disabled}
+                           className={cn(
+                              "min-h-11 shrink-0 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-9",
+                              selected
+                                 ? "bg-surface-nested font-semibold text-text-primary"
+                                 : "text-text-muted hover:text-text-primary"
+                           )}
+                        >
+                           {option.label}
+                        </button>
+                     );
+                  })}
                </div>
-               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                  {formatNote}
-               </p>
             </div>
-         ) : (
-            <p className="mt-3 text-sm leading-relaxed text-text-muted">
+            <p className="mt-2 text-sm leading-relaxed text-text-muted">
                {formatNote}
             </p>
-         )}
+         </div>
 
          <div className="mt-5 space-y-2">
             <Label

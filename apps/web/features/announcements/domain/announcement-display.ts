@@ -3,17 +3,13 @@ import type {
    AnnouncementKindValue,
    AnnouncementStatusValue,
 } from "./announcement.types";
-import { formatLeadHoursLabel } from "./schedule-format";
 
 export interface AnnouncementEventDisplay {
    label: string;
    timing: string;
 }
 
-const EVENT_DISPLAY_BASE: Record<
-   AnnouncementKindValue,
-   Omit<AnnouncementEventDisplay, "timing"> & { timing: string }
-> = {
+const EVENT_DISPLAY: Record<AnnouncementKindValue, AnnouncementEventDisplay> = {
    CHALLENGE_CREATED: {
       label: "Challenge created",
       timing: "When a host creates a challenge",
@@ -30,22 +26,12 @@ const EVENT_DISPLAY_BASE: Record<
       label: "Challenge ends",
       timing: "When the challenge ends",
    },
-   ENROLLMENT_REMINDER: {
-      label: "Enrollment reminder",
-      timing: "Before start, only for people who haven't enrolled",
-   },
 };
 
 export function getAnnouncementEventDisplay(
-   kind: AnnouncementKindValue,
-   reminderLeadHours = 12
+   kind: AnnouncementKindValue
 ): AnnouncementEventDisplay {
-   const base = EVENT_DISPLAY_BASE[kind];
-   if (kind !== "ENROLLMENT_REMINDER") return base;
-   return {
-      label: base.label,
-      timing: `${formatLeadHoursLabel(reminderLeadHours)} before start, only for unenrolled members`,
-   };
+   return EVENT_DISPLAY[kind];
 }
 
 export interface AnnouncementStatusDisplay {

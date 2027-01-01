@@ -11,6 +11,7 @@ import {
 
 import { AutoTeamModal } from "./auto-team-modal";
 import {
+   acceptTeamFormationAnnouncementAction,
    applyAutoTeamPresetAction,
    getAutoTeamPresetsAction,
 } from "@/features/challenges/api/auto-team.actions";
@@ -29,6 +30,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/features/challenges/api/auto-team.actions", () => ({
    getAutoTeamPresetsAction: vi.fn(),
    applyAutoTeamPresetAction: vi.fn(),
+   acceptTeamFormationAnnouncementAction: vi.fn(),
 }));
 
 afterEach(cleanup);
@@ -120,9 +122,16 @@ describe("AutoTeamModal", () => {
                { teamId: "team-2", color: "#abcdef" },
             ],
             candidates: CANDIDATES,
+            pendingTeamFormationAnnouncement: null,
          },
       } as never);
-      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({ ok: true });
+      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+         ok: true,
+         data: { teamFormationAnnouncement: null },
+      } as never);
+      vi.mocked(acceptTeamFormationAnnouncementAction).mockResolvedValue({
+         ok: true,
+      });
    });
 
    it("renders the member x preset matrix", async () => {
@@ -394,6 +403,183 @@ describe("AutoTeamModal", () => {
       );
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
       await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+   });
+
+   it("shows a 60s cooldown with Accept disabled after applying when announcement is pending", async () => {
+      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+         ok: true,
+         data: {
+            teamFormationAnnouncement: {
+               id: "out-1",
+               acceptReadyAt: new Date(Date.now() + 60_000).toISOString(),
+               remainingMs: 60_000,
+            },
+         },
+      } as never);
+      const onOpenChange = vi.fn();
+      render(
+         <AutoTeamModal
+            challengeId="chal-1"
+            isOpen
+            onOpenChange={onOpenChange}
+         />
+      );
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+      fireEvent.click(screen.getByText("Apply Preset 1"));
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-acceptance-step")).toBeTruthy()
+      );
+      expect(screen.getByTestId("auto-team-cooldown").textContent).toBe("1:00");
+      const accept = screen.getByTestId(
+         "auto-team-accept-button"
+      ) as HTMLButtonElement;
+      expect(accept.disabled).toBe(true);
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+   });
+
+   it("enables Accept after the cooldown and releases the announcement", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+         vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+            ok: true,
+            data: {
+               teamFormationAnnouncement: {
+                  id: "out-1",
+                  acceptReadyAt: new Date(Date.now() + 60_000).toISOString(),
+                  remainingMs: 60_000,
+               },
+            },
+         } as never);
+         const onOpenChange = vi.fn();
+         render(
+            <AutoTeamModal
+               challengeId="chal-1"
+               isOpen
+               onOpenChange={onOpenChange}
+            />
+         );
+
+         await waitFor(() =>
+            expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+         );
+         fireEvent.click(screen.getByText("Apply Preset 1"));
+         await waitFor(() =>
+            expect(screen.getByTestId("auto-team-acceptance-step")).toBeTruthy()
+         );
+
+         await act(async () => {
+            vi.advanceTimersByTime(60_000);
+         });
+
+         const accept = screen.getByTestId(
+            "auto-team-accept-button"
+         ) as HTMLButtonElement;
+         await waitFor(() => expect(accept.disabled).toBe(false));
+         fireEvent.click(accept);
+
+         await waitFor(() =>
+            expect(acceptTeamFormationAnnouncementAction).toHaveBeenCalledWith({
+               challengeId: "chal-1",
+            })
+         );
+         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+         expect(refreshMock).toHaveBeenCalled();
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it("reopens directly into the cooldown step from a pending announcement", async () => {
+      vi.mocked(getAutoTeamPresetsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            challengeId: "chal-1",
+            format: "TEAM_VS_TEAM" as AutoTeamEligibleFormat,
+            presets: [],
+            teamColors: [],
+            candidates: [],
+            pendingTeamFormationAnnouncement: {
+               id: "out-1",
+               acceptReadyAt: new Date().toISOString(),
+               remainingMs: 0,
+            },
+         },
+      } as never);
+      const onOpenChange = vi.fn();
+      render(
+         <AutoTeamModal
+            challengeId="chal-1"
+            isOpen
+            onOpenChange={onOpenChange}
+         />
+      );
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-acceptance-step")).toBeTruthy()
+      );
+      expect(screen.getByTestId("auto-team-cooldown").textContent).toBe("0:00");
+      const accept = screen.getByTestId(
+         "auto-team-accept-button"
+      ) as HTMLButtonElement;
+      expect(accept.disabled).toBe(false);
+      fireEvent.click(accept);
+
+      await waitFor(() =>
+         expect(acceptTeamFormationAnnouncementAction).toHaveBeenCalledWith({
+            challengeId: "chal-1",
+         })
+      );
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+   });
+
+   it("shows the accept error and keeps the modal open", async () => {
+      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+         ok: true,
+         data: {
+            teamFormationAnnouncement: {
+               id: "out-1",
+               acceptReadyAt: new Date().toISOString(),
+               remainingMs: 0,
+            },
+         },
+      } as never);
+      vi.mocked(acceptTeamFormationAnnouncementAction).mockResolvedValue({
+         ok: false,
+         code: "COOLDOWN_ACTIVE",
+         message: "Cooldown is still active. Try again in 5s.",
+      });
+      const onOpenChange = vi.fn();
+      render(
+         <AutoTeamModal
+            challengeId="chal-1"
+            isOpen
+            onOpenChange={onOpenChange}
+         />
+      );
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+      fireEvent.click(screen.getByText("Apply Preset 1"));
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-accept-button")).toBeTruthy()
+      );
+      const accept = screen.getByTestId(
+         "auto-team-accept-button"
+      ) as HTMLButtonElement;
+      await waitFor(() => expect(accept.disabled).toBe(false));
+      fireEvent.click(accept);
+
+      await waitFor(() =>
+         expect(
+            screen.getByText("Cooldown is still active. Try again in 5s.")
+         ).toBeTruthy()
+      );
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
    });
 
    it("shows an error state when loading presets fails", async () => {

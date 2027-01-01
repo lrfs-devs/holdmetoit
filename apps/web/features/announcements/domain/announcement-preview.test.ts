@@ -37,20 +37,6 @@ describe("announcement-preview", () => {
       }
    });
 
-   it("renders sample mentions and readable reminder users", () => {
-      const preview = buildAnnouncementPreview({
-         kind: "ENROLLMENT_REMINDER",
-         format: "SOLOS",
-         title: "{MISSING_USERS_LIST}",
-         body: "Join at {CHALLENGE_URL}",
-      });
-
-      expect(preview.title).toBe(
-         `<@${PREVIEW_USER_IDS.sam}> <@${PREVIEW_USER_IDS.priya}>`
-      );
-      expect(preview.content).toContain("https://holdmetoit.vercel.app");
-   });
-
    it("splits long messages into ordered parts", () => {
       const preview = buildAnnouncementPreview({
          kind: "CHALLENGE_STARTED",

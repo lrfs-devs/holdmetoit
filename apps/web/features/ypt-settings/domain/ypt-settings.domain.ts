@@ -4,7 +4,6 @@ import {
    DEFAULT_BACKUP_RETENTION_DAYS,
    DEFAULT_CONTINUOUS_SESSION_SECONDS,
    DEFAULT_CRON_LOG_RETENTION_DAYS,
-   DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
    DEFAULT_POLL_INTERVAL_SECONDS,
    DEFAULT_SOLO_MIN_WEEKLY_HOURS,
    MAX_COUNTED_DAILY_STUDY_SECONDS,
@@ -41,7 +40,6 @@ export interface RawYptSettingsRow {
    minWeeklyTargetSeconds?: number | null;
    maxWeeklyTargetSeconds?: number | null;
    capChallengeHoursAtTarget?: boolean | null;
-   enrollmentReminderLeadHours?: number | null;
    soloMinWeeklyHours?: number | null;
    wrappedDisclosureAt?: Date | string | null;
 }
@@ -123,7 +121,6 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: MIN_WEEKLY_TARGET_SECONDS,
       maxWeeklyTargetSeconds: MAX_WEEKLY_TARGET_SECONDS,
       capChallengeHoursAtTarget: true,
-      enrollmentReminderLeadHours: DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
       soloMinWeeklyHours: DEFAULT_SOLO_MIN_WEEKLY_HOURS,
       wrappedDisclosureAt: null,
    };
@@ -188,10 +185,6 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          typeof row?.capChallengeHoursAtTarget === "boolean"
             ? row.capChallengeHoursAtTarget
-            : null,
-      enrollmentReminderLeadHours:
-         typeof row?.enrollmentReminderLeadHours === "number"
-            ? row.enrollmentReminderLeadHours
             : null,
       soloMinWeeklyHours:
          typeof row?.soloMinWeeklyHours === "number"
@@ -281,12 +274,6 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget:
          overrides.capChallengeHoursAtTarget ??
          fallbacks.capChallengeHoursAtTarget,
-      enrollmentReminderLeadHours: clampInt(
-         overrides.enrollmentReminderLeadHours,
-         fallbacks.enrollmentReminderLeadHours,
-         1,
-         168
-      ),
       soloMinWeeklyHours: clampInt(
          overrides.soloMinWeeklyHours,
          fallbacks.soloMinWeeklyHours,
@@ -320,7 +307,6 @@ export function resolveYptSettings(
       minWeeklyTargetSeconds: resolveSource("minWeeklyTargetSeconds"),
       maxWeeklyTargetSeconds: resolveSource("maxWeeklyTargetSeconds"),
       capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
-      enrollmentReminderLeadHours: resolveSource("enrollmentReminderLeadHours"),
       soloMinWeeklyHours: resolveSource("soloMinWeeklyHours"),
       wrappedDisclosureAt: resolveSource("wrappedDisclosureAt"),
    };

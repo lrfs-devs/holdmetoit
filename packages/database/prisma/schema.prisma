@@ -1281,7 +1281,6 @@ model YptCronSettings {
   capChallengeHoursAtTarget   Boolean?
   announcementsEnabled        Boolean?
   announcementChannelId       String?  @db.VarChar(32)
-  enrollmentReminderLeadHours Int?
   soloMinWeeklyHours          Int?
   wrappedDisclosureAt         DateTime?
   updatedById                 String?
@@ -1300,7 +1299,6 @@ enum AnnouncementKind {
   TEAM_FORMATION_DONE
   CHALLENGE_STARTED
   CHALLENGE_ENDED
-  ENROLLMENT_REMINDER
 }
 
 enum AnnouncementStatus {
@@ -1360,6 +1358,8 @@ model AnnouncementOutbox {
   channelId   String             @db.VarChar(32)
   payload     Json
   status      AnnouncementStatus @default(PENDING)
+  /// Non-null while an admin must accept the row after cooldown; holds cooldown end.
+  acceptReadyAt DateTime?
   attempts    Int                @default(0)
   lastError   String?            @db.Text
   claimedAt   DateTime?

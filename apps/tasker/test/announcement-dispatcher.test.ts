@@ -395,9 +395,31 @@ describe("createPrismaAnnouncementStore", () => {
          id: "a1",
          status: "PENDING",
          claimedAt: null,
+         acceptReadyAt: null,
+      });
+      expect(prisma.announcementOutbox.findFirst).toHaveBeenCalledWith({
+         where: {
+            status: "PENDING",
+            claimedAt: null,
+            acceptReadyAt: null,
+         },
+         orderBy: { createdAt: "asc" },
       });
       expect(claimArgs.data.attempts).toEqual({ increment: 1 });
       expect(claimArgs.data.claimedAt).toBeInstanceOf(Date);
+   });
+
+   it("does not claim rows still waiting for admin acceptance", async () => {
+      prisma.announcementOutbox.updateMany.mockResolvedValue({ count: 0 });
+      prisma.announcementOutbox.findFirst.mockResolvedValue(null);
+
+      const store = createPrismaAnnouncementStore(prisma);
+      await expect(store.claimNextAnnouncement()).resolves.toBeNull();
+      expect(prisma.announcementOutbox.findFirst).toHaveBeenCalledWith(
+         expect.objectContaining({
+            where: expect.objectContaining({ acceptReadyAt: null }),
+         })
+      );
    });
 
    it("writes terminal statuses with the sanitized error", async () => {

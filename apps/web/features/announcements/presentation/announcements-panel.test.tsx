@@ -93,10 +93,24 @@ const view: AnnouncementAdminView = {
          sentAt: null,
          messageId: null,
          createdAt: "2026-12-29T10:00:00.000Z",
+         acceptReadyAt: null,
+      },
+      {
+         id: "out-2",
+         kind: "TEAM_FORMATION_DONE",
+         challengeId: "chal-2",
+         channelId: "1503063279423979551",
+         status: "PENDING",
+         attempts: 0,
+         lastError: null,
+         dedupeKey: "teamformed:chal-2",
+         sentAt: null,
+         messageId: null,
+         createdAt: "2027-01-01T00:00:00.000Z",
+         acceptReadyAt: "2027-01-01T00:01:00.000Z",
       },
    ],
    settings: { channelId: "1503063279423979551", enabled: true },
-   reminderLeadHours: 12,
 };
 
 const guildOptions: AnnouncementGuildOptions = {
@@ -339,15 +353,22 @@ describe("AnnouncementsPanel", () => {
       );
    });
 
-   it("converts timing controls to offsets and saves the reminder lead", async () => {
+   it("converts timing controls to offsets without an enrollment reminder", async () => {
       renderPanel();
       fireEvent.click(screen.getByRole("tab", { name: "Timing" }));
       expect(
          screen.getByRole("heading", { name: "When messages send" })
       ).toBeTruthy();
+      expect(screen.queryByText("Enrollment reminder")).toBeNull();
 
-      fireEvent.change(screen.getByLabelText("Reminder lead amount"), {
-         target: { value: "24" },
+      fireEvent.change(screen.getByLabelText("Start timing direction"), {
+         target: { value: "before" },
+      });
+      fireEvent.change(screen.getByLabelText("Start timing amount"), {
+         target: { value: "12" },
+      });
+      fireEvent.change(screen.getByLabelText("Start timing unit"), {
+         target: { value: "hours" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Save timing" }));
 
@@ -356,9 +377,8 @@ describe("AnnouncementsPanel", () => {
             mocks.actions.saveAnnouncementScheduleAction
          ).toHaveBeenCalledWith({
             createdLeadSec: 0,
-            startedOffsetSec: 0,
+            startedOffsetSec: -43200,
             endedOffsetSec: 0,
-            enrollmentReminderLeadHours: 24,
          });
       });
    });
@@ -368,6 +388,7 @@ describe("AnnouncementsPanel", () => {
       fireEvent.click(screen.getByRole("tab", { name: "Delivery history" }));
 
       expect(screen.getByText("Needs attention")).toBeTruthy();
+      expect(screen.getByText("Awaiting acceptance")).toBeTruthy();
       expect(
          screen.getByText(
             "Discord temporarily rejected the message. Try again."

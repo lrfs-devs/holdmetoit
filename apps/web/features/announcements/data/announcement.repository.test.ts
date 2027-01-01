@@ -28,6 +28,17 @@ const mocks = vi.hoisted(() => {
          $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) =>
             callback(tx)
          ),
+         announcementTemplate: { findMany: vi.fn() },
+         announcementOutbox: {
+            create: vi.fn(),
+            createMany: vi.fn(),
+            findFirst: vi.fn(),
+            updateMany: vi.fn(),
+            deleteMany: vi.fn(),
+         },
+         yptCronSettings: { findUnique: vi.fn() },
+         challenge: { findUnique: vi.fn() },
+         challengeParticipant: { findMany: vi.fn() },
       },
       recordAuditEvent: vi.fn(),
       resetYptSettingsCache: vi.fn(),
@@ -53,6 +64,9 @@ vi.mock("@holdmetoit/discord", async (importOriginal) => {
 });
 
 import {
+   acceptPendingTeamFormationAnnouncement,
+   createPendingTeamFormationAnnouncement,
+   getPendingTeamFormationAnnouncement,
    saveAnnouncementSchedule,
    saveAnnouncementSetup,
    saveAnnouncementTemplate,
@@ -80,6 +94,15 @@ beforeEach(() => {
    mocks.tx.yptCronSettings.upsert.mockReset();
    mocks.openDirectMessageChannel.mockReset();
    mocks.sendChannelMessage.mockReset();
+   mocks.prisma.announcementTemplate.findMany.mockReset();
+   mocks.prisma.announcementOutbox.create.mockReset();
+   mocks.prisma.announcementOutbox.createMany.mockReset();
+   mocks.prisma.announcementOutbox.findFirst.mockReset();
+   mocks.prisma.announcementOutbox.updateMany.mockReset();
+   mocks.prisma.announcementOutbox.deleteMany.mockReset();
+   mocks.prisma.yptCronSettings.findUnique.mockReset();
+   mocks.prisma.challenge.findUnique.mockReset();
+   mocks.prisma.challengeParticipant.findMany.mockReset();
    mocks.tx.announcementTemplate.update.mockImplementation(
       async ({ data }) => data
    );
@@ -139,31 +162,6 @@ describe("saveAnnouncementTemplate", () => {
          })
       );
    });
-
-   it("normalizes reminder format to shared", async () => {
-      mocks.tx.announcementTemplate.findFirst.mockResolvedValue(null);
-
-      await saveAnnouncementTemplate(
-         {
-            kind: "ENROLLMENT_REMINDER",
-            format: "SOLOS",
-            title: "Reminder",
-            body: "Enroll now",
-         },
-         actor
-      );
-
-      expect(mocks.tx.announcementTemplate.findFirst).toHaveBeenCalledWith(
-         expect.objectContaining({
-            where: expect.objectContaining({ format: null }),
-         })
-      );
-      expect(mocks.tx.announcementTemplate.create).toHaveBeenCalledWith(
-         expect.objectContaining({
-            data: expect.objectContaining({ format: null }),
-         })
-      );
-   });
 });
 
 describe("setAnnouncementKindEnabled", () => {
@@ -218,32 +216,22 @@ describe("setAnnouncementKindEnabled", () => {
 });
 
 describe("saveAnnouncementSchedule", () => {
-   it("saves schedule offsets and reminder lead hours together", async () => {
+   it("saves schedule offsets without touching YPT reminder settings", async () => {
       mocks.tx.announcementSchedule.findUnique.mockResolvedValue(null);
       mocks.tx.announcementSchedule.upsert.mockImplementation(
          async ({ data }) => data
       );
-      mocks.tx.yptCronSettings.upsert.mockResolvedValue({});
 
       await saveAnnouncementSchedule(
          {
             createdLeadSec: 0,
             startedOffsetSec: -43200,
             endedOffsetSec: 0,
-            enrollmentReminderLeadHours: 24,
          },
          actor
       );
 
-      expect(mocks.tx.yptCronSettings.upsert).toHaveBeenCalledWith(
-         expect.objectContaining({
-            where: { id: "default" },
-            update: expect.objectContaining({
-               enrollmentReminderLeadHours: 24,
-               updatedById: "admin-1",
-            }),
-         })
-      );
+      expect(mocks.tx.yptCronSettings.upsert).not.toHaveBeenCalled();
       expect(mocks.tx.announcementSchedule.upsert).toHaveBeenCalledWith(
          expect.objectContaining({
             update: expect.objectContaining({
@@ -256,13 +244,9 @@ describe("saveAnnouncementSchedule", () => {
       expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
          expect.objectContaining({
             actionType: "ANNOUNCEMENT_SCHEDULE_UPDATED",
-            newValue: expect.objectContaining({
-               enrollmentReminderLeadHours: 24,
-            }),
          }),
          expect.any(Object)
       );
-      expect(mocks.resetYptSettingsCache).toHaveBeenCalled();
    });
 });
 
@@ -392,5 +376,195 @@ describe("sendTestAnnouncement", () => {
          error: "Discord API error (403): Cannot send messages to this user",
       });
       expect(mocks.sendChannelMessage).not.toHaveBeenCalled();
+   });
+});
+
+describe("pending team formation announcements", () => {
+   const channelId = "1503063279423979551";
+
+   function setupEnabledEntry() {
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([]);
+      mocks.prisma.yptCronSettings.findUnique.mockResolvedValue({
+         announcementChannelId: channelId,
+      });
+   }
+
+   it("creates a pending outbox row with a 60-second acceptReadyAt", async () => {
+      setupEnabledEntry();
+      mocks.prisma.announcementOutbox.create.mockImplementation(
+         async ({ data }: { data: { acceptReadyAt: Date } }) => ({
+            id: "out-1",
+            acceptReadyAt: data.acceptReadyAt,
+         })
+      );
+
+      const result = await createPendingTeamFormationAnnouncement({
+         challengeId: "chal-1",
+         vars: { CHALLENGE_NAME: "Winter Grind" },
+         format: "TEAM_VS_TEAM",
+      });
+
+      expect(result).not.toBeNull();
+      expect(result!.id).toBe("out-1");
+      expect(result!.remainingMs).toBeGreaterThan(59_000);
+      expect(result!.remainingMs).toBeLessThanOrEqual(60_000);
+      expect(mocks.prisma.announcementOutbox.create).toHaveBeenCalledWith(
+         expect.objectContaining({
+            data: expect.objectContaining({
+               channelId,
+               dedupeKey: "teamformed:chal-1",
+               status: "PENDING",
+               acceptReadyAt: expect.any(Date),
+            }),
+         })
+      );
+   });
+
+   it("returns null when no default channel resolves", async () => {
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([]);
+      mocks.prisma.yptCronSettings.findUnique.mockResolvedValue(null);
+
+      const result = await createPendingTeamFormationAnnouncement({
+         challengeId: "chal-1",
+         vars: {},
+         format: "TEAM_VS_TEAM",
+      });
+
+      expect(result).toBeNull();
+      expect(mocks.prisma.announcementOutbox.create).not.toHaveBeenCalled();
+   });
+
+   it("returns the existing pending row on a dedupe conflict", async () => {
+      setupEnabledEntry();
+      const readyAt = new Date(Date.now() + 15_000);
+      mocks.prisma.announcementOutbox.create.mockRejectedValue({
+         code: "P2002",
+      });
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
+         id: "out-existing",
+         acceptReadyAt: readyAt,
+      });
+
+      const result = await createPendingTeamFormationAnnouncement({
+         challengeId: "chal-1",
+         vars: {},
+         format: "TEAM_VS_TEAM",
+      });
+
+      expect(result?.id).toBe("out-existing");
+      expect(result?.remainingMs).toBeGreaterThan(0);
+      expect(result?.remainingMs).toBeLessThanOrEqual(15_000);
+   });
+
+   it("returns the pending announcement with remaining cooldown", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
+         id: "out-1",
+         acceptReadyAt: new Date(Date.now() + 25_000),
+      });
+
+      const result = await getPendingTeamFormationAnnouncement("chal-1");
+
+      expect(result?.id).toBe("out-1");
+      expect(result?.remainingMs).toBeGreaterThan(24_000);
+      expect(result?.remainingMs).toBeLessThanOrEqual(25_000);
+      expect(mocks.prisma.announcementOutbox.findFirst).toHaveBeenCalledWith(
+         expect.objectContaining({
+            where: expect.objectContaining({
+               kind: "TEAM_FORMATION_DONE",
+               challengeId: "chal-1",
+               status: "PENDING",
+               acceptReadyAt: { not: null },
+            }),
+         })
+      );
+   });
+
+   it("returns null when no pending announcement exists", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue(null);
+      await expect(
+         getPendingTeamFormationAnnouncement("chal-1")
+      ).resolves.toBeNull();
+   });
+
+   it("rejects accepting when no pending row exists", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue(null);
+      await expect(
+         acceptPendingTeamFormationAnnouncement("chal-1")
+      ).resolves.toMatchObject({ ok: false, code: "NOT_FOUND" });
+   });
+
+   it("rejects accepting while the cooldown is still active", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
+         id: "out-1",
+         acceptReadyAt: new Date(Date.now() + 5_000),
+      });
+
+      const result = await acceptPendingTeamFormationAnnouncement("chal-1");
+
+      expect(result).toMatchObject({ ok: false, code: "COOLDOWN_ACTIVE" });
+      expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
+   });
+
+   it("removes the pending row when the roster is no longer complete", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
+         id: "out-1",
+         acceptReadyAt: new Date(Date.now() - 1_000),
+      });
+      mocks.prisma.challenge.findUnique.mockResolvedValue({
+         id: "chal-1",
+         format: "DUOS",
+         isDeleted: false,
+         resultsLockedAt: null,
+      });
+      mocks.prisma.challengeParticipant.findMany.mockResolvedValue([
+         { teamId: "team-1" },
+         { teamId: null },
+      ]);
+      mocks.prisma.announcementOutbox.deleteMany.mockResolvedValue({
+         count: 1,
+      });
+
+      const result = await acceptPendingTeamFormationAnnouncement("chal-1");
+
+      expect(result).toMatchObject({
+         ok: false,
+         code: "ROSTER_INCOMPLETE",
+      });
+      expect(mocks.prisma.announcementOutbox.deleteMany).toHaveBeenCalledWith({
+         where: { id: "out-1", acceptReadyAt: { not: null } },
+      });
+      expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
+   });
+
+   it("accepts and clears acceptReadyAt for a complete roster", async () => {
+      mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
+         id: "out-1",
+         acceptReadyAt: new Date(Date.now() - 1_000),
+      });
+      mocks.prisma.challenge.findUnique.mockResolvedValue({
+         id: "chal-1",
+         format: "TEAM_VS_TEAM",
+         isDeleted: false,
+         resultsLockedAt: null,
+      });
+      mocks.prisma.challengeParticipant.findMany.mockResolvedValue([
+         { teamId: "team-1" },
+         { teamId: "team-2" },
+      ]);
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 1,
+      });
+
+      const result = await acceptPendingTeamFormationAnnouncement("chal-1");
+
+      expect(result).toEqual({ ok: true });
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: {
+            id: "out-1",
+            status: "PENDING",
+            acceptReadyAt: { not: null },
+         },
+         data: { acceptReadyAt: null },
+      });
    });
 });

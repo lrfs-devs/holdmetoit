@@ -45,10 +45,6 @@ export interface AnnouncementVarInput {
    teams?: AnnouncementVarTeam[];
    participants?: AnnouncementVarParticipant[];
    settings?: AnnouncementVarSettings;
-   missingUsers?: Array<{
-      discordId?: string | null;
-      displayName?: string | null;
-   }>;
 }
 
 export interface AnnouncementPlaceholderMeta {
@@ -492,15 +488,6 @@ export const ANNOUNCEMENT_PLACEHOLDERS: readonly AnnouncementPlaceholderMeta[] =
          description: "Punishment summary line",
          sample:
             "Miss your weekly to-do or finish below target and you wear the punishment PFP.",
-      },
-
-      // Reminder
-      {
-         token: "missingUsersList",
-         aliases: ["MISSING_USERS_LIST"],
-         group: "Reminder",
-         description: "Website users not enrolled in the upcoming challenge",
-         sample: "<@123> <@456>",
       },
    ];
 
@@ -946,14 +933,6 @@ export function buildAnnouncementVars(
       .map(userRef)
       .join(" ");
 
-   // Missing users (enrollment reminder).
-   const missingUsersList = (input.missingUsers ?? [])
-      .map((u) =>
-         u.discordId ? `<@${u.discordId}>` : u.displayName?.trim() || ""
-      )
-      .filter(Boolean)
-      .join(" ");
-
    // Team indexed slots.
    teams.forEach((team, index) => {
       const n = index + 1;
@@ -1071,8 +1050,6 @@ export function buildAnnouncementVars(
       formatSpecificRule,
       rewardSummary,
       punishmentSummary,
-
-      missingUsersList,
    };
 
    for (const [key, value] of Object.entries(values)) {

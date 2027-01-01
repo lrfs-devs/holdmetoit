@@ -27,12 +27,12 @@ function templateRow(
 }
 
 describe("announcement-draft", () => {
-   it("normalizes reminder draft keys and formats to shared", () => {
-      expect(draftKeyFor("ENROLLMENT_REMINDER", "SOLOS")).toBe(
-         "ENROLLMENT_REMINDER|ALL"
-      );
+   it("normalizes draft keys with the selected format", () => {
       expect(draftKeyFor("CHALLENGE_STARTED", "DUOS")).toBe(
          "CHALLENGE_STARTED|DUOS"
+      );
+      expect(draftKeyFor("CHALLENGE_STARTED", null)).toBe(
+         "CHALLENGE_STARTED|ALL"
       );
    });
 
@@ -64,25 +64,6 @@ describe("announcement-draft", () => {
       expect(info.draft.title).toBe("Solos title");
       expect(info.savedRow?.id).toBe("solos-row");
       expect(info.formatNote).toBe("Used only for Solos challenges.");
-   });
-
-   it("treats enrollment reminder as format-independent", () => {
-      const rows = [
-         templateRow({
-            kind: "ENROLLMENT_REMINDER",
-            format: "SOLOS",
-            title: "Wrong",
-         }),
-         templateRow({
-            id: "reminder-shared",
-            kind: "ENROLLMENT_REMINDER",
-            format: null,
-            title: "Shared reminder",
-         }),
-      ];
-      const info = getBaseDraft("ENROLLMENT_REMINDER", "SOLOS", rows);
-      expect(info.draft.title).toBe("Shared reminder");
-      expect(info.formatNote).toContain("Applies to every format");
    });
 
    it("compares drafts by title, body and channel", () => {

@@ -9,10 +9,30 @@ export const ANNOUNCEMENT_KINDS = [
    "TEAM_FORMATION_DONE",
    "CHALLENGE_STARTED",
    "CHALLENGE_ENDED",
-   "ENROLLMENT_REMINDER",
 ] as const;
 
 export type AnnouncementKind = (typeof ANNOUNCEMENT_KINDS)[number];
+
+/**
+ * True when a team-format challenge has at least one non-withdrawn participant
+ * and every active participant is assigned to a team. SOLOS and empty rosters
+ * never qualify.
+ */
+export function isTeamFormationDone(
+   challenge: { format?: string | null } | null | undefined,
+   participants:
+      | ReadonlyArray<{
+           teamId?: string | null;
+           isWithdrawn?: boolean | null;
+        }>
+      | null
+      | undefined
+): boolean {
+   if (!challenge?.format || challenge.format === "SOLOS") return false;
+   const active = (participants || []).filter((p) => !p.isWithdrawn);
+   if (active.length === 0) return false;
+   return active.every((p) => Boolean(p.teamId));
+}
 
 /**
  * Self-contained snapshot rendered by the Tasker bot. It never references the
@@ -145,14 +165,10 @@ export interface AnnouncementTemplateLike {
    enabled?: boolean | null;
 }
 
-/**
- * Enrollment reminders are format-independent; every other kind uses the
- * challenge's format when resolving templates.
- */
+/** Every announcement kind uses the challenge's format when resolving templates. */
 export function normalizeAnnouncementFormat<
    T extends string | null | undefined,
->(kind: string, format: T): Exclude<T, undefined> | null {
-   if (kind === "ENROLLMENT_REMINDER") return null;
+>(_kind: string, format: T): Exclude<T, undefined> | null {
    return (format ?? null) as Exclude<T, undefined> | null;
 }
 

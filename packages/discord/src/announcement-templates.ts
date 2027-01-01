@@ -41,13 +41,6 @@ export const ANNOUNCEMENT_KIND_META: readonly AnnouncementKindMeta[] = [
       description: "Posted when the event concludes and results lock.",
       when: "At end time (or earlier with a negative offset).",
    },
-   {
-      kind: "ENROLLMENT_REMINDER",
-      label: "Missing enrollment reminder",
-      description:
-         "Posted before kickoff to website users who haven't enrolled in the challenge.",
-      when: "N hours before start (Platform Settings, default 12h).",
-   },
 ];
 
 export interface AnnouncementDefaultTemplate {
@@ -153,11 +146,6 @@ Submit feedback on HoldMeToIt
 
 Thanks to everyone who showed up. See you next round.`,
       color: "#ED4245",
-   },
-   ENROLLMENT_REMINDER: {
-      title: "{MISSING_USERS_LIST}",
-      body: "You aren't enrolled on HoldMeToIt yet. Join at https://holdmetoit.vercel.app now so your hours actually count.",
-      color: "#FEE75C",
    },
 };
 

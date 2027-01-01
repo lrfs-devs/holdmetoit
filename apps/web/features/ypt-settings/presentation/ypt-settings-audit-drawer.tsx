@@ -37,7 +37,6 @@ const FIELD_LABELS: Record<string, string> = {
    coinSecondsPerCoin: "Economy Coin Rate (s/coin)",
    minWeeklyTargetSeconds: "Min Weekly Target (s)",
    maxWeeklyTargetSeconds: "Max Weekly Target (s)",
-   enrollmentReminderLeadHours: "Enrollment Reminder Lead (h)",
    soloMinWeeklyHours: "SOLOS Min Weekly Hours (h)",
 };
 

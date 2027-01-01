@@ -16,7 +16,6 @@ export const DEFAULT_CRON_LOG_RETENTION_DAYS = 30;
 export const DEFAULT_BACKUP_CATCH_UP_DELAY_SECONDS = 60;
 export const DEFAULT_BACKUP_RETENTION_DAYS = 30;
 export const DEFAULT_BACKUP_PREFIX = "backups";
-export const DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS = 12;
 export const DEFAULT_SOLO_MIN_WEEKLY_HOURS = 21;
 
 export const yptGroupIdSchema = z
@@ -130,13 +129,6 @@ export const updateYptSettingsSchema = z
          .nullable()
          .optional(),
       capChallengeHoursAtTarget: z.boolean().nullable().optional(),
-      enrollmentReminderLeadHours: z
-         .number()
-         .int()
-         .min(1, "Enrollment reminder lead time must be at least 1 hour.")
-         .max(168, "Enrollment reminder lead time cannot exceed 168 hours.")
-         .nullable()
-         .optional(),
       soloMinWeeklyHours: z
          .number()
          .int()

@@ -1,4 +1,5 @@
 import { prisma } from "@/core/db";
+import { isTeamFormationDone } from "@holdmetoit/discord";
 import { recordAuditEvent } from "@/features/audit/data/audit-log.repository";
 import { calculateChallengeStatus } from "@/features/challenges/domain/challenge-lifecycle";
 import {
@@ -191,8 +192,12 @@ export async function getAutoTeamPlanContext({
  */
 export async function applyAutoTeamPreset(
    params: ApplyAutoTeamPresetParams
-): Promise<Array<{ participantId: string; userId: string }>> {
+): Promise<{
+   assigned: Array<{ participantId: string; userId: string }>;
+   teamFormationDone: boolean;
+}> {
    const assigned: Array<{ participantId: string; userId: string }> = [];
+   let teamFormationDone = false;
 
    await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Challenge" WHERE "id" = ${params.challengeId} FOR UPDATE`;
@@ -328,7 +333,16 @@ export async function applyAutoTeamPreset(
             { transactionClient: tx }
          );
       }
+
+      const activeParticipants = await tx.challengeParticipant.findMany({
+         where: { challengeId: params.challengeId, isWithdrawn: false },
+         select: { teamId: true },
+      });
+      teamFormationDone = isTeamFormationDone(
+         { format: challenge.format },
+         activeParticipants
+      );
    });
 
-   return assigned;
+   return { assigned, teamFormationDone };
 }

@@ -8,13 +8,12 @@
 Automated Discord announcements for challenge lifecycle events, managed by admins from the
 web admin panel and scheduled by the ypt-bot.
 
-| Event kind            | Fires when                                                                   |
-| :-------------------- | :--------------------------------------------------------------------------- |
-| `CHALLENGE_CREATED`   | A host creates a challenge                                                   |
-| `TEAM_FORMATION_DONE` | Every active participant has been assigned to a team (team formats)          |
-| `CHALLENGE_STARTED`   | `startAt` (+ offset) has passed                                              |
-| `CHALLENGE_ENDED`     | `endAt` (+ offset) has passed, or results are locked                         |
-| `ENROLLMENT_REMINDER` | `enrollmentReminderLeadHours` (default 12h) before `startAt`, if users exist |
+| Event kind            | Fires when                                                                                                                             |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHALLENGE_CREATED`   | A host creates a challenge                                                                                                             |
+| `TEAM_FORMATION_DONE` | Every active participant has been assigned to a team (team formats); auto-team apply creates a 60s cooldown + Accept-gated pending row |
+| `CHALLENGE_STARTED`   | `startAt` (+ offset) has passed                                                                                                        |
+| `CHALLENGE_ENDED`     | `endAt` (+ offset) has passed, or results are locked                                                                                   |
 
 **Architectural guardrails**
 
@@ -29,7 +28,7 @@ web admin panel and scheduled by the ypt-bot.
 
 ```
 web action (create / kickoff / lock) ─┐
-ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ AnnouncementOutbox ──▶ Tasker dispatcher ──▶ Discord (chunked)
+ypt-bot scheduler (create / start / end / teams) ─┴─▶ AnnouncementOutbox ──▶ Tasker dispatcher ──▶ Discord (chunked)
                                                     ▲                         │
                                                     └──── status/attempts ◀───┘
 ```
@@ -44,15 +43,12 @@ ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ Announc
   `enabled = false` (creating a shared disabled row when none exists) and turning on re-enables
   them all. Saving template copy preserves the existing `enabled` state and never re-enables a
   disabled event; challenge-scoped overrides (`challengeId != null`) are not edited by the
-  admin page and keep their own flags. `ENROLLMENT_REMINDER` is format-independent in resolution
-  and the admin UI (legacy format-specific reminder rows are ignored).
+  admin page and keep their own flags.
 - **Schedule** (`AnnouncementSchedule`, single `default` row) stores offsets in seconds:
   `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`. The admin Timing
   tab edits human-friendly values (before/at/after creation/start/end in minutes/hours/days)
   and converts them to seconds. `teamFormationSec` is retained for compatibility but is not
-  read by the scheduler: team-formation announcements fire as soon as rosters are finalized.
-  `enrollmentReminderLeadHours` lives on `YptCronSettings` and is editable from both the Timing
-  tab (ADMIN+) and Platform Settings (DEV). The global announcements switch writes both
+  read by the scheduler: manual roster completion fires via the scheduler as soon as rosters are finalized, while `applyAutoTeamPresetAction` creates a pending `TEAM_FORMATION_DONE` outbox row with `acceptReadyAt = now + 60s`. The auto-team modal shows a live 60-second cooldown and an **Accept** button that unlocks at 0:00; clicking Accept (admin-gated `acceptTeamFormationAnnouncementAction`) clears `acceptReadyAt` so Tasker can deliver it. While `acceptReadyAt` is set, Tasker skips the row and the scheduler skips it via the existing `teamformed:<challengeId>` dedupe key. The global announcements switch writes both
   `YptCronSettings.announcementsEnabled` and `AnnouncementSchedule.enabled` together.
 - **Role mentions:** there is no configurable role-ID settings table or role placeholder
   variables. Admins type `@` in the title or message editor to search the Discord server's
@@ -73,9 +69,12 @@ ypt-bot scheduler (create / start / end / teams / reminder) ─┴─▶ Announc
 - **Outbox** (`AnnouncementOutbox`) holds concrete deliveries. `dedupeKey` is unique, so the
   same event can be enqueued from many places (web action, scheduler tick, lock hook) and is
   only ever delivered once. `sentParts` + `messageIds` let a retry resume a partially sent
-  multi-message announcement without duplicating earlier parts.
+  multi-message announcement without duplicating earlier parts. `acceptReadyAt` (nullable)
+  marks a pending row awaiting admin acceptance after cooldown; Tasker ignores rows where it
+  is non-null, and `acceptTeamFormationAnnouncementAction` clears it after re-validating the
+  roster and cooldown.
 - **Delivery claim:** Tasker claims a row with
-  `updateMany({ where: { id, status: PENDING, claimedAt: null } })` and proceeds only when
+  `updateMany({ where: { id, status: PENDING, claimedAt: null, acceptReadyAt: null } })` and proceeds only when
   `count === 1`, so multiple Tasker instances race safely. Stale claims are reclaimed.
 - **Retry:** transient failures reset the row to `PENDING`; after `ANNOUNCEMENT_MAX_ATTEMPTS`
   it becomes `FAILED`. A missing channel is marked `SKIPPED`; permanent access errors are marked
@@ -124,21 +123,8 @@ Core groups:
   `OVERALL_N`/`TOP_N`, `T1_TOP_N`/`T2_TOP_N` (team index + rank), `WINNERS_BLOCK`.
 - **Prose:** `formatLabel`/`FORMAT_LABEL`, `formatSummary`, `formatSpecificRule`, `rewardSummary`,
   `punishmentSummary`.
-- **Reminder:** `missingUsersList`/`MISSING_USERS_LIST` (populated only for `ENROLLMENT_REMINDER`).
 
-### 2.2 Missing-enrollment reminder
-
-The ypt-bot scheduler evaluates `startAt - enrollmentReminderLeadHours <= now < startAt` for
-upcoming unlocked challenges. Missing users are website `User` rows with a `discordId` that
-are not `ChallengeParticipant`s of that challenge, excluding the challenge host and
-`ADMIN`/`DEV` roles. `{MISSING_USERS_LIST}` renders them as `<@id>` mentions. When nobody is
-missing, the event is skipped entirely (no empty callout, no dedupe row). Lead hours live in
-`YptCronSettings.enrollmentReminderLeadHours` and are editable in `/devboard?tab=platform-settings`
-as well as the `/admin/announcements` Timing tab (1–168h, default 12). The reminder always
-resolves against the shared/format-independent template (ypt-bot and web normalize
-`ENROLLMENT_REMINDER` format to `null`).
-
-### 2.3 Message composition & delivery
+### 2.2 Message composition & delivery
 
 `packages/discord/src/announcement.ts` composes `title\n\nbody` and splits it at paragraph,
 line, or word boundaries into chunks of at most 2,000 characters (`splitAnnouncementContent` /
@@ -159,12 +145,13 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 - `AnnouncementTemplate` (`kind`, `format`, `challengeId`, `enabled`, `channelId`, `title`, `body`, `updatedById`)
 - `AnnouncementSchedule` (`id = "default"`, four offset columns, `enabled`, `updatedById`)
 - `AnnouncementOutbox` (`kind`, `dedupeKey @unique`, `challengeId`, `channelId`, `payload Json`,
-  `status`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
+  `status`, `acceptReadyAt`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
 - `Team.discordRoleId` (`VARCHAR(32)`, nullable)
-- `YptCronSettings.announcementsEnabled`, `announcementChannelId`,
-  `enrollmentReminderLeadHours`, `soloMinWeeklyHours`
-- Migration `20261230000000_remove_announcement_role_config` drops the removed
-  `AnnouncementSettings` table.
+- `YptCronSettings.announcementsEnabled`, `announcementChannelId`, `soloMinWeeklyHours`
+- Migrations: `20261230000000_remove_announcement_role_config` drops the removed
+  `AnnouncementSettings` table; `20270101000000_add_outbox_accept_ready_at` adds the
+  team-formation acceptance gate; `20270101010000_remove_enrollment_reminder` removes the
+  enrollment reminder kind, templates/outbox rows, and `YptCronSettings.enrollmentReminderLeadHours`.
 
 ## 4. Developer & Operator Usage Guide
 
@@ -182,11 +169,10 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
      test message** renders the same sample variables and sends them to the signed-in admin's
      Discord DMs, with no channel required.
    - **Timing tab:** plain-language timing rows (created/start/end offsets in before/at/after
-     with minutes/hours/days; enrollment reminder lead; teams-formed row is static because no
-     delay is applied) saved through `saveAnnouncementScheduleAction` including
-     `enrollmentReminderLeadHours`.
+     with minutes/hours/days; teams-formed row is static because no delay is applied) saved
+     through `saveAnnouncementScheduleAction` with the minute/hour/day offsets.
    - **Delivery history tab:** human event names, channel and time, status labels (`Sent`,
-     `Scheduled`, `Needs attention`) with icons + text, friendly errors, labelled **Try again**
+     `Scheduled`, `Awaiting acceptance` for pending rows with `acceptReadyAt`, `Needs attention`) with icons + text, friendly errors, labelled **Try again**
      for FAILED/SKIPPED, empty state, and raw error/attempts/dedupe key inside Technical details.
    - **Settings tab:** default channel picker, one **Save settings** action
      (`saveAnnouncementSetupAction`), and closed Technical details with channel IDs/connection
@@ -212,7 +198,7 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
    - ArrowUp/ArrowDown navigate, Enter/Tab or click inserts, Escape closes. Existing markup
      (`<@&id>`) and emails do not trigger completion.
 - **Platform Settings (DEV):** `/devboard?tab=platform-settings` exposes
-  `enrollmentReminderLeadHours` (1–168h, default 12) and `soloMinWeeklyHours` (0–168h, default 21).
+  `soloMinWeeklyHours` (0–168h, default 21).
 - **Channel resolution:** template `channelId` (override) -> `YptCronSettings.announcementChannelId`
   (default) -> env `DISCORD_ANNOUNCEMENT_CHANNEL_ID` (ypt-bot). Both web and ypt-bot resolve
   template override before default channel. No channel means no enqueue.

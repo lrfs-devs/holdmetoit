@@ -69,7 +69,15 @@ export function DeliveryHistoryPanel({
                <ul className="mt-4 divide-y divide-border-default">
                   {outbox.map((row) => {
                      const event = getAnnouncementEventDisplay(row.kind);
-                     const status = getAnnouncementStatusDisplay(row.status);
+                     const awaitingAcceptance =
+                        row.status === "PENDING" && row.acceptReadyAt !== null;
+                     const status = awaitingAcceptance
+                        ? {
+                             label: "Awaiting acceptance",
+                             tone: "neutral" as const,
+                             icon: "clock" as const,
+                          }
+                        : getAnnouncementStatusDisplay(row.status);
                      const errorText = friendlyDeliveryError(
                         row.status,
                         row.lastError

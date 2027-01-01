@@ -9,7 +9,6 @@ import {
 
 export const SETTINGS_ROW_ID = "default";
 export const MAX_POSSIBLE_DAILY_SECONDS = 24 * 60 * 60; // 86400
-export const DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS = 12;
 export const DEFAULT_SOLO_MIN_WEEKLY_HOURS = 21;
 const SETTINGS_CACHE_TTL_MS = 15_000;
 
@@ -161,11 +160,6 @@ export function mergeSettingsRow(row, baseEnv = env) {
          row.announcementChannelId.trim()
             ? row.announcementChannelId.trim()
             : baseEnv.DISCORD_ANNOUNCEMENT_CHANNEL_ID) || null,
-      enrollmentReminderLeadHours: toNonNegInt(
-         row?.enrollmentReminderLeadHours,
-         DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
-         { min: 1, max: 168 }
-      ),
       soloMinWeeklyHours: toNonNegInt(
          row?.soloMinWeeklyHours,
          DEFAULT_SOLO_MIN_WEEKLY_HOURS,

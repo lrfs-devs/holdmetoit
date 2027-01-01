@@ -124,10 +124,6 @@ export function buildAnnouncementPreview(input: {
          maxDailyHours: 14,
          minWeeklyHours: 21,
       },
-      missingUsers: [
-         { discordId: PREVIEW_USER_IDS.sam, displayName: "Sam" },
-         { discordId: PREVIEW_USER_IDS.priya, displayName: "Priya" },
-      ],
    });
 
    const title = renderAnnouncementTemplate(input.title, vars);

@@ -11,21 +11,9 @@ import { sumLoggedSeconds } from "@/features/leaderboard/domain/catch-up-present
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { capChallengeTargetSeconds } from "@/features/study-logs/domain/duration";
 
-export interface ChallengeAnnouncementVarExtras {
-   missingUsers?: Array<{
-      discordId?: string | null;
-      displayName?: string | null;
-   }>;
-}
-
-/**
- * Loads a challenge snapshot (teams, participants, logs, punishments, settings)
- * and renders every announcement placeholder for the kind.
- */
 export async function buildChallengeAnnouncementVars(
    challengeId: string,
-   kind: AnnouncementKind,
-   extras: ChallengeAnnouncementVarExtras = {}
+   kind: AnnouncementKind
 ): Promise<Record<string, string> | null> {
    const [challenge, yptSettings] = await Promise.all([
       prisma.challenge.findUnique({
@@ -128,6 +116,5 @@ export async function buildChallengeAnnouncementVars(
       })),
       participants,
       settings: { maxSessionHours, maxDailyHours, minWeeklyHours },
-      missingUsers: extras.missingUsers,
    });
 }

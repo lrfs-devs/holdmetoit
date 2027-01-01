@@ -112,10 +112,7 @@ export function AnnouncementsPanel({
    const dirty =
       Boolean(draftOverrides[activeKey]) && !draftsEqual(draft, baseInfo.draft);
 
-   const eventDisplay = getAnnouncementEventDisplay(
-      activeKind,
-      view.reminderLeadHours
-   );
+   const eventDisplay = getAnnouncementEventDisplay(activeKind);
    const effectiveEnabled = view.settings.enabled && view.schedule.enabled;
    const isBusy = busy !== null;
 
@@ -198,13 +195,11 @@ export function AnnouncementsPanel({
 
    const handleSelectKind = (kind: AnnouncementKindValue) => {
       setActiveKind(kind);
-      if (kind === "ENROLLMENT_REMINDER") setActiveFormat(null);
       setPreview(null);
       setPreviewError(null);
    };
 
    const handleFormatChange = (format: AnnouncementFormatValue | null) => {
-      if (activeKind === "ENROLLMENT_REMINDER") return;
       setActiveFormat(format);
       setPreview(null);
       setPreviewError(null);
@@ -242,7 +237,7 @@ export function AnnouncementsPanel({
       kind: AnnouncementKindValue,
       enabled: boolean
    ) => {
-      const display = getAnnouncementEventDisplay(kind, view.reminderLeadHours);
+      const display = getAnnouncementEventDisplay(kind);
       await runAction(
          `toggle:${kind}`,
          () => setAnnouncementKindEnabledAction({ kind, enabled }),
@@ -505,7 +500,6 @@ export function AnnouncementsPanel({
                <EventRail
                   activeKind={activeKind}
                   templates={view.templates}
-                  reminderLeadHours={view.reminderLeadHours}
                   disabled={isBusy}
                   onSelect={handleSelectKind}
                   onToggle={(kind, enabled) =>
@@ -515,7 +509,6 @@ export function AnnouncementsPanel({
                <MessageEditor
                   kind={activeKind}
                   format={normalizedFormat}
-                  showFormats={activeKind !== "ENROLLMENT_REMINDER"}
                   formatNote={baseInfo.formatNote}
                   eventLabel={eventDisplay.label}
                   eventTiming={eventDisplay.timing}
@@ -554,7 +547,6 @@ export function AnnouncementsPanel({
          >
             <TimingPanel
                schedule={view.schedule}
-               reminderLeadHours={view.reminderLeadHours}
                saving={busy === "save-timing"}
                onSave={handleSaveTiming}
             />
