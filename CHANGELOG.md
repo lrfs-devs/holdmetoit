@@ -5,43 +5,11 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
-## 2026-12-30
+## 2027-01-01
 
-### Server role autocomplete, DM test sends and cleaner announcement editor [user]
+### Challenge announcements foundation: templates, scheduling, reminder and Discord pickers [internal]
 
-Challenge announcements are easier to set up. Type `@` in the title or message box to search your Discord server's roles and insert a real role mention — no role configuration needed. The **Send test message** button now sends the rendered test message straight to your Discord DMs (no channel required), with a clear error if your DMs are closed. The editor no longer shows the template-state badge, and the preview no longer shows a "Fits in one Discord message" badge; a plain warning appears only when a message will be split across multiple Discord messages. The **Roles & settings** tab is now **Settings** and only holds the default channel. The default message copy no longer uses configurable role placeholders.
-
-### Dynamic announcement role config removed; DM test send backend and role autocomplete [internal]
-
-Removed `AnnouncementSettings` role IDs, the five role placeholder tokens (`PING_ROLE`, `PARTICIPANT_ROLE`, `REWARD_ROLE`, `WINNER_ROLE`, `LOSER_ROLE`), `saveAnnouncementConfigAction`, and the associated types/schemas/default-copy tokens. Added `domain/role-autocomplete.ts` and replaced `EmojiAutocompleteField` with `AnnouncementAutocompleteField` supporting both `:` emojis and `@` server roles; preview now merges live guild role/channel labels so inserted mentions render readable names. Added `discordId` to `AdminSessionUser`, `openDirectMessageChannel`/`sendDirectMessage` REST helpers in `@holdmetoit/discord`, and changed `sendTestAnnouncement`/`testAnnouncementAction` to send to the admin's Discord DMs and audit the DM recipient. Migration `20261230000000_remove_announcement_role_config` drops `AnnouncementSettings`.
-
-## 2026-12-29
-
-### Redesigned Challenge Announcements admin with plain-language timing and live preview [user]
-
-The **Challenge announcements** admin page is now an event-first workspace. Select an announcement in the left rail and its On/Off switch saves immediately, edit the title and message with an **Insert variable** picker and server-emoji autocomplete, and see a live Discord-style preview with resolved role/channel mentions. Timing uses plain language (before/at/after start in minutes, hours, or days; enrollment reminder lead in hours or days) instead of raw seconds. Delivery history shows human event names, friendly status badges and errors, and a labelled **Try again** action. Roles & settings groups the default channel and role pickers with one save action; technical IDs and environment details stay inside a collapsed Technical details panel. Saving message copy no longer re-enables a disabled announcement.
-
-### Announcement admin actions, toggle semantics and sample preview [internal]
-
-Added pure helpers for schedule conversion (`schedule-format.ts`), event/status display (`announcement-display.ts`), draft resolution (`announcement-draft.ts`) and sample-rendered preview/test markup (`announcement-preview.ts`). New server actions `setAnnouncementKindEnabledAction`, `setAnnouncementsEnabledAction` and `saveAnnouncementSetupAction` normalize event toggles across global rows, keep both legacy kill switches in sync, and save channel + role config atomically with audit logging. `saveAnnouncementTemplate` now preserves disabled state on update and inherits it on create. `saveAnnouncementScheduleAction` can update `YptCronSettings.enrollmentReminderLeadHours`; `previewAnnouncementAction` and `testAnnouncementAction` render sample variables; `ENROLLMENT_REMINDER` is normalized as format-independent in web and ypt-bot resolution. Added semantic `text-muted` token for APCA-compliant helper text and updated loading/error states.
-
-### Rich challenge announcements, missing-enrollment reminder & long-message splitting [user]
-
-Challenge announcements now use full format-specific templates (Solos, Duos, Team vs Team, plus a universal fallback) with links, role mentions, fixed channel mentions, rosters, final standings, winners and top performers. Admins pick role mentions, the default channel and per-template channel overrides from searchable Discord-populated comboboxes (height-capped with scroll, manual ID fallback if Discord cannot be reached), edit team Discord role IDs, load built-in defaults, and preview messages split automatically across Discord's 2,000-character limit. Typing `:` in the announcement title or message box autocompletes server emojis (searchable, height-capped list) and inserts Discord-ready emoji markup so emojis render in every delivery path. The HoldMeToIt website URL (`https://holdmetoit.vercel.app`) and YPT group link (`https://link.yeolpumta.com/P3R5cGU9Z3JvdXBJbnZpdGUmaWQ9NzM5MzQ3Nw==`) are now built into the default message copy instead of being settings. A new reminder fires 12 hours before start (configurable in Platform Settings) listing website users who aren't enrolled yet; it is skipped when nobody is missing.
-
-### Announcement placeholder engine, settings model and resumable multi-part delivery [internal]
-
-Added shared `announcement-templates.ts` and `announcement-vars.ts` to `@holdmetoit/discord/announcement` (full placeholder catalog with UPPER_SNAKE aliases, format-aware roster/standings/winner builders, user+role allowed-mention extraction, message splitting) and guild role/channel/emoji REST helpers (`fetchGuildRoles`, `fetchGuildChannels`, `fetchGuildEmojis`) with an admin guild-options loader and `EmojiAutocompleteField` (caret query detection, filtering, canonical markup insertion). Migration `20261229000000_announcement_vars_and_reminder` adds `ENROLLMENT_REMINDER`, `AnnouncementSettings` (role IDs), `Team.discordRoleId`, `YptCronSettings.enrollmentReminderLeadHours`/`soloMinWeeklyHours`, and outbox `sentParts`/`messageIds`. Channel mentions for accountability, weekly to-do and daily to-do use fixed channel-ID constants; site URLs and the YPT group link are literal template text. ypt-bot now resolves template channel overrides before the default channel, matching web. Web and ypt-bot now render identical snapshots and fall back to built-in default templates; Tasker resumes partial multi-part deliveries instead of truncating.
-
-## 2026-12-09
-
-### Automatic challenge announcements with admin-managed templates [user]
-
-Challenges now post automated Discord announcements on creation, team formation completion, kickoff, and end. Hosts edit the message copy and per-event timing from the new **Announcements** page in the admin panel, and can preview, toggle and re-queue failed deliveries.
-
-### Announcement outbox, scheduler and Tasker dispatcher [internal]
-
-Added `AnnouncementTemplate`, `AnnouncementSchedule` and `AnnouncementOutbox` models (unique `dedupeKey`, lease-based claims), a ypt-bot scheduler that enqueues due lifecycle events with `CronLog` bookkeeping, a Tasker outbox dispatcher with retry/dead-letter and sanitized errors, and a shared payload renderer in `@holdmetoit/discord`.
+Built the challenge announcements foundation across database, `@holdmetoit/discord`, web, ypt-bot and Tasker: `AnnouncementTemplate`/`AnnouncementSchedule`/`AnnouncementOutbox` schema and migrations (`20261209000000_challenge_announcements`, `20261229000000_announcement_vars_and_reminder`), format-specific default templates and placeholder engine with message splitting and allowed mentions, ypt-bot lifecycle scheduling and missing-enrollment reminder, Tasker resumable multi-part outbox delivery, team Discord role IDs, platform settings, and Discord-populated role/channel comboboxes with `:` server-emoji autocomplete. Removed configurable URL/copy settings, hardcoded HoldMeToIt/YPT links and fixed channel IDs, and stripped removed copy/channel blocks from defaults.
 
 ## 2026-12-08
 
