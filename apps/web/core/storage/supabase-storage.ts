@@ -262,6 +262,8 @@ export function getStoragePublicUrl(
 export interface StorageObjectInfo {
    sizeBytes: number;
    contentType: string | null;
+   /** ISO creation time reported by storage; `null` when unavailable. */
+   createdAt: string | null;
 }
 
 /** Returns object metadata when it exists, otherwise `null`. */
@@ -277,14 +279,19 @@ export async function getStorageObjectInfo(
    return {
       sizeBytes: data.size ?? 0,
       contentType: data.contentType ?? null,
+      createdAt: data.createdAt ?? null,
    };
 }
 
-/** Deletes a single object. Fail-soft: storage cleanup never breaks a flow. */
+/**
+ * Deletes a single object. Fail-soft: storage cleanup never breaks a flow, so
+ * errors are logged and reported as `false` instead of thrown. Interactive
+ * callers can ignore the result; the orphan sweep counts only `true`.
+ */
 export async function deleteStorageObject(
    path: string,
    config = getStorageConfig()
-): Promise<void> {
+): Promise<boolean> {
    try {
       const { error } = await getSupabaseAdminClient(config)
          .storage.from(config.bucket)
@@ -293,8 +300,120 @@ export async function deleteStorageObject(
          logger.warn(logEvents.storageCleanupSkipped, {
             context: { path, reason: error.message },
          });
+         return false;
       }
+      return true;
    } catch (error) {
       logger.error(logEvents.storageCleanupSkipped, { error });
+      return false;
+   }
+}
+
+export interface ListedStorageObject {
+   name: string;
+   createdAt: string | null;
+}
+
+export interface StorageListWindow {
+   /** Files (not sub-folders) found in this window. */
+   objects: ListedStorageObject[];
+   /** Raw entries read from storage, folders included. Use this for offset math. */
+   entriesRead: number;
+   /** True when the end of the folder was reached inside this window. */
+   reachedEnd: boolean;
+}
+
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 20;
+
+/**
+ * Lists one bounded window of `folder`, oldest first, starting at `offset`
+ * and reading at most `LIST_PAGE_SIZE * LIST_MAX_PAGES` entries. Callers that
+ * need to cover a large folder persist the next offset between runs.
+ */
+export async function listStorageObjects(
+   folder: string,
+   options: { offset?: number } = {},
+   config = getStorageConfig()
+): Promise<StorageListWindow> {
+   const bucket = getSupabaseAdminClient(config).storage.from(config.bucket);
+   const start = Math.max(0, Math.floor(options.offset ?? 0));
+   const objects: ListedStorageObject[] = [];
+   let entriesRead = 0;
+   let reachedEnd = false;
+
+   for (let page = 0; page < LIST_MAX_PAGES; page += 1) {
+      const { data, error } = await bucket.list(folder, {
+         limit: LIST_PAGE_SIZE,
+         offset: start + entriesRead,
+         sortBy: { column: "created_at", order: "asc" },
+      });
+      if (error) {
+         throw new Error(`Failed to list storage objects: ${error.message}`);
+      }
+      if (!data || data.length === 0) {
+         reachedEnd = true;
+         break;
+      }
+
+      entriesRead += data.length;
+      for (const entry of data) {
+         // Folders come back without an id.
+         if (!entry.id) continue;
+         objects.push({
+            name: entry.name,
+            createdAt: entry.created_at ?? null,
+         });
+      }
+      if (data.length < LIST_PAGE_SIZE) {
+         reachedEnd = true;
+         break;
+      }
+   }
+
+   return { objects, entriesRead, reachedEnd };
+}
+
+/** Reads a small text object. Returns `null` when missing or unreadable. */
+export async function readStorageText(
+   path: string,
+   config = getStorageConfig()
+): Promise<string | null> {
+   try {
+      const { data, error } = await getSupabaseAdminClient(config)
+         .storage.from(config.bucket)
+         .download(path);
+      if (error || !data) return null;
+      return await data.text();
+   } catch {
+      return null;
+   }
+}
+
+/** Writes (or overwrites) a small text object. Fail-soft: returns success. */
+export async function writeStorageText(
+   path: string,
+   text: string,
+   contentType: string,
+   config = getStorageConfig()
+): Promise<boolean> {
+   try {
+      const { error } = await getSupabaseAdminClient(config)
+         .storage.from(config.bucket)
+         .upload(path, new Blob([text], { type: contentType }), {
+            contentType,
+            upsert: true,
+            cacheControl: "0",
+         });
+      if (error) {
+         logger.warn(logEvents.storageCleanupSkipped, {
+            context: { path, reason: error.message },
+         });
+         return false;
+      }
+      return true;
+   } catch (error) {
+      logger.error(logEvents.storageCleanupSkipped, { error });
+      return false;
    }
 }

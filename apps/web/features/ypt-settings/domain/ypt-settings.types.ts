@@ -19,6 +19,7 @@ export const YPT_SETTING_FIELDS = [
    "capChallengeHoursAtTarget",
    "enrollmentReminderLeadHours",
    "soloMinWeeklyHours",
+   "wrappedDisclosureAt",
 ] as const;
 
 export type YptSettingField = (typeof YPT_SETTING_FIELDS)[number];
@@ -42,6 +43,7 @@ export interface EffectiveYptSettings {
    capChallengeHoursAtTarget: boolean;
    enrollmentReminderLeadHours: number;
    soloMinWeeklyHours: number;
+   wrappedDisclosureAt: string | null;
 }
 
 export interface YptSettingsOverrides {
@@ -63,6 +65,7 @@ export interface YptSettingsOverrides {
    capChallengeHoursAtTarget: boolean | null;
    enrollmentReminderLeadHours: number | null;
    soloMinWeeklyHours: number | null;
+   wrappedDisclosureAt: string | null;
 }
 
 export type YptSettingsSources = Record<YptSettingField, SettingSource>;

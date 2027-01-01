@@ -25,7 +25,7 @@ vi.mock("react", async (importOriginal) => {
                },
             ];
          }
-         return actual.useState(initial);
+         return [initial, () => {}];
       },
    };
 });
@@ -118,6 +118,13 @@ vi.mock("./edit-duo-team-modal", () => ({
               { "data-testid": "edit-duo-modal" },
               `${currentEmoji} ${currentName}`
            )
+         : null,
+}));
+
+vi.mock("./auto-team-modal", () => ({
+   AutoTeamModal: ({ isOpen }: { isOpen: boolean }) =>
+      isOpen
+         ? createElement("div", { "data-testid": "auto-team-modal" })
          : null,
 }));
 
@@ -398,5 +405,34 @@ describe("ChallengeHeroBanner", () => {
 
       expect(html).not.toContain("Your duo:");
       expect(html).not.toContain('data-testid="hero-edit-duo-button"');
+   });
+
+   it("shows the auto team creation button for admins on team formats", () => {
+      const html = renderToStaticMarkup(
+         createElement(ChallengeHeroBanner, {
+            challenge: { ...challenge, format: "TEAM_VS_TEAM" },
+            isAdmin: true,
+         })
+      );
+      expect(html).toContain("Auto Create Teams");
+   });
+
+   it("hides the auto team creation button for SOLOS even for admins", () => {
+      const html = renderToStaticMarkup(
+         createElement(ChallengeHeroBanner, {
+            challenge,
+            isAdmin: true,
+         })
+      );
+      expect(html).not.toContain('data-testid="hero-auto-team-button"');
+   });
+
+   it("hides the auto team creation button for non-admins", () => {
+      const html = renderToStaticMarkup(
+         createElement(ChallengeHeroBanner, {
+            challenge: { ...challenge, format: "TEAM_VS_TEAM" },
+         })
+      );
+      expect(html).not.toContain('data-testid="hero-auto-team-button"');
    });
 });

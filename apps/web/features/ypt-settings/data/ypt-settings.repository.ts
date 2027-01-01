@@ -317,6 +317,12 @@ export async function updateYptCronSettings(
                if (input.soloMinWeeklyHours !== undefined) {
                   data.soloMinWeeklyHours = input.soloMinWeeklyHours;
                }
+               if (input.wrappedDisclosureAt !== undefined) {
+                  data.wrappedDisclosureAt =
+                     input.wrappedDisclosureAt === null
+                        ? null
+                        : new Date(input.wrappedDisclosureAt);
+               }
 
                const saved = await tx.yptCronSettings.upsert({
                   where: { id: YPT_CRON_SETTINGS_ID },
@@ -403,6 +409,8 @@ function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
          return { enrollmentReminderLeadHours: null };
       case "soloMinWeeklyHours":
          return { soloMinWeeklyHours: null };
+      case "wrappedDisclosureAt":
+         return { wrappedDisclosureAt: null };
       default:
          throw new Error(`Unknown YPT setting field: ${String(field)}`);
    }

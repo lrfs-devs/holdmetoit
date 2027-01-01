@@ -144,6 +144,7 @@ export const updateYptSettingsSchema = z
          .max(168, "SOLOS minimum weekly hours cannot exceed 168 hours.")
          .nullable()
          .optional(),
+      wrappedDisclosureAt: z.iso.datetime().nullable().optional(),
    })
    .refine(
       (data) => {

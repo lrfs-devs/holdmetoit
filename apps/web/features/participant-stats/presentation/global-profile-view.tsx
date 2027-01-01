@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { WrappedArchive } from "@/features/yearly-wrapped/presentation/wrapped-archive";
+import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -18,7 +19,6 @@ import {
    Shield,
    Share2,
    Check,
-   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { buildUserProfileUrl } from "../domain/profile-url";
@@ -29,7 +29,9 @@ import type {
 import type { ParticipantStatsViewModel } from "../domain/participant-stats.types";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { EditUsernameDialog } from "@/features/auth/presentation/edit-username-dialog";
+import { FriendButton } from "@/features/friends/presentation/friend-button";
 import { ChallengeSnapshot } from "./challenge-snapshot";
+import { StudyActivityHeatmap } from "./study-activity-heatmap";
 import { EmptyState } from "@/components/state/empty-state";
 import { CockpitSkeleton } from "@/components/state/cockpit-skeleton";
 import { YptSettingsCard } from "@/features/ypt/presentation/ypt-settings-card";
@@ -54,10 +56,14 @@ export interface GlobalProfileViewProps {
    initialChallengeSnapshot?: ParticipantStatsViewModel | null;
    selectedChallengeId?: string;
    isAuthorizedHistory?: boolean;
+   wrappedEnabled?: boolean;
    isOwnProfile?: boolean;
    viewerRole?: string | null;
    initialYptId?: string | null;
    isGlobalLeaderboardEnabled?: boolean;
+   isPokemonEnabled?: boolean;
+   /** `friends_system_v1`. Off = legacy profile: no friend controls, no friends-only lock. */
+   isFriendsEnabled?: boolean;
 }
 
 export function GlobalProfileView({
@@ -65,10 +71,16 @@ export function GlobalProfileView({
    initialChallengeSnapshot = null,
    selectedChallengeId,
    isAuthorizedHistory = true,
+   wrappedEnabled = false,
    isOwnProfile = false,
    initialYptId,
    isGlobalLeaderboardEnabled = true,
+   isPokemonEnabled = false,
+   isFriendsEnabled = true,
 }: GlobalProfileViewProps) {
+   // With the friends flag off the overview is open again, as before friends existed.
+   const showFriendsLock = isFriendsEnabled && !isAuthorizedHistory;
+   const showFullOverview = isAuthorizedHistory || !isFriendsEnabled;
    const router = useRouter();
    const searchParams = useSearchParams();
 
@@ -101,50 +113,103 @@ export function GlobalProfileView({
       }
    };
 
-   // Active tab state
-   const [activeTab, setActiveTab] = useState<
-      "overview" | "history" | "settings"
-   >(() => {
-      const tabParam = searchParams?.get("tab");
-      if (tabParam === "history") return "history";
-      if (tabParam === "settings" && isOwnProfile) return "settings";
-      if (tabParam === "overview") return "overview";
-      if (selectedChallengeId) return "history";
-      return "overview";
-   });
+   // Next synchronizes useSearchParams with pushState and browser back/forward.
+   type Tab = "overview" | "history" | "settings" | "wrapped";
+   const tab = searchParams?.get("tab");
+   const canReplay = isOwnProfile && wrappedEnabled;
+   const activeTab: Tab =
+      tab === "wrapped" && canReplay
+         ? "wrapped"
+         : tab === "settings" && isOwnProfile
+           ? "settings"
+           : tab === "history" ||
+               (!tab &&
+                  selectedChallengeId &&
+                  searchParams?.get("challengeId") === selectedChallengeId)
+             ? "history"
+             : "overview";
 
    // Challenge selection and snapshot state
    const defaultChallengeId =
       selectedChallengeId || challengeHistory[0]?.challengeId || "";
 
-   const [currentChallengeId, setCurrentChallengeId] =
-      useState<string>(defaultChallengeId);
-   const [currentSnapshot, setCurrentSnapshot] =
-      useState<ParticipantStatsViewModel | null>(initialChallengeSnapshot);
-   const [isPending, startTransition] = useTransition();
-   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+   const requested = searchParams?.get("challengeId");
+   const [lastChallenge, setLastChallenge] = useState(defaultChallengeId);
+   const currentChallengeId =
+      challengeHistory.find((item) => item.challengeId === requested)
+         ?.challengeId ?? lastChallenge;
+   const [loaded, setLoaded] = useState<{
+      userId: string;
+      id: string;
+      data?: ParticipantStatsViewModel;
+      error?: string;
+   }>();
+   const fromServer = currentChallengeId === defaultChallengeId;
+   const match =
+      loaded?.userId === user.id && loaded.id === currentChallengeId
+         ? loaded
+         : undefined;
+   const isPending = Boolean(currentChallengeId && !fromServer && !match);
+   const currentSnapshot = fromServer ? initialChallengeSnapshot : match?.data;
+   const snapshotError = fromServer ? undefined : match?.error;
+   useEffect(() => {
+      if (activeTab !== "history" || !isAuthorizedHistory || !isPending) return;
+      let active = true;
+      const key = { userId: user.id, id: currentChallengeId };
+      const fallback = "Failed to load challenge snapshot.";
+      getChallengeSnapshotAction(user.id, currentChallengeId).then(
+         (res) => {
+            if (active)
+               setLoaded(
+                  res.success && res.data
+                     ? { ...key, data: res.data }
+                     : { ...key, error: res.message || fallback }
+               );
+         },
+         () => {
+            if (active) setLoaded({ ...key, error: fallback });
+         }
+      );
+      return () => {
+         active = false;
+      };
+   }, [activeTab, currentChallengeId, isAuthorizedHistory, isPending, user.id]);
+
+   const handleTabChange = (nextTab: Tab) => {
+      if (activeTab === "history") setLastChallenge(currentChallengeId);
+      if (nextTab === "settings" && !isOwnProfile) return;
+      if (nextTab === "wrapped" && !canReplay) return;
+
+      if (typeof window !== "undefined") {
+         const url = new URL(window.location.href);
+         if (nextTab === "overview") {
+            url.searchParams.delete("tab");
+            url.searchParams.delete("challengeId");
+            url.searchParams.delete("view");
+         } else {
+            url.searchParams.set("tab", nextTab);
+            if (nextTab === "history" && currentChallengeId) {
+               url.searchParams.set("challengeId", currentChallengeId);
+            } else if (nextTab !== "history") {
+               url.searchParams.delete("challengeId");
+               url.searchParams.delete("view");
+            }
+         }
+         window.history.pushState(
+            null,
+            "",
+            `${url.pathname}${url.search}${url.hash}`
+         );
+      }
+   };
 
    const handleChallengeChange = (newChallengeId: string) => {
-      setCurrentChallengeId(newChallengeId);
-      setSnapshotError(null);
-
-      // Update URL query param cleanly
-      const params = new URLSearchParams(searchParams?.toString() ?? "");
-      params.set("challengeId", newChallengeId);
-      params.set("tab", "history");
-      router.replace(`?${params.toString()}`, { scroll: false });
-
-      // Fetch snapshot via server action
-      startTransition(async () => {
-         const res = await getChallengeSnapshotAction(user.id, newChallengeId);
-         if (res.success && res.data) {
-            setCurrentSnapshot(res.data);
-         } else {
-            setSnapshotError(
-               res.message || "Failed to load challenge snapshot."
-            );
-         }
-      });
+      if (loaded?.error) setLoaded(undefined);
+      setLastChallenge(newChallengeId);
+      const url = new URL(window.location.href);
+      url.searchParams.set("challengeId", newChallengeId);
+      url.searchParams.set("tab", "history");
+      window.history.replaceState(null, "", url);
    };
 
    // Formatted join date
@@ -223,7 +288,19 @@ export function GlobalProfileView({
                </div>
 
                {/* Share Profile Action */}
-               <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end shrink-0">
+               <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-end shrink-0">
+                  {isFriendsEnabled &&
+                     (isOwnProfile ? (
+                        <Button asChild size="sm" variant="secondary">
+                           <Link href="/friends">Friends</Link>
+                        </Button>
+                     ) : (
+                        <FriendButton
+                           key={user.id}
+                           userId={user.id}
+                           name={user.displayName}
+                        />
+                     ))}
                   <Button
                      type="button"
                      variant="secondary"
@@ -249,10 +326,10 @@ export function GlobalProfileView({
          </div>
 
          {/* 2. Navigation Tabs */}
-         <div className="flex items-center gap-2 border-b border-border-default pb-2">
+         <div className="flex flex-wrap items-center gap-2 border-b border-border-default pb-2">
             <button
                type="button"
-               onClick={() => setActiveTab("overview")}
+               onClick={() => handleTabChange("overview")}
                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                   activeTab === "overview"
                      ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -266,7 +343,7 @@ export function GlobalProfileView({
 
             <button
                type="button"
-               onClick={() => setActiveTab("history")}
+               onClick={() => handleTabChange("history")}
                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                   activeTab === "history"
                      ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -283,10 +360,25 @@ export function GlobalProfileView({
                )}
             </button>
 
+            {canReplay && (
+               <button
+                  type="button"
+                  onClick={() => handleTabChange("wrapped")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                     activeTab === "wrapped"
+                        ? "bg-surface-elevated text-white border border-border-strong shadow-md"
+                        : "text-text-tertiary hover:text-text-secondary hover:bg-surface-nested/50"
+                  }`}
+                  data-testid="tab-wrapped"
+               >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Wrapped</span>
+               </button>
+            )}
             {isOwnProfile && (
                <button
                   type="button"
-                  onClick={() => setActiveTab("settings")}
+                  onClick={() => handleTabChange("settings")}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                      activeTab === "settings"
                         ? "bg-surface-elevated text-white border border-border-strong shadow-md"
@@ -301,9 +393,27 @@ export function GlobalProfileView({
          </div>
 
          {/* 3. TAB CONTENT */}
+         {activeTab === "wrapped" && canReplay && (
+            <WrappedArchive key={user.id} owner={user.id} />
+         )}
 
          {/* TAB 1: OVERVIEW */}
-         {activeTab === "overview" && (
+         {activeTab === "overview" && showFriendsLock && (
+            <div className="space-y-4" data-testid="overview-content">
+               <p className="text-sm text-text-secondary">
+                  Challenges completed:{" "}
+                  <strong className="text-white">
+                     {careerStats.challengesCompleted}
+                  </strong>
+               </p>
+               <EmptyState
+                  title="Only friends can see the rest"
+                  description="Study activity, career stats, the Pokémon collection and challenge results are visible to accepted friends and administrators."
+               />
+            </div>
+         )}
+
+         {activeTab === "overview" && showFullOverview && (
             <div className="space-y-8" data-testid="overview-content">
                {/* Global Career Overview Cards */}
                <div className="space-y-3">
@@ -386,21 +496,29 @@ export function GlobalProfileView({
                         </p>
                      </div>
 
-                     {/* Pokédex Collection */}
-                     <div className="rounded-2xl border border-border-default bg-surface-primary p-5 space-y-1.5 shadow-md">
-                        <span className="text-xs text-text-tertiary flex items-center gap-1.5">
-                           <Sparkles className="h-3.5 w-3.5 text-yellow-400" />
-                           Pokédex Collection
-                        </span>
-                        <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-white">
-                           {careerStats.pokedexCount} Pokémon
-                        </p>
-                        <p className="text-xs text-text-tertiary">
-                           Collected through daily study rewards
-                        </p>
-                     </div>
+                     {/* Pokédex Collection — gated behind pokemon feature flag */}
+                     {isPokemonEnabled && (
+                        <div
+                           className="rounded-2xl border border-border-default bg-surface-primary p-5 space-y-1.5 shadow-md"
+                           data-testid="pokedex-collection-card"
+                        >
+                           <span className="text-xs text-text-tertiary flex items-center gap-1.5">
+                              <Sparkles className="h-3.5 w-3.5 text-yellow-400" />
+                              Pokédex Collection
+                           </span>
+                           <p className="text-xl sm:text-2xl font-extrabold font-sans font-sans-tabular text-white">
+                              {careerStats.pokedexCount} Pokémon
+                           </p>
+                           <p className="text-xs text-text-tertiary">
+                              Collected through daily study rewards
+                           </p>
+                        </div>
+                     )}
                   </div>
                </div>
+
+               {/* GitHub-Style Daily Study Activity Heatmap */}
+               <StudyActivityHeatmap studyActivity={profile.studyActivity} />
 
                {/* Recent Challenge Spotlight / Call to Action */}
                {challengeHistory.length > 0 ? (
@@ -412,7 +530,7 @@ export function GlobalProfileView({
                         <Button
                            variant="outline"
                            size="sm"
-                           onClick={() => setActiveTab("history")}
+                           onClick={() => handleTabChange("history")}
                            className="text-xs rounded-xl"
                         >
                            Browse Full History
@@ -468,7 +586,7 @@ export function GlobalProfileView({
                {!isAuthorizedHistory ? (
                   <EmptyState
                      title="Private Challenge History"
-                     description="Detailed challenge performance, targets, and day-by-day study history are only visible to accepted friends and administrators."
+                     description="Detailed challenge performance, targets, and challenge-specific daily study logs are only visible to accepted friends and administrators."
                   />
                ) : challengeHistory.length === 0 ? (
                   <EmptyState
@@ -484,28 +602,6 @@ export function GlobalProfileView({
                   />
                ) : (
                   <div className="space-y-6">
-                     {currentChallengeId && (
-                        <div className="flex items-center justify-between">
-                           <Link
-                              href={
-                                 searchParams?.get("view")
-                                    ? `/challenge/${currentChallengeId}?tab=leaderboard&view=${encodeURIComponent(searchParams.get("view")!)}`
-                                    : `/challenge/${currentChallengeId}?tab=leaderboard`
-                              }
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-tertiary hover:text-white transition-colors"
-                              data-testid="back-to-challenge-link"
-                           >
-                              <ArrowLeft className="h-3.5 w-3.5" />
-                              <span>
-                                 Back to{" "}
-                                 {currentSnapshot?.profile.challengeTitle
-                                    ? `${currentSnapshot.profile.challengeTitle} Leaderboard`
-                                    : "Challenge Leaderboard"}
-                              </span>
-                           </Link>
-                        </div>
-                     )}
-
                      {/* Selector Bar */}
                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-border-default bg-surface-primary">
                         <div className="min-w-0">
@@ -552,7 +648,14 @@ export function GlobalProfileView({
                         <CockpitSkeleton />
                      ) : snapshotError ? (
                         <div className="rounded-2xl border border-feedback-error/30 bg-feedback-error-bg/30 p-6 text-center text-xs text-feedback-error-text">
-                           {snapshotError}
+                           <p role="alert">{snapshotError}</p>
+                           <button
+                              type="button"
+                              className="mt-2 min-h-11 px-4 font-semibold underline underline-offset-4"
+                              onClick={() => setLoaded(undefined)}
+                           >
+                              Retry snapshot
+                           </button>
                         </div>
                      ) : currentSnapshot ? (
                         <ChallengeSnapshot

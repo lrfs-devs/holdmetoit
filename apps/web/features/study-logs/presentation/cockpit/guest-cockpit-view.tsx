@@ -34,6 +34,8 @@ import { DashboardWrapped } from "@/features/wrapped/presentation/dashboard-wrap
 import type { PendingPlatformFeedback } from "@/features/platform-feedback/domain/platform-feedback.types";
 
 export interface GuestCockpitViewProps {
+   utcDateKey: string;
+   formattedDate: string;
    displayName?: string;
    upcomingChallenge?: {
       id: string;
@@ -67,6 +69,8 @@ export interface GuestCockpitViewProps {
  * and an interactive local guest task sandbox.
  */
 export function GuestCockpitView({
+   utcDateKey,
+   formattedDate,
    displayName = "Guest",
    upcomingChallenge,
    wrappedChallenge,
@@ -86,13 +90,6 @@ export function GuestCockpitView({
          );
       }
    };
-
-   const formattedDate = new Date().toLocaleDateString("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-   });
 
    return (
       <div
@@ -465,6 +462,7 @@ export function GuestCockpitView({
             {/* Render Task Section */}
             {taskSection ?? (
                <CockpitTasksSection
+                  utcDateKey={utcDateKey}
                   isLoggedIn={false}
                   userId={null}
                   userTasks={null}

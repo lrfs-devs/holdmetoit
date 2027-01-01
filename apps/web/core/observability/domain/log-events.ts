@@ -26,9 +26,12 @@ export const logEvents = {
    challengeParticipantRemoved: "challenge.participant_removed",
    challengeParticipantWithdrew: "challenge.participant_withdrew",
    challengeParticipantReassigned: "challenge.participant_reassigned",
+   challengeTeamsReset: "challenge.teams_reset",
    challengeTargetOverridden: "challenge.target_overridden",
    challengeImageUploaded: "challenge.image_uploaded",
    challengeImageDiscarded: "challenge.image_discarded",
+   autoTeamPresetsRequested: "challenge.auto_team_presets_requested",
+   autoTeamPresetApplied: "challenge.auto_team_preset_applied",
 
    studyLogAdded: "study_log.added",
    studyLogOverride: "study_log.override",
@@ -57,6 +60,9 @@ export const logEvents = {
    feedbackAttachmentConfirmed: "feedback.attachment_confirmed",
    feedbackAttachmentRejected: "feedback.attachment_rejected",
    feedbackAttachmentDiscarded: "feedback.attachment_discarded",
+   feedbackAttachmentOrphansSwept: "feedback.attachment_orphans_swept",
+   feedbackAttachmentSweepCursorFailed:
+      "feedback.attachment_sweep_cursor_failed",
    feedbackGitHubIssueCreated: "feedback.github_issue_created",
    feedbackGitHubDispatchFailed: "feedback.github_dispatch_failed",
    feedbackGitHubDispatchSkipped: "feedback.github_dispatch_skipped",
@@ -64,6 +70,10 @@ export const logEvents = {
    feedbackJiraIssueCreated: "feedback.jira_issue_created",
    feedbackJiraDispatchFailed: "feedback.jira_dispatch_failed",
    feedbackJiraDispatchSkipped: "feedback.jira_dispatch_skipped",
+
+   friendNotificationSkipped: "friends.notification_skipped",
+   friendNotificationFailed: "friends.notification_failed",
+   friendNotificationTimedOut: "friends.notification_timed_out",
 
    storageUploadFailed: "storage.upload_failed",
    storageCleanupSkipped: "storage.cleanup_skipped",

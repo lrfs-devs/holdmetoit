@@ -47,8 +47,15 @@ export interface GlobalUserProfileIdentity {
    sickModeLastDeactivatedAt?: string | null;
 }
 
+export interface StudyActivityDay {
+   date: string;
+   durationSeconds: number;
+   isLeave?: boolean;
+}
+
 export interface GlobalUserProfile {
    user: GlobalUserProfileIdentity;
    careerStats: GlobalCareerStats;
    challengeHistory: ParticipatedChallengeItem[];
+   studyActivity?: StudyActivityDay[];
 }

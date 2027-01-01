@@ -9,6 +9,7 @@ import {
 import type {
    GlobalUserProfile,
    ParticipatedChallengeItem,
+   StudyActivityDay,
 } from "../domain/global-profile.types";
 import {
    getChallengeParticipantStats,
@@ -153,22 +154,57 @@ export async function getGlobalUserProfile(
       }
    }
 
-   // 4. Compute lifetime study hours and distinct study dates for streak math
+   // 4. Compute lifetime study hours, distinct study dates for streak math, and daily activity map
    let lifetimeStudySeconds = 0;
    const activeStudyDateStrings: string[] = [];
+   const dailyActivityMap = new Map<
+      string,
+      { durationSeconds: number; isLeave: boolean }
+   >();
 
    for (const p of participations) {
       for (const log of p.dailyStudyLogs) {
-         lifetimeStudySeconds += log.durationSeconds || 0;
-         if (log.durationSeconds > 0 && !log.isLeave) {
-            const dateStr =
-               log.logDate instanceof Date
-                  ? toUtcDateKey(log.logDate)
-                  : String(log.logDate).slice(0, 10);
+         const duration = log.durationSeconds || 0;
+         lifetimeStudySeconds += duration;
+
+         const dateStr =
+            log.logDate instanceof Date
+               ? toUtcDateKey(log.logDate)
+               : String(log.logDate).slice(0, 10);
+
+         const studyContribution = !log.isLeave ? duration : 0;
+         if (studyContribution > 0) {
             activeStudyDateStrings.push(dateStr);
+         }
+
+         if (studyContribution > 0 || log.isLeave) {
+            const existing = dailyActivityMap.get(dateStr);
+            if (existing) {
+               dailyActivityMap.set(dateStr, {
+                  durationSeconds: existing.durationSeconds + studyContribution,
+                  isLeave: existing.isLeave || Boolean(log.isLeave),
+               });
+            } else {
+               dailyActivityMap.set(dateStr, {
+                  durationSeconds: studyContribution,
+                  isLeave: Boolean(log.isLeave),
+               });
+            }
          }
       }
    }
+
+   const studyActivity: StudyActivityDay[] = Array.from(
+      dailyActivityMap.entries()
+   )
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, info]) => ({
+         date,
+         durationSeconds: info.durationSeconds,
+         ...(info.isLeave && info.durationSeconds === 0
+            ? { isLeave: true }
+            : {}),
+      }));
 
    const { currentStreak, longestStreak, totalActiveStudyDays } =
       calculateStudyStreaks(activeStudyDateStrings);
@@ -262,6 +298,7 @@ export async function getGlobalUserProfile(
          pokedexCount,
       },
       challengeHistory,
+      studyActivity,
    };
 }
 

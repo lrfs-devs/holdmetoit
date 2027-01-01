@@ -100,7 +100,7 @@ export function ChallengeView({
 
    return (
       <div className="space-y-8 max-w-6xl mx-auto">
-         <ChallengeHeroBanner challenge={challenge} />
+         <ChallengeHeroBanner challenge={challenge} isAdmin={isAdmin} />
 
          <div className="flex items-center justify-center w-full overflow-hidden">
             <div className="flex items-center gap-1 sm:gap-1.5 rounded-xl border border-border-strong bg-surface-nested p-1 sm:p-1.5 shadow-md max-w-full overflow-x-auto">

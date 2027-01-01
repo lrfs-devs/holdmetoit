@@ -63,6 +63,7 @@ export default async function RootLayout({
       FEATURE_FLAG_KEYS.globalLeaderboard,
       FEATURE_FLAG_KEYS.logrocket,
       FEATURE_FLAG_KEYS.platformForm,
+      FEATURE_FLAG_KEYS.friends,
    ]);
 
    const rawRevisions = getLatestChangelogRevisions();
@@ -96,6 +97,7 @@ export default async function RootLayout({
                      isActualAdmin={isActualAdmin}
                      isPreviewActive={isPreviewActive}
                      showPokemonNav={flags[FEATURE_FLAG_KEYS.pokemon]}
+                     showFriendsNav={flags[FEATURE_FLAG_KEYS.friends]}
                      showLeaderboardNav={
                         flags[FEATURE_FLAG_KEYS.globalLeaderboard]
                      }

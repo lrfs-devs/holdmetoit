@@ -78,14 +78,10 @@ describe("profile-embed", () => {
    });
 
    describe("buildProfileEmbedDescription", () => {
-      it("includes study time, streak, and challenges while omitting trophies and tasks", () => {
-         const description = buildProfileEmbedDescription(mockProfile);
-         expect(description).toContain("⏱️ 42h study");
-         expect(description).toContain("🔥 5-day streak");
-         expect(description).toContain("⚔️ 2/3 challenges");
-         expect(description).not.toContain("🏆");
-         expect(description).not.toContain("tasks");
-         expect(description).not.toContain("Recruit");
+      it("includes only public fields, never study time or streak", () => {
+         expect(buildProfileEmbedDescription(mockProfile)).toBe(
+            "⚔️ 2 challenges completed"
+         );
       });
    });
 
@@ -95,28 +91,15 @@ describe("profile-embed", () => {
             mockProfile,
             "https://holdmetoit.vercel.app/@alice_s"
          );
-         expect(embed.title).toBe("@alice_s — Profile & Career Stats");
+         expect(embed.title).toBe("@alice_s — Profile");
          expect(embed.url).toBe("https://holdmetoit.vercel.app/@alice_s");
          expect(embed.color).toBe(0xf59e0b);
          expect(embed.thumbnail).toEqual({
             url: "https://example.com/avatar.png",
          });
-         expect(embed.fields).toHaveLength(3);
-         expect(embed.fields.map((f) => f.name)).not.toContain(
-            "🏆 Trophy Rank"
-         );
-         expect(embed.fields.map((f) => f.name)).not.toContain("✅ Tasks Done");
-         expect(embed.fields.map((f) => f.name)).not.toContain("🎮 Pokedex");
-         expect(embed.fields[0]).toEqual({
-            name: "⏱️ Lifetime Study",
-            value: "42h",
-            inline: true,
-         });
-         expect(embed.fields[1]).toEqual({
-            name: "🔥 Active Streak",
-            value: "5 days",
-            inline: true,
-         });
+         expect(embed.fields).toEqual([
+            { name: "⚔️ Challenges Completed", value: "2", inline: true },
+         ]);
       });
    });
 });

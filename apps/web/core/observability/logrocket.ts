@@ -46,6 +46,26 @@ export function initLogRocket(): void {
 
    LogRocket.init(LOGROCKET_APP_ID, {
       release: LOGROCKET_RELEASE,
+      dom: { hideSelectors: ["[data-yearly-wrapped]"] },
+      network: {
+         // Next server actions share page URLs. Never record private Flight payloads.
+         requestSanitizer(request) {
+            return Object.keys(request.headers).some(
+               (key) => key.toLowerCase() === "next-action"
+            )
+               ? null
+               : request;
+         },
+         responseSanitizer(response) {
+            return Object.entries(response.headers).some(
+               ([key, value]) =>
+                  key.toLowerCase() === "content-type" &&
+                  value?.toLowerCase().includes("text/x-component")
+            )
+               ? null
+               : response;
+         },
+      },
    });
    setupLogRocketReact();
    initialized = true;

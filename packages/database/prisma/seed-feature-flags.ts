@@ -9,6 +9,17 @@ import { RolloutMode, UserRole, type PrismaClient } from "@prisma/client";
  */
 export const SYSTEM_FEATURE_FLAGS = [
    {
+      key: "christmas_home_v1",
+      name: "Christmas Home",
+      description:
+         "Show evergreen sprigs, lights and continuous snowfall on Home only.",
+   },
+   {
+      key: "yearly_wrapped_v1",
+      name: "Yearly Wrapped",
+      description: "Gates private yearly playback, downloads and promotion.",
+   },
+   {
       key: "pokemon_system_v1",
       name: "Pokémon System",
       description:
@@ -36,6 +47,12 @@ export const SYSTEM_FEATURE_FLAGS = [
       name: "Platform Feedback Forms",
       description:
          "Gates the admin feedback builder, the user feedback popup, and response collection.",
+   },
+   {
+      key: "friends_system_v1",
+      name: "Friends System",
+      description:
+         "Gates /friends, the header Friends link, the Add Friend button, all friend-request actions and DMs, and the friends-only profile privacy rules.",
    },
 ] as const;
 

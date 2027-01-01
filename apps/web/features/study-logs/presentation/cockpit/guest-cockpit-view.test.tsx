@@ -75,10 +75,15 @@ vi.mock("./cockpit-tasks-section", async (importOriginal) => {
    };
 });
 
+const dateProps = { formattedDate: "Dec 25, 2026", utcDateKey: "2026-12-25" };
+
 describe("GuestCockpitView", () => {
    it("renders the guest greeting and hero banner with Discord CTA and navigation links", () => {
       const html = renderToStaticMarkup(
-         createElement(GuestCockpitView, { displayName: "StudyWarrior" })
+         createElement(GuestCockpitView, {
+            ...dateProps,
+            displayName: "StudyWarrior",
+         })
       );
 
       // Greeting
@@ -96,7 +101,9 @@ describe("GuestCockpitView", () => {
    });
 
    it("renders the 2-column bento preview row with simulated progress and telemetry matrix", () => {
-      const html = renderToStaticMarkup(createElement(GuestCockpitView, {}));
+      const html = renderToStaticMarkup(
+         createElement(GuestCockpitView, dateProps)
+      );
 
       // Left telemetry card
       expect(html).toContain("Weekly Commitment Progress");
@@ -136,7 +143,10 @@ describe("GuestCockpitView", () => {
       };
 
       const html = renderToStaticMarkup(
-         createElement(GuestCockpitView, { upcomingChallenge: mockChallenge })
+         createElement(GuestCockpitView, {
+            ...dateProps,
+            upcomingChallenge: mockChallenge,
+         })
       );
 
       expect(html).toContain("November Bees vs Butterflies Duel");
@@ -149,7 +159,10 @@ describe("GuestCockpitView", () => {
 
    it("renders the fallback arena card when no challenge is active", () => {
       const html = renderToStaticMarkup(
-         createElement(GuestCockpitView, { upcomingChallenge: null })
+         createElement(GuestCockpitView, {
+            ...dateProps,
+            upcomingChallenge: null,
+         })
       );
 
       expect(html).toContain("Join Competitive Weekly Battles");
@@ -158,7 +171,9 @@ describe("GuestCockpitView", () => {
    });
 
    it("renders the 3 planned features ecosystem strip cards at the bottom of the page", () => {
-      const html = renderToStaticMarkup(createElement(GuestCockpitView, {}));
+      const html = renderToStaticMarkup(
+         createElement(GuestCockpitView, dateProps)
+      );
 
       // Planned features header & badges
       expect(html).toContain("Planned Features");
@@ -188,7 +203,9 @@ describe("GuestCockpitView", () => {
    });
 
    it("renders the guest sandbox banner and starter chips", () => {
-      const html = renderToStaticMarkup(createElement(GuestCockpitView, {}));
+      const html = renderToStaticMarkup(
+         createElement(GuestCockpitView, dateProps)
+      );
 
       expect(html).toContain("Local Guest Sandbox");
       expect(html).toContain("Browser-local storage · Offline-first");
@@ -203,7 +220,7 @@ describe("GuestCockpitView", () => {
       const eventListener = vi.fn();
       window.addEventListener(LOAD_SAMPLE_TASK_EVENT, eventListener);
 
-      render(createElement(GuestCockpitView, {}));
+      render(createElement(GuestCockpitView, dateProps));
 
       const sampleChip = screen.getByText("Complete 2h Deep Work block");
       fireEvent.click(sampleChip);
@@ -220,6 +237,7 @@ describe("GuestCockpitView", () => {
    it("renders DashboardWrapped if wrappedChallenge is provided", () => {
       const html = renderToStaticMarkup(
          createElement(GuestCockpitView, {
+            ...dateProps,
             wrappedChallenge: { id: "wrapped-1" } as any,
          })
       );

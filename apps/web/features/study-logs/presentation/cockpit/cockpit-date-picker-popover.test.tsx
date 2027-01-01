@@ -36,6 +36,24 @@ describe("CockpitDatePickerPopover", () => {
       expect(screen.getByText("Oct 19 – 25")).toBeTruthy();
    });
 
+   it.each(["daily", "weekly"] as const)(
+      "keeps the %s New Year range compact with both years accessible",
+      (mode) => {
+         render(
+            <CockpitDatePickerPopover
+               {...defaultProps}
+               mode={mode}
+               selectedDateKey="2026-12-28"
+               weekRangeLabel="Dec 28, 2026 – Jan 3, 2027"
+            />
+         );
+         const trigger = screen.getByRole("button", {
+            name: /Dec 28, 2026 – Jan 3, 2027/,
+         });
+         expect(trigger.textContent).toBe("Dec 28 – Jan 3");
+      }
+   );
+
    it("opens popover with month header and days when clicked", () => {
       render(<CockpitDatePickerPopover {...defaultProps} />);
 

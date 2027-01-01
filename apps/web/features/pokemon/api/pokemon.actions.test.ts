@@ -130,6 +130,110 @@ describe("Pokemon Server Actions", () => {
          );
       });
 
+      describe("authorization never depends on the client-supplied scope", () => {
+         const emptyPage = { species: [], totalCount: 0 };
+
+         const queryArgs = (n: number) => {
+            const call = vi.mocked(catalogueRepo.listPokemonSpecies).mock.calls[
+               n
+            ];
+            const args = call?.[0];
+            if (!args) throw new Error(`listPokemonSpecies call ${n} missing`);
+            return args;
+         };
+
+         beforeEach(() => {
+            vi.mocked(catalogueRepo.listPokemonSpecies).mockResolvedValue(
+               emptyPage
+            );
+         });
+
+         it.each([
+            ["catalogue", { scope: "catalogue" as const }],
+            ["the default scope", {}],
+            ["collection", { scope: "collection" as const }],
+         ])("always resolves the session (%s)", async (_label, input) => {
+            vi.mocked(coreAuth.auth).mockResolvedValue({
+               user: { id: "user_xyz" },
+            } as any);
+
+            await getPokemonCatalogueAction(input);
+
+            expect(coreAuth.auth).toHaveBeenCalledTimes(1);
+         });
+
+         it("serves the public catalogue to guests, unfiltered", async () => {
+            vi.mocked(coreAuth.auth).mockResolvedValue(null as any);
+
+            const res = await getPokemonCatalogueAction({ scope: "catalogue" });
+
+            expect(res.ok).toBe(true);
+            expect(queryArgs(0).ownedByUserId).toBeUndefined();
+         });
+
+         it("does not filter the public catalogue to a signed-in user's own species", async () => {
+            vi.mocked(coreAuth.auth).mockResolvedValue({
+               user: { id: "user_xyz" },
+            } as any);
+
+            await getPokemonCatalogueAction({ scope: "catalogue" });
+            await getPokemonCatalogueAction({});
+
+            expect(catalogueRepo.listPokemonSpecies).toHaveBeenCalledTimes(2);
+            expect(queryArgs(0).ownedByUserId).toBeUndefined();
+            expect(queryArgs(1).ownedByUserId).toBeUndefined();
+         });
+
+         it("rejects guests on the collection scope without querying", async () => {
+            vi.mocked(coreAuth.auth).mockResolvedValue(null as any);
+
+            for (const session of [
+               null,
+               {},
+               { user: {} },
+               { user: { id: "" } },
+            ]) {
+               vi.mocked(coreAuth.auth).mockResolvedValue(session as any);
+
+               const res = await getPokemonCatalogueAction({
+                  scope: "collection",
+               });
+
+               expect(res).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
+            }
+            expect(catalogueRepo.listPokemonSpecies).not.toHaveBeenCalled();
+         });
+
+         it("always filters the collection to the SESSION user, never a client-supplied id", async () => {
+            vi.mocked(coreAuth.auth).mockResolvedValue({
+               user: { id: "user_session" },
+            } as any);
+
+            await getPokemonCatalogueAction({
+               scope: "collection",
+               ownedByUserId: "user_victim",
+               userId: "user_victim",
+            } as any);
+
+            expect(catalogueRepo.listPokemonSpecies).toHaveBeenCalledTimes(1);
+            expect(queryArgs(0).ownedByUserId).toBe("user_session");
+            expect(JSON.stringify(queryArgs(0))).not.toContain("user_victim");
+         });
+
+         it("rejects an unknown scope instead of falling through to another view", async () => {
+            vi.mocked(coreAuth.auth).mockResolvedValue({
+               user: { id: "user_xyz" },
+            } as any);
+
+            const res = await getPokemonCatalogueAction({
+               scope: "everyone" as any,
+            });
+
+            expect(res).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+            expect(catalogueRepo.listPokemonSpecies).not.toHaveBeenCalled();
+         });
+      });
+
       it("rejects invalid filter parameters", async () => {
          const res = await getPokemonCatalogueAction({
             sortBy: "invalid_sort" as any,

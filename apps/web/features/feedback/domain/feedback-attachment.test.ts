@@ -4,8 +4,16 @@ import {
    FEEDBACK_VIDEO_MAX_BYTES,
    buildFeedbackAttachmentObjectPath,
    extractFeedbackAttachmentObjectPath,
+   FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES,
+   FEEDBACK_ORPHAN_MIN_AGE_MINUTES,
+   isWithinFeedbackAttachmentLinkWindow,
+   nextSweepOffset,
+   normalizeContentType,
+   parseSweepCursor,
+   serializeSweepCursor,
    parseFeedbackAttachmentPath,
    resolveFeedbackAttachmentKind,
+   selectOrphanCandidates,
    sniffFeedbackAttachmentExt,
    validateFeedbackAttachmentMeta,
 } from "./feedback-attachment";
@@ -176,5 +184,144 @@ describe("extractFeedbackAttachmentObjectPath", () => {
       "https://abc.supabase.co.evil.com/storage/v1/object/public/holdmetoit-bucket/feedback-attachments/abc.png",
    ])("rejects unmanaged url %s", (url) => {
       expect(extractFeedbackAttachmentObjectPath(url, config)).toBeNull();
+   });
+});
+
+describe("normalizeContentType", () => {
+   it("lowercases and strips parameters", () => {
+      expect(normalizeContentType("Image/PNG; charset=binary")).toBe(
+         "image/png"
+      );
+      expect(normalizeContentType("video/mp4")).toBe("video/mp4");
+   });
+
+   it("returns null for empty values", () => {
+      expect(normalizeContentType(null)).toBeNull();
+      expect(normalizeContentType(undefined)).toBeNull();
+      expect(normalizeContentType("")).toBeNull();
+      expect(normalizeContentType(" ; charset=utf-8")).toBeNull();
+   });
+});
+
+describe("selectOrphanCandidates", () => {
+   const now = new Date("2026-12-09T12:00:00.000Z");
+   const minutesAgo = (minutes: number) =>
+      new Date(now.getTime() - minutes * 60_000).toISOString();
+
+   it("selects only managed files older than the threshold", () => {
+      const result = selectOrphanCandidates(
+         [
+            { name: "old.png", createdAt: minutesAgo(200) },
+            { name: "fresh.png", createdAt: minutesAgo(5) },
+            { name: "edge.mp4", createdAt: minutesAgo(120) },
+         ],
+         "/feedback-attachments/",
+         now,
+         120
+      );
+      expect(result).toEqual([
+         "feedback-attachments/old.png",
+         "feedback-attachments/edge.mp4",
+      ]);
+   });
+
+   it("never selects unmanaged names or unknown/invalid timestamps", () => {
+      const result = selectOrphanCandidates(
+         [
+            { name: "notes.txt", createdAt: minutesAgo(999) },
+            { name: "../escape.png", createdAt: minutesAgo(999) },
+            { name: "nodate.png", createdAt: null },
+            { name: "garbage.png", createdAt: "not-a-date" },
+            { name: "future.png", createdAt: minutesAgo(-30) },
+         ],
+         folder,
+         now,
+         120
+      );
+      expect(result).toEqual([]);
+   });
+});
+
+describe("feedback attachment lifecycle windows", () => {
+   const now = new Date("2026-12-09T12:00:00.000Z");
+   const minutesAgo = (minutes: number) =>
+      new Date(now.getTime() - minutes * 60_000).toISOString();
+
+   it("keeps the link window strictly shorter than the sweep age", () => {
+      // Submission and the orphan sweep must never act on the same object.
+      expect(FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES).toBeLessThan(
+         FEEDBACK_ORPHAN_MIN_AGE_MINUTES
+      );
+      expect(
+         FEEDBACK_ORPHAN_MIN_AGE_MINUTES -
+            FEEDBACK_ATTACHMENT_LINK_MAX_AGE_MINUTES
+      ).toBeGreaterThanOrEqual(30);
+   });
+
+   it("allows linking only while the upload is young enough", () => {
+      expect(isWithinFeedbackAttachmentLinkWindow(minutesAgo(5), now)).toBe(
+         true
+      );
+      expect(isWithinFeedbackAttachmentLinkWindow(minutesAgo(60), now)).toBe(
+         true
+      );
+      expect(isWithinFeedbackAttachmentLinkWindow(minutesAgo(61), now)).toBe(
+         false
+      );
+   });
+
+   it("fails closed on unknown or invalid creation times", () => {
+      expect(isWithinFeedbackAttachmentLinkWindow(null, now)).toBe(false);
+      expect(isWithinFeedbackAttachmentLinkWindow(undefined, now)).toBe(false);
+      expect(isWithinFeedbackAttachmentLinkWindow("nope", now)).toBe(false);
+   });
+
+   it("tolerates small clock skew (creation slightly in the future)", () => {
+      expect(isWithinFeedbackAttachmentLinkWindow(minutesAgo(-2), now)).toBe(
+         true
+      );
+   });
+});
+
+describe("sweep cursor", () => {
+   it("round-trips a stored offset", () => {
+      expect(parseSweepCursor(serializeSweepCursor(2000))).toBe(2000);
+   });
+
+   it("falls back to 0 for missing or invalid values", () => {
+      expect(parseSweepCursor(null)).toBe(0);
+      expect(parseSweepCursor("")).toBe(0);
+      expect(parseSweepCursor("nope")).toBe(0);
+      expect(parseSweepCursor('{"offset":-5}')).toBe(0);
+      expect(parseSweepCursor('{"offset":1.5}')).toBe(0);
+      expect(parseSweepCursor('{"offset":"7"}')).toBe(0);
+      expect(parseSweepCursor("[]")).toBe(0);
+   });
+
+   it("advances past retained entries and wraps at the end", () => {
+      expect(
+         nextSweepOffset({
+            startOffset: 0,
+            entriesRead: 2000,
+            deleted: 0,
+            reachedEnd: false,
+         })
+      ).toBe(2000);
+      expect(
+         nextSweepOffset({
+            startOffset: 2000,
+            entriesRead: 2000,
+            deleted: 15,
+            reachedEnd: false,
+         })
+      ).toBe(3985);
+      expect(
+         nextSweepOffset({
+            startOffset: 4000,
+            entriesRead: 300,
+            deleted: 4,
+            reachedEnd: true,
+         })
+      ).toBe(0);
    });
 });

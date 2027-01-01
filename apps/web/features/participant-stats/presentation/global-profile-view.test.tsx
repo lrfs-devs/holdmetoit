@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getChallengeSnapshotAction } from "../api/global-profile.actions";
 import { GlobalProfileView } from "./global-profile-view";
 import type { GlobalUserProfile } from "../domain/global-profile.types";
 
@@ -44,6 +47,10 @@ vi.mock("next/navigation", () => ({
    useSearchParams: () => mockSearchParams,
 }));
 
+vi.mock("@/features/friends/presentation/friend-button", () => ({
+   FriendButton: () => <span data-testid="friend-button-stub" />,
+}));
+
 vi.mock("../api/global-profile.actions", () => ({
    getChallengeSnapshotAction: vi.fn(),
 }));
@@ -67,6 +74,10 @@ vi.mock("@/features/preferences/presentation/audio-settings-card", () => ({
 }));
 
 describe("GlobalProfileView", () => {
+   afterEach(() => {
+      cleanup();
+   });
+
    const mockProfile: GlobalUserProfile = {
       user: {
          id: "user_alice",
@@ -172,7 +183,7 @@ describe("GlobalProfileView", () => {
       expect(htmlNonOwner).not.toContain("edit-username-trigger");
    });
 
-   it("renders all 6 global career overview statistics cards", () => {
+   it("renders all 5 core career cards by default and hides Pokédex card when pokemon flag is disabled", () => {
       const html = renderToStaticMarkup(
          <GlobalProfileView profile={mockProfile} />
       );
@@ -189,8 +200,32 @@ describe("GlobalProfileView", () => {
       expect(html).toContain("2 challenges completed");
       expect(html).toContain("Tasks Completed");
       expect(html).toContain("48");
+      expect(html).not.toContain('data-testid="pokedex-collection-card"');
+      expect(html).not.toContain("Pokédex Collection");
+   });
+
+   it("renders Pokédex Collection card when pokemon feature flag is enabled", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isPokemonEnabled={true} />
+      );
+
+      expect(html).toContain('data-testid="pokedex-collection-card"');
       expect(html).toContain("Pokédex Collection");
       expect(html).toContain("19 Pokémon");
+   });
+
+   it("renders the Study Activity heatmap on the Overview tab", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView
+            profile={{
+               ...mockProfile,
+               studyActivity: [{ date: "2026-12-10", durationSeconds: 14400 }],
+            }}
+         />
+      );
+
+      expect(html).toContain('data-testid="overview-content"');
+      expect(html).toContain('data-testid="study-activity-heatmap"');
    });
 
    it("renders Settings tab for profile owner and omits sync avatar button", () => {
@@ -228,8 +263,68 @@ describe("GlobalProfileView", () => {
          <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
       );
 
-      // In overview tab, career cards are still visible
-      expect(html).toContain("Lifetime Career Statistics");
+      // Only the public surface remains (#145)
+      expect(html).toContain("Only friends can see the rest");
+      expect(html).toContain("Challenges completed");
+      expect(html).not.toContain("Lifetime Career Statistics");
+      expect(html).not.toContain("Latest Challenge Participation");
+   });
+
+   describe("friends feature flag", () => {
+      it("shows the friend button on other profiles and the Friends link on your own", () => {
+         const other = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} />
+         );
+         const own = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} isOwnProfile />
+         );
+
+         expect(other).toContain('data-testid="friend-button-stub"');
+         expect(own).toContain('href="/friends"');
+      });
+
+      it("hides every friend control when the flag is off", () => {
+         const other = renderToStaticMarkup(
+            <GlobalProfileView profile={mockProfile} isFriendsEnabled={false} />
+         );
+         const own = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isOwnProfile
+               isFriendsEnabled={false}
+            />
+         );
+
+         expect(other).not.toContain('data-testid="friend-button-stub"');
+         expect(own).not.toContain('href="/friends"');
+      });
+
+      it("flag off: shows the full overview to non-authorized viewers instead of the friends lock", () => {
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isAuthorizedHistory={false}
+               isFriendsEnabled={false}
+            />
+         );
+
+         expect(html).not.toContain("Only friends can see the rest");
+         expect(html).toContain('data-testid="overview-content"');
+         // Core career cards are visible again, as before friends existed.
+         expect(html).toContain("Lifetime Study");
+      });
+
+      it("flag on: non-authorized viewers still get the friends lock", () => {
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isAuthorizedHistory={false}
+               isFriendsEnabled
+            />
+         );
+
+         expect(html).toContain("Only friends can see the rest");
+      });
    });
 
    it("renders Share Profile button in header card", () => {
@@ -241,7 +336,17 @@ describe("GlobalProfileView", () => {
       expect(html).toContain("Share Profile");
    });
 
-   it("defaults to history tab and renders back-to-challenge link when selectedChallengeId is provided", () => {
+   it("defaults to overview tab when no tab or selectedChallengeId is provided", () => {
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} />
+      );
+
+      expect(html).toContain('data-testid="overview-content"');
+      expect(html).not.toContain('data-testid="history-content"');
+   });
+
+   it("opens history tab when selectedChallengeId is provided and does not render back-to-challenge link", () => {
+      mockSearchParams = new URLSearchParams("challengeId=chal_recent");
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -250,12 +355,12 @@ describe("GlobalProfileView", () => {
       );
 
       expect(html).toContain('data-testid="history-content"');
-      expect(html).toContain('data-testid="back-to-challenge-link"');
-      expect(html).toContain('href="/challenge/chal_recent?tab=leaderboard"');
+      expect(html).not.toContain('data-testid="back-to-challenge-link"');
+      expect(html).not.toContain("Leaderboard");
    });
 
-   it("preserves view searchParam in back-to-challenge link when present", () => {
-      mockSearchParams = new URLSearchParams("view=team");
+   it("does not render back-to-challenge link when tab=history query param is used", () => {
+      mockSearchParams = new URLSearchParams("tab=history&view=team");
       const html = renderToStaticMarkup(
          <GlobalProfileView
             profile={mockProfile}
@@ -263,9 +368,101 @@ describe("GlobalProfileView", () => {
          />
       );
 
-      expect(html).toContain(
-         'href="/challenge/chal_recent?tab=leaderboard&amp;view=team"'
+      expect(html).toContain('data-testid="history-content"');
+      expect(html).not.toContain('data-testid="back-to-challenge-link"');
+      mockSearchParams = new URLSearchParams();
+   });
+
+   it.each([
+      [true, true, true],
+      [false, true, false],
+      [true, false, false],
+   ])(
+      "gates direct archive for ownership %s and flag %s",
+      (own, enabled, visible) => {
+         mockSearchParams = new URLSearchParams("tab=wrapped");
+         const html = renderToStaticMarkup(
+            <GlobalProfileView
+               profile={mockProfile}
+               isOwnProfile={own}
+               wrappedEnabled={enabled}
+            />
+         );
+         expect(html.includes("Wrapped archive")).toBe(visible);
+         expect(html.includes("tab-wrapped")).toBe(visible);
+         mockSearchParams = new URLSearchParams();
+      }
+   );
+   it("restores the URL selection and discards another challenge's snapshot error", async () => {
+      vi.mocked(getChallengeSnapshotAction).mockResolvedValue({
+         success: false,
+         message: "Older unavailable",
+      });
+      const view = (
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
       );
+      mockSearchParams = new URLSearchParams(
+         "tab=history&challengeId=chal_older"
+      );
+      const { rerender } = render(view);
+      await screen.findByText("Older unavailable");
+      vi.mocked(getChallengeSnapshotAction).mockResolvedValueOnce({
+         success: false,
+         message: "Still unavailable",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Retry snapshot" }));
+      await screen.findByText("Still unavailable");
+      expect(getChallengeSnapshotAction).toHaveBeenCalledWith(
+         mockProfile.user.id,
+         "chal_older"
+      );
+      mockSearchParams = new URLSearchParams(
+         "tab=history&challengeId=chal_recent"
+      );
+      rerender(
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+      expect(screen.queryByText("Still unavailable")).toBeNull();
+      expect(screen.getByText(/Select a challenge above/)).toBeTruthy();
+      mockSearchParams = new URLSearchParams();
+   });
+   it("restores challengeId when switching back to Challenge History after Overview cleans URL params", () => {
+      window.history.replaceState(
+         null,
+         "",
+         "/@alicescholar?challengeId=chal_recent&tab=history"
+      );
+
+      render(
+         <GlobalProfileView
+            profile={mockProfile}
+            selectedChallengeId="chal_recent"
+         />
+      );
+
+      fireEvent.click(screen.getByTestId("tab-overview"));
+      expect(window.location.search).toBe("");
+
+      fireEvent.click(screen.getByTestId("tab-history"));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("tab")).toBe("history");
+      expect(params.get("challengeId")).toBe("chal_recent");
+   });
+
+   it("clarifies that private history restricts challenge-specific daily study logs while overview heatmap stays visible", () => {
+      mockSearchParams = new URLSearchParams("tab=history");
+      const html = renderToStaticMarkup(
+         <GlobalProfileView profile={mockProfile} isAuthorizedHistory={false} />
+      );
+
+      expect(html).toContain("Private Challenge History");
+      expect(html).toContain("challenge-specific daily study logs");
       mockSearchParams = new URLSearchParams();
    });
 });

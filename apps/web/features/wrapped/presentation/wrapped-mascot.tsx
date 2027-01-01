@@ -21,7 +21,13 @@ export interface WrappedMascotProps extends Omit<
    size?: "sm" | "md" | "lg" | "xl";
    trackingDisabled?: boolean;
    forceReducedMotion?: boolean;
+   /** Static, native SVG for embedding inside a parent artboard. */
+   svgOnly?: boolean;
    "data-testid"?: string;
+}
+
+function SvgFrame({ children }: HTMLAttributes<HTMLDivElement>) {
+   return children;
 }
 
 const SIZE_CLASSES = {
@@ -43,6 +49,7 @@ export function WrappedMascot({
    size = "md",
    trackingDisabled = false,
    forceReducedMotion = false,
+   svgOnly = false,
    className = "",
    "data-testid": testId,
    ...rest
@@ -76,7 +83,8 @@ export function WrappedMascot({
       }
    }, []);
 
-   const isMotionReduced = forceReducedMotion || prefersReducedMotion;
+   const isMotionReduced =
+      svgOnly || forceReducedMotion || prefersReducedMotion;
 
    // Global cursor tracking calculation
    useEffect(() => {
@@ -132,7 +140,25 @@ export function WrappedMascot({
    // Variant 1: OG Googly Eyes
    // Preserves the exact markup & animation hooks from wrapped-shy-card.tsx
    // -------------------------------------------------------------------------
+   const Frame = svgOnly ? SvgFrame : "div";
    if (variant === "GOOGLY_EYES") {
+      if (svgOnly) {
+         return (
+            <svg viewBox="0 0 100 75" aria-hidden="true">
+               {[26, 74].map((x) => (
+                  <g key={x}>
+                     <circle cx={x} cy="38" r="23" fill="white" />
+                     <circle
+                        cx={effectiveMood === "shy" ? x - 4 : x}
+                        cy={effectiveMood === "shy" ? 42 : 38}
+                        r={effectiveMood === "hyped" ? 14 : 11}
+                        fill="var(--color-surface-page)"
+                     />
+                  </g>
+               ))}
+            </svg>
+         );
+      }
       const isStaticCentered = effectiveMood === "proud" || isMotionReduced;
       const eyeSizeClass =
          size === "sm"
@@ -218,7 +244,7 @@ export function WrappedMascot({
       const isHyped = effectiveMood === "hyped";
 
       return (
-         <div
+         <Frame
             ref={containerRef}
             data-testid={testId ?? "wrapped-mascot-cat"}
             data-variant="CAT"
@@ -232,7 +258,11 @@ export function WrappedMascot({
                viewBox="0 0 100 75"
                preserveAspectRatio="xMidYMax meet"
                fill="none"
-               className="w-full h-full overflow-visible text-text-primary drop-shadow-md"
+               className={
+                  svgOnly
+                     ? undefined
+                     : "w-full h-full overflow-visible text-text-primary drop-shadow-md"
+               }
                aria-hidden="true"
             >
                {/* Left Ear */}
@@ -339,7 +369,11 @@ export function WrappedMascot({
                   </g>
                ) : (
                   // Open tracking expressive eyes
-                  <g className="animate-shy-blink origin-center">
+                  <g
+                     className={
+                        svgOnly ? undefined : "animate-shy-blink origin-center"
+                     }
+                  >
                      {/* Left Eye Socket */}
                      <ellipse
                         cx="36"
@@ -459,7 +493,7 @@ export function WrappedMascot({
                   <circle cx="73" cy="61" r="1.2" />
                </g>
             </svg>
-         </div>
+         </Frame>
       );
    }
 
@@ -473,7 +507,7 @@ export function WrappedMascot({
       const isHyped = effectiveMood === "hyped";
 
       return (
-         <div
+         <Frame
             ref={containerRef}
             data-testid={testId ?? "wrapped-mascot-dog"}
             data-variant="DOG"
@@ -487,7 +521,11 @@ export function WrappedMascot({
                viewBox="0 0 100 75"
                preserveAspectRatio="xMidYMax meet"
                fill="none"
-               className="w-full h-full overflow-visible text-text-primary drop-shadow-md"
+               className={
+                  svgOnly
+                     ? undefined
+                     : "w-full h-full overflow-visible text-text-primary drop-shadow-md"
+               }
                aria-hidden="true"
             >
                {/* Head Group with interactive Head-Tilt */}
@@ -564,7 +602,13 @@ export function WrappedMascot({
                         <path d="M56 42 H72" />
                      </g>
                   ) : (
-                     <g className="animate-shy-blink origin-center">
+                     <g
+                        className={
+                           svgOnly
+                              ? undefined
+                              : "animate-shy-blink origin-center"
+                        }
+                     >
                         {/* Left Eye */}
                         <ellipse
                            cx="36"
@@ -689,7 +733,7 @@ export function WrappedMascot({
                   <path d="M71 64 V68" strokeWidth="1.5" />
                </g>
             </svg>
-         </div>
+         </Frame>
       );
    }
 
@@ -702,7 +746,7 @@ export function WrappedMascot({
    const isHyped = effectiveMood === "hyped";
 
    return (
-      <div
+      <Frame
          ref={containerRef}
          data-testid={testId ?? "wrapped-mascot-bunny"}
          data-variant="BUNNY"
@@ -716,7 +760,11 @@ export function WrappedMascot({
             viewBox="0 0 100 85"
             preserveAspectRatio="xMidYMax meet"
             fill="none"
-            className="w-full h-full overflow-visible text-text-primary drop-shadow-md"
+            className={
+               svgOnly
+                  ? undefined
+                  : "w-full h-full overflow-visible text-text-primary drop-shadow-md"
+            }
             aria-hidden="true"
          >
             {/* Left Tall Upright Ear */}
@@ -806,7 +854,11 @@ export function WrappedMascot({
                   <path d="M56 54 H72" />
                </g>
             ) : (
-               <g className="animate-shy-blink origin-center">
+               <g
+                  className={
+                     svgOnly ? undefined : "animate-shy-blink origin-center"
+                  }
+               >
                   {/* Left Eye */}
                   <ellipse
                      cx="36"
@@ -912,6 +964,6 @@ export function WrappedMascot({
                <circle cx="67" cy="74" r="2.5" />
             </g>
          </svg>
-      </div>
+      </Frame>
    );
 }

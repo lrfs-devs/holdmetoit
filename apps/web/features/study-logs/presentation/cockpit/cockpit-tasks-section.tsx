@@ -207,6 +207,7 @@ export interface CockpitTasksSectionProps {
    challengeStartDate?: string;
    challengeId?: string;
    challengeStatus?: "UPCOMING" | "ACTIVE" | "COMPLETED";
+   utcDateKey?: string;
    todayDate?: string;
    todayDayNumber?: number;
    totalChallengeDays?: number;
@@ -227,6 +228,7 @@ export function CockpitTasksSection({
    challengeStartDate,
    challengeId,
    challengeStatus,
+   utcDateKey,
    todayDate,
    todayDayNumber,
    totalChallengeDays = 7,
@@ -669,11 +671,10 @@ export function CockpitTasksSection({
    );
 
    const effectiveTodayDate = useMemo(() => {
-      if (!hasChallengeContext && challengeStatus === "COMPLETED") {
-         return new Date().toISOString().slice(0, 10);
-      }
-      return todayDate || new Date().toISOString().slice(0, 10);
-   }, [hasChallengeContext, challengeStatus, todayDate]);
+      if (todayDate && (hasChallengeContext || challengeStatus !== "COMPLETED"))
+         return todayDate;
+      return utcDateKey ?? new Date().toISOString().slice(0, 10);
+   }, [hasChallengeContext, challengeStatus, todayDate, utcDateKey]);
 
    const [activeWeekAnchorDateKey, setActiveWeekAnchorDateKey] =
       useState<string>(() => {
@@ -5023,7 +5024,7 @@ export function CockpitTasksSection({
                   </div>
 
                   {/* Row 2: Calendar Week Navigator & Export */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                      <CockpitWeekNavigator
                         selectedDateKey={selectedDateKey}
                         todayDateKey={effectiveTodayDate}
@@ -5036,6 +5037,7 @@ export function CockpitTasksSection({
                         onJumpToToday={handleJumpToToday}
                      />
                      <TaskExportButton
+                        className="ml-auto"
                         onExport={handleExportDaily}
                         scopeLabel="Daily"
                         dataTestId="daily-tasks-export-button"
@@ -6377,7 +6379,7 @@ export function CockpitTasksSection({
                   </div>
 
                   {/* Row 2: Calendar Week Navigator & Export for Weekly Todos */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                      <CockpitWeekNavigator
                         selectedDateKey={activeWeeklyAnchorDateKey}
                         todayDateKey={effectiveTodayDate}
@@ -6391,6 +6393,7 @@ export function CockpitTasksSection({
                         onJumpToToday={handleWeeklyJumpToCurrentWeek}
                      />
                      <TaskExportButton
+                        className="ml-auto"
                         onExport={handleExportWeekly}
                         scopeLabel="Weekly"
                         dataTestId="weekly-tasks-export-button"

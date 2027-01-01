@@ -51,6 +51,25 @@ describe("ProfilePage (/profile)", () => {
       challengeHistory: [],
    };
 
+   it.each(["currentuser", null])(
+      "preserves Wrapped through canonical redirect for %s",
+      async (username) => {
+         vi.mocked(auth).mockResolvedValue({
+            user: { id: "user_session" },
+         } as any);
+         vi.mocked(globalProfileRepo.getGlobalUserProfile).mockResolvedValue({
+            ...mockProfileData,
+            user: { ...mockProfileData.user, username },
+         } as any);
+         await ProfilePage({
+            searchParams: Promise.resolve({ tab: "wrapped" }),
+         });
+         expect(redirect).toHaveBeenCalledWith(
+            "/@" + (username ?? "user_session") + "?tab=wrapped",
+            "replace"
+         );
+      }
+   );
    it("redirects unauthenticated users to home page", async () => {
       vi.mocked(auth).mockResolvedValue(null as any);
 

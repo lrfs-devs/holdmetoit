@@ -87,18 +87,17 @@ export async function getPokemonCatalogueAction(
          sortBy,
       } = validated.data;
 
-      let ownedByUserId: string | undefined;
-      if (scope === "collection") {
-         const session = await auth();
-         if (!session?.user?.id) {
-            return {
-               ok: false,
-               error: "Authentication required to view your collection",
-               code: "UNAUTHORIZED",
-            };
-         }
-         ownedByUserId = session.user.id;
+      const session = await auth();
+      const sessionUserId = session?.user?.id;
+
+      if (scope === "collection" && !sessionUserId) {
+         return {
+            ok: false,
+            error: "Authentication required to view your collection",
+            code: "UNAUTHORIZED",
+         };
       }
+      const ownedByUserId = scope === "collection" ? sessionUserId : undefined;
 
       const result = await listPokemonSpecies({
          isAvailable: true,

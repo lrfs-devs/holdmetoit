@@ -25,6 +25,9 @@ describe("ypt-settings domain", () => {
       expect(result.sources.maxCountedDailyStudySeconds).toBe("DEFAULT");
       expect(result.sources.maxDailyStudySeconds).toBe("DEFAULT");
       expect(result.sources.capChallengeHoursAtTarget).toBe("DEFAULT");
+      expect(result.effective.wrappedDisclosureAt).toBeNull();
+      expect(result.overrides.wrappedDisclosureAt).toBeNull();
+      expect(result.sources.wrappedDisclosureAt).toBe("DEFAULT");
    });
 
    it("applies DB overrides with provenance DB_OVERRIDE", () => {
@@ -43,6 +46,7 @@ describe("ypt-settings domain", () => {
             backupRetentionDays: 45,
             backupPrefix: "nightly",
             capChallengeHoursAtTarget: false,
+            wrappedDisclosureAt: new Date("2026-12-24T00:00:00.000Z"),
          },
          { YPT_GROUP_IDS: "111,222" }
       );
@@ -57,6 +61,13 @@ describe("ypt-settings domain", () => {
       expect(result.sources.yptGroupIds).toBe("DB_OVERRIDE");
       expect(result.sources.backupPrefix).toBe("DB_OVERRIDE");
       expect(result.sources.capChallengeHoursAtTarget).toBe("DB_OVERRIDE");
+      expect(result.effective.wrappedDisclosureAt).toBe(
+         "2026-12-24T00:00:00.000Z"
+      );
+      expect(result.overrides.wrappedDisclosureAt).toBe(
+         "2026-12-24T00:00:00.000Z"
+      );
+      expect(result.sources.wrappedDisclosureAt).toBe("DB_OVERRIDE");
    });
 
    it("clamps maxCountedDailyStudySeconds to maxDailyStudySeconds", () => {

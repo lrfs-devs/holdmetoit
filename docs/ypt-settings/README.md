@@ -31,6 +31,7 @@ A `NULL` column in `YptCronSettings` inherits from `.env` or code defaults, allo
    - `minWeeklyTargetSeconds` (`int`, min `60`, default `3600` / `1h`) — **Minimum Weekly Target**
    - `maxWeeklyTargetSeconds` (`int`, min `3600`, max `604800`, default `378000` / `105h`) — **Maximum Weekly Target**
    - `capChallengeHoursAtTarget` (`boolean`, default `true`) — **Cap Challenge Hours at Weekly Target** (caps leaderboard `totalLoggedSeconds`, team totals, and lock results at each participant's declared weekly `targetSeconds` while keeping raw daily logs intact)
+   - `wrappedDisclosureAt` (`DateTime?` UTC instant, default `null` = use the Yearly Wrapped edition's built-in `releaseAt`) — **Wrapped Disclosure time**: runtime admin override for when the yearly Wrapped unlocks (a future instant holds it hidden; a reached/past instant reveals immediately) without editing the immutable published edition row or its evidence digest. The `yearly_wrapped_v1` flag, `PUBLISHED` state, owner/session and evidence checks still apply; `null` inherits the edition schedule.
 - **Env-only (never stored or exposed in DB/UI):**
    - `YPT_EMAIL`, `YPT_PASSWORD`, `ACTIVE_CHALLENGE_ID`, `DATABASE_BACKUP_SCHEMAS` (plus infra/database/storage keys).
 
@@ -51,7 +52,7 @@ The Study Limits card separates the three daily/session caps with visual divider
 
 ## 4. Database Persistence, Dirty Saves, Cache Invalidation & Audit Trail
 
-- **Model:** `YptCronSettings` (singleton row `id = "default"`), migrations `20261202000000_add_ypt_cron_settings` and `20261202010000_add_ypt_economy_and_target_settings`.
+- **Model:** `YptCronSettings` (singleton row `id = "default"`), migrations `20261202000000_add_ypt_cron_settings`, `20261202010000_add_ypt_economy_and_target_settings`, and `20261223000000_add_wrapped_disclosure_setting`.
 - **Dirty-Field-Only Saves:** `YptSettingsPanel` diffs draft values against the effective baseline (`buildDirtyYptSettingsPatch`) and submits only modified fields so unchanged settings remain `NULL` and keep inheriting `.env` or code defaults.
 - **Reset All Overrides:** `Reset All` (behind an `AlertDialog` confirmation) invokes `resetAllYptSettingsAction()`, resetting all DB override columns back to `NULL` and recording a `YPT_SETTINGS_RESET_ALL` audit event.
 - **Immediate Cache Invalidation:** Updating/resetting `maxCountedDailyStudySeconds` or `capChallengeHoursAtTarget` (or resetting all settings) immediately invalidates `cacheTags.challengeScoreboard(challengeId)` for all non-deleted challenges and revalidates `/`, `/devboard`, `/leaderboard`, `/challenges`, and `/wallet`.

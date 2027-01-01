@@ -51,7 +51,7 @@ function assertE2eDatabase(): string {
    return name;
 }
 
-async function ensureDatabase(name: string): Promise<void> {
+async function ensureDatabase(name: string): Promise<boolean> {
    const maintenanceDatabases = ["postgres", "template1", name];
    let lastError: unknown;
 
@@ -74,7 +74,7 @@ async function ensureDatabase(name: string): Promise<void> {
             console.log(`[e2e] created database ${name}`);
          }
          await client.end();
-         return;
+         return existing.rowCount === 0;
       } catch (error) {
          lastError = error;
          await client.end().catch(() => undefined);
@@ -93,11 +93,16 @@ async function ensureDatabase(name: string): Promise<void> {
    throw lastError;
 }
 
-function applySchema(): void {
+function applySchema(created: boolean): void {
    const databaseDir = path.join(repoRoot, "packages/database");
-   const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+   const prismaCli = path.join(
+      path.dirname(
+         require.resolve("prisma/package.json", { paths: [databaseDir] })
+      ),
+      "build/index.js"
+   );
 
-   // The database is force-reset below, so any Next data-cache entry from a
+   // The database is created or reset below, so any Next data-cache entry from a
    // previous run references rows that no longer exist. `getUserCategorizedTasks`
    // is wrapped in `unstable_cache` (300s), so a stale entry would serve deleted
    // rows and silently invalidate task seeding assertions.
@@ -116,8 +121,13 @@ function applySchema(): void {
    // cannot run on a fresh database. The E2E database is disposable, so push
    // the current schema directly instead of replaying migrations.
    execFileSync(
-      npx,
-      ["prisma", "db", "push", "--force-reset", "--accept-data-loss"],
+      process.execPath,
+      [
+         prismaCli,
+         "db",
+         "push",
+         ...(created ? [] : ["--force-reset", "--accept-data-loss"]),
+      ],
       {
          cwd: databaseDir,
          env: {
@@ -352,8 +362,8 @@ async function seed(): Promise<void> {
 async function main(): Promise<void> {
    const name = assertE2eDatabase();
    backupNextEnv();
-   await ensureDatabase(name);
-   applySchema();
+   const created = await ensureDatabase(name);
+   applySchema(created);
    await applyCheckConstraints();
    await seed();
 }

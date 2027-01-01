@@ -4,15 +4,21 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, Users2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EnrollmentModal } from "./enrollment-modal";
 import { EditDuoTeamModal } from "./edit-duo-team-modal";
+import {
+   canAutoCreateTeams,
+   isAutoTeamFormatSupported,
+} from "@/features/challenges/domain/auto-team-creation";
+import { AutoTeamModal } from "./auto-team-modal";
 import type { ChallengeScoreboardViewModel } from "@/features/leaderboard/domain/leaderboard.types";
 
 interface ChallengeHeroBannerProps {
    challenge: ChallengeScoreboardViewModel;
    onQuickLog?: () => void;
+   isAdmin?: boolean;
 }
 
 function ChallengeHeroImage({ src }: { src: string | null }) {
@@ -198,8 +204,19 @@ function DuoTeamIdentityControl({ challenge }: ChallengeHeroBannerProps) {
 }
 
 /** Renders the challenge hero banner with image and fallback presentation. */
-export function ChallengeHeroBanner({ challenge }: ChallengeHeroBannerProps) {
+export function ChallengeHeroBanner({
+   challenge,
+   isAdmin,
+}: ChallengeHeroBannerProps) {
    const { matchHeader, teams } = challenge;
+   const [isAutoTeamModalOpen, setIsAutoTeamModalOpen] = useState(false);
+   const showAutoTeamButton =
+      isAdmin === true &&
+      isAutoTeamFormatSupported(challenge.format) &&
+      canAutoCreateTeams({
+         status: challenge.status,
+         resultsLockedAt: challenge.resultsLockedAt,
+      });
    const teamA = matchHeader.teamA ?? teams[0];
    const teamB = matchHeader.teamB ?? teams[1];
 
@@ -246,8 +263,27 @@ export function ChallengeHeroBanner({ challenge }: ChallengeHeroBannerProps) {
                <DuoTeamIdentityControl challenge={challenge} />
             </div>
 
-            <ChallengeHeroActions challenge={challenge} />
+            <div className="flex flex-col items-end gap-2 shrink-0 self-start sm:self-center">
+               {showAutoTeamButton && (
+                  <Button
+                     type="button"
+                     onClick={() => setIsAutoTeamModalOpen(true)}
+                     data-testid="hero-auto-team-button"
+                     className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-black/50 px-4 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:border-white/30 hover:bg-black/75"
+                  >
+                     <Users2 className="h-4 w-4" />
+                     Auto Create Teams
+                  </Button>
+               )}
+               <ChallengeHeroActions challenge={challenge} />
+            </div>
          </div>
+
+         <AutoTeamModal
+            challengeId={challenge.id}
+            isOpen={isAutoTeamModalOpen}
+            onOpenChange={setIsAutoTeamModalOpen}
+         />
       </div>
    );
 }

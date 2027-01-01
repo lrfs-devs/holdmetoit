@@ -43,6 +43,7 @@ export interface RawYptSettingsRow {
    capChallengeHoursAtTarget?: boolean | null;
    enrollmentReminderLeadHours?: number | null;
    soloMinWeeklyHours?: number | null;
+   wrappedDisclosureAt?: Date | string | null;
 }
 
 export interface YptSettingsEnvFallbacks {
@@ -124,6 +125,7 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget: true,
       enrollmentReminderLeadHours: DEFAULT_ENROLLMENT_REMINDER_LEAD_HOURS,
       soloMinWeeklyHours: DEFAULT_SOLO_MIN_WEEKLY_HOURS,
+      wrappedDisclosureAt: null,
    };
 
    const dbGroups = parseYptGroupIdsList(row?.yptGroupIds);
@@ -194,6 +196,10 @@ export function resolveYptSettings(
       soloMinWeeklyHours:
          typeof row?.soloMinWeeklyHours === "number"
             ? row.soloMinWeeklyHours
+            : null,
+      wrappedDisclosureAt:
+         row?.wrappedDisclosureAt instanceof Date
+            ? row.wrappedDisclosureAt.toISOString()
             : null,
    };
 
@@ -287,6 +293,8 @@ export function resolveYptSettings(
          0,
          168
       ),
+      wrappedDisclosureAt:
+         overrides.wrappedDisclosureAt ?? fallbacks.wrappedDisclosureAt,
    };
 
    const resolveSource = (field: YptSettingField): SettingSource => {
@@ -314,6 +322,7 @@ export function resolveYptSettings(
       capChallengeHoursAtTarget: resolveSource("capChallengeHoursAtTarget"),
       enrollmentReminderLeadHours: resolveSource("enrollmentReminderLeadHours"),
       soloMinWeeklyHours: resolveSource("soloMinWeeklyHours"),
+      wrappedDisclosureAt: resolveSource("wrappedDisclosureAt"),
    };
 
    return { effective, overrides, fallbacks, sources };

@@ -84,6 +84,9 @@ describe("audit log domain (FEAT-AUDIT-01)", () => {
       expect(formatAuditActionHuman("PARTICIPANT_PARDONED")).toBe(
          "Participant Pardoned"
       );
+      expect(formatAuditActionHuman("ROSTER_RESET")).toBe(
+         "All Team Assignments Reset"
+      );
    });
 
    it("exports audit events to valid formatted JSON", () => {

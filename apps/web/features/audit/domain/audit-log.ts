@@ -1,4 +1,7 @@
 export type AuditEventType =
+   | "YEARLY_WRAPPED_GENERATE"
+   | "YEARLY_WRAPPED_VALIDATE"
+   | "YEARLY_WRAPPED_PUBLISH"
    | "HOURS_OVERRIDE"
    | "TARGET_HOURS_OVERRIDE"
    | "STUDY_LOG_ADDED"
@@ -17,6 +20,8 @@ export type AuditEventType =
    | "HOUSE_IDENTITY_UPDATED"
    | "CHALLENGE_DELETED"
    | "ROSTER_EDIT"
+   | "ROSTER_RESET"
+   | "ROSTER_AUTO_ASSIGNED"
    | "PARTICIPANT_WITHDRAWN"
    | "PARTICIPANT_REMOVED"
    | "PARTICIPANT_REENROLLED"
@@ -45,6 +50,7 @@ export type AuditEventType =
    | "ANNOUNCEMENT_TESTED";
 
 export type AuditTargetType =
+   | "YEARLY_WRAPPED_EDITION"
    | "DAILY_STUDY_LOG"
    | "WEEKLY_GOAL"
    | "CHALLENGE"
@@ -179,6 +185,10 @@ export function formatAuditActionHuman(action: AuditEventType): string {
          return "Challenge Deleted";
       case "ROSTER_EDIT":
          return "Team Roster Reassigned";
+      case "ROSTER_RESET":
+         return "All Team Assignments Reset";
+      case "ROSTER_AUTO_ASSIGNED":
+         return "Team Roster Auto-Assigned";
       case "PARTICIPANT_WITHDRAWN":
          return "Participant Withdrew";
       case "PARTICIPANT_REMOVED":

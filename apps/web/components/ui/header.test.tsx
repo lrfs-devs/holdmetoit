@@ -226,6 +226,42 @@ describe("AppHeader", () => {
       expect(html).not.toContain('data-testid="pokemon-nav-link"');
    });
 
+   it("shows the Friends link to signed-in users by default", async () => {
+      const { AppHeader } = await import("./header");
+      const html = renderToStaticMarkup(
+         createElement(AppHeader, {
+            user: { id: "u_1", displayName: "Scholar", role: "PARTICIPANT" },
+         })
+      );
+
+      expect(html).toContain('data-testid="friends-nav-link"');
+      expect(html).toContain('href="/friends"');
+   });
+
+   it("hides the Friends link when the friends flag is off, even for DEV", async () => {
+      const { AppHeader } = await import("./header");
+      for (const role of ["PARTICIPANT", "ADMIN", "DEV"]) {
+         const html = renderToStaticMarkup(
+            createElement(AppHeader, {
+               user: { id: "u_1", displayName: "Scholar", role },
+               showFriendsNav: false,
+            })
+         );
+
+         expect(html).not.toContain('data-testid="friends-nav-link"');
+         expect(html).not.toContain('href="/friends"');
+      }
+   });
+
+   it("never shows the Friends link to signed-out visitors", async () => {
+      const { AppHeader } = await import("./header");
+      const html = renderToStaticMarkup(
+         createElement(AppHeader, { user: null, showFriendsNav: true })
+      );
+
+      expect(html).not.toContain('data-testid="friends-nav-link"');
+   });
+
    it("omits separate Preferences button from navbar", async () => {
       const { AppHeader } = await import("./header");
       const html = renderToStaticMarkup(

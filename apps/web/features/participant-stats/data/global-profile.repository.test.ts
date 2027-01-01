@@ -205,6 +205,12 @@ describe("global-profile.repository", () => {
          expect(result?.careerStats.lifetimeStudyHours).toBe(14);
          expect(result?.careerStats.totalActiveStudyDays).toBe(3);
 
+         expect(result?.studyActivity).toEqual([
+            { date: "2026-10-01", durationSeconds: 18000 },
+            { date: "2026-10-02", durationSeconds: 18000 },
+            { date: "2026-10-25", durationSeconds: 14400 },
+         ]);
+
          // Challenge History
          expect(result?.challengeHistory).toHaveLength(2);
          expect(result?.challengeHistory[0]).toEqual({

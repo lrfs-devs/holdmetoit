@@ -3,7 +3,7 @@
 > **Project:** HoldMeToIt (Gamified Study Accountability & Challenge Management Platform)  
 > **Repository:** Absolute source of truth. All contributing human engineers and AI agents are equal peers.  
 > **Rule:** No single agent owns the codebase. Quality gates and stack laws apply unconditionally.  
-> **Last Updated:** 2026-09-05
+> **Last Updated:** 2026-12-07
 
 ---
 
@@ -84,9 +84,12 @@ Every agent or developer beginning a task must follow this exact sequential chec
 | :---------------- | :------------------------------------------ | :----------------------------------- |
 | `main`            | Production-ready, deployable release code   | Peer review + all E2E journeys green |
 | `dev`             | Shared integration branch for active sprint | All unit/integration tests passing   |
+| `krish`           | Krish's working branch                      | Pull requests into `dev`             |
 | `feature/<slice>` | Vertical slice development branch           | Slice Definition of Done satisfied   |
 | `fix/<slice>`     | Hotfixes and defect resolutions             | Targeted regression test passing     |
 | `prototyping`     | Early exploratory mockups and wireframes    | Team review / visual alignment       |
+
+Krish uses Codex and Antigravity on `krish`, sometimes in parallel. Both follow this file and use `HANDOFF.md` to record the current work, verification results, and next step. Before starting, check `git status` and the handoff, then bring `dev` into `krish` when the checkout is clean. When both tools are active, work on separate files or take turns on overlapping files. Preserve edits from the other session.
 
 ### 4.2 Conventional Commits
 
