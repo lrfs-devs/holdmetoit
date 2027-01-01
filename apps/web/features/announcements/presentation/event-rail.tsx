@@ -69,7 +69,7 @@ export function EventRail({
                         >
                            {display.label}
                         </span>
-                        <span className="text-[13px] leading-snug text-text-muted">
+                        <span className="text-sm leading-snug text-text-muted">
                            {display.timing}
                         </span>
                      </button>
@@ -89,7 +89,7 @@ export function EventRail({
                            />
                         </label>
                         <span
-                           className="-mt-1.5 text-[11px] leading-none text-text-muted"
+                           className="-mt-1.5 text-meta leading-none text-text-muted"
                            aria-hidden="true"
                         >
                            {enabled ? "On" : "Off"}
@@ -99,7 +99,7 @@ export function EventRail({
                );
             })}
          </ul>
-         <p className="hidden border-t border-border-default px-4 py-3 text-[12px] leading-relaxed text-text-muted md:block">
+         <p className="hidden border-t border-border-default px-4 py-3 text-xs leading-relaxed text-text-muted md:block">
             On and off switches save right away.
          </p>
       </aside>

@@ -307,7 +307,7 @@ export function AnnouncementAutocompleteField({
                            aria-selected={isActive}
                            tabIndex={-1}
                            className={cn(
-                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] outline-none",
+                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm outline-none",
                               isActive
                                  ? "bg-dropdown-hover text-text-primary"
                                  : "text-text-secondary hover:bg-dropdown-hover hover:text-text-primary"
@@ -342,7 +342,7 @@ export function AnnouncementAutocompleteField({
                            aria-selected={isActive}
                            tabIndex={-1}
                            className={cn(
-                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] outline-none",
+                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm outline-none",
                               isActive
                                  ? "bg-dropdown-hover text-text-primary"
                                  : "text-text-secondary hover:bg-dropdown-hover hover:text-text-primary"

@@ -85,11 +85,11 @@ function TimingRow({
       <div className="grid grid-cols-1 items-center gap-3 py-4 md:grid-cols-[minmax(0,1fr)_auto]">
          <div className="min-w-0">
             <p className="text-sm font-medium text-text-primary">{title}</p>
-            <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
+            <p className="mt-1 text-sm leading-relaxed text-text-muted">
                {description}
             </p>
          </div>
-         <div className="flex flex-wrap items-center gap-2 text-[13px] text-text-secondary md:justify-end">
+         <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary md:justify-end">
             {children}
          </div>
       </div>
@@ -215,7 +215,7 @@ export function TimingPanel({
             <h2 className="font-display text-xl font-semibold tracking-tight text-text-primary">
                When messages send
             </h2>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-text-muted">
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">
                Choose how long to wait around each milestone. Leave a delay at
                zero to send immediately.
             </p>
@@ -457,7 +457,7 @@ export function TimingPanel({
             {error ? (
                <p
                   role="alert"
-                  className="mt-4 text-[13px] text-feedback-error-text"
+                  className="mt-4 text-sm text-feedback-error-text"
                >
                   {error}
                </p>
@@ -467,7 +467,7 @@ export function TimingPanel({
                <p
                   aria-live="polite"
                   className={cn(
-                     "text-[13px]",
+                     "text-sm",
                      dirty ? "text-text-brand" : "text-text-muted"
                   )}
                >

@@ -75,7 +75,7 @@ export function VariablePicker({
                               <span className="min-w-0 truncate text-text-secondary">
                                  {placeholder.description}
                               </span>
-                              <code className="shrink-0 font-mono text-[12px] text-text-brand">
+                              <code className="shrink-0 font-mono text-xs text-text-brand">
                                  {`{${placeholder.token}}`}
                               </code>
                            </CommandItem>

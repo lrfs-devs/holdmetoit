@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo } from "react";
+import {
+   useState,
+   useEffect,
+   useTransition,
+   useMemo,
+   useCallback,
+} from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Info, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -145,23 +151,35 @@ export function DailyHoursModal({
          ? effectiveYesterdayDate
          : todayDate;
 
-   const getExistingSecondsForDate = (date: string): number => {
-      if (existingLogs && date in existingLogs) {
-         return existingLogs[date];
-      }
-      if (date === todayDate) return todayLoggedSeconds ?? 0;
-      if (date === yesterdayDate) return yesterdayLoggedSeconds ?? 0;
-      return 0;
-   };
+   const getExistingSecondsForDate = useCallback(
+      (date: string): number => {
+         if (existingLogs && date in existingLogs) {
+            return existingLogs[date];
+         }
+         if (date === todayDate) return todayLoggedSeconds ?? 0;
+         if (date === yesterdayDate) return yesterdayLoggedSeconds ?? 0;
+         return 0;
+      },
+      [
+         existingLogs,
+         todayDate,
+         todayLoggedSeconds,
+         yesterdayDate,
+         yesterdayLoggedSeconds,
+      ]
+   );
 
-   const getExistingIsLeaveForDate = (date: string): boolean => {
-      if (existingLeaves && date in existingLeaves) {
-         return Boolean(existingLeaves[date]);
-      }
-      if (date === todayDate) return Boolean(todayIsLeave);
-      if (date === yesterdayDate) return Boolean(yesterdayIsLeave);
-      return false;
-   };
+   const getExistingIsLeaveForDate = useCallback(
+      (date: string): boolean => {
+         if (existingLeaves && date in existingLeaves) {
+            return Boolean(existingLeaves[date]);
+         }
+         if (date === todayDate) return Boolean(todayIsLeave);
+         if (date === yesterdayDate) return Boolean(yesterdayIsLeave);
+         return false;
+      },
+      [existingLeaves, todayDate, todayIsLeave, yesterdayDate, yesterdayIsLeave]
+   );
 
    const getInitialInputValues = (date: string) => {
       if (initialHours > 0 || initialMinutes > 0 || initialSeconds > 0) {
@@ -262,25 +280,28 @@ export function DailyHoursModal({
       }
    };
 
-   const populateInputsForDate = (date: string) => {
-      const existing = getExistingSecondsForDate(date);
-      const isLeave = getExistingIsLeaveForDate(date);
-      setIsLeaveMode(isLeave);
-      if (existing > 0) {
-         const parts = decomposeSecondsToParts(existing);
-         setHours(String(parts.hours));
-         setMinutes(String(parts.minutes));
-         setSeconds(String(parts.seconds));
-      } else if (isLeave) {
-         setHours("0");
-         setMinutes("0");
-         setSeconds("0");
-      } else {
-         setHours("");
-         setMinutes("");
-         setSeconds("");
-      }
-   };
+   const populateInputsForDate = useCallback(
+      (date: string) => {
+         const existing = getExistingSecondsForDate(date);
+         const isLeave = getExistingIsLeaveForDate(date);
+         setIsLeaveMode(isLeave);
+         if (existing > 0) {
+            const parts = decomposeSecondsToParts(existing);
+            setHours(String(parts.hours));
+            setMinutes(String(parts.minutes));
+            setSeconds(String(parts.seconds));
+         } else if (isLeave) {
+            setHours("0");
+            setMinutes("0");
+            setSeconds("0");
+         } else {
+            setHours("");
+            setMinutes("");
+            setSeconds("");
+         }
+      },
+      [getExistingSecondsForDate, getExistingIsLeaveForDate]
+   );
 
    useEffect(() => {
       if (isOpen) {
@@ -323,7 +344,10 @@ export function DailyHoursModal({
       todayDayNumber,
       yesterdayDate,
       yesterdayDayNumber,
+      effectiveYesterdayDate,
+      effectiveYesterdayDayNumber,
       showYesterdayOption,
+      isAdmin,
       todayLoggedSeconds,
       todayIsLeave,
       yesterdayLoggedSeconds,
@@ -333,6 +357,7 @@ export function DailyHoursModal({
       initialMinutes,
       initialSeconds,
       dayOptions,
+      populateInputsForDate,
    ]);
 
    if (!isOpen) return null;

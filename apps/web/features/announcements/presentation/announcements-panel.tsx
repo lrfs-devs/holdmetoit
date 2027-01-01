@@ -396,13 +396,13 @@ export function AnnouncementsPanel({
       <div className="space-y-0">
          <header className="flex flex-col items-stretch justify-between gap-4 border-b border-border-default pb-5 sm:flex-row sm:items-start">
             <div>
-               <p className="mb-2 text-[13px] text-text-muted">
+               <p className="mb-2 text-sm text-text-muted">
                   Admin<span className="mx-1.5">/</span>
                   <strong className="font-medium text-text-secondary">
                      Announcements
                   </strong>
                </p>
-               <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-text-primary sm:text-[32px]">
+               <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-text-primary sm:text-display-sm">
                   Challenge announcements
                </h1>
                <p className="mt-2 max-w-[580px] text-sm leading-relaxed text-text-muted">

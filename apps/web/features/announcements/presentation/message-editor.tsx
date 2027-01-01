@@ -110,7 +110,7 @@ export function MessageEditor({
       >
          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-               <h2 className="font-display text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
+               <h2 className="font-display text-xl font-semibold tracking-tight text-text-primary">
                   {eventLabel}
                </h2>
                <p className="mt-1 text-sm text-text-muted">{eventTiming}</p>
@@ -153,12 +153,12 @@ export function MessageEditor({
                      })}
                   </div>
                </div>
-               <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+               <p className="mt-2 text-sm leading-relaxed text-text-muted">
                   {formatNote}
                </p>
             </div>
          ) : (
-            <p className="mt-3 text-[13px] leading-relaxed text-text-muted">
+            <p className="mt-3 text-sm leading-relaxed text-text-muted">
                {formatNote}
             </p>
          )}
@@ -206,20 +206,20 @@ export function MessageEditor({
                className="min-h-[280px]"
                onChange={(body) => onDraftChange({ body })}
             />
-            <p className="text-[13px] leading-relaxed text-text-muted">
+            <p className="text-sm leading-relaxed text-text-muted">
                Type @ to mention a server role, or : to pick a server emoji.
                Variables fill in automatically when the message sends.
             </p>
 
             <details className="rounded-lg border border-border-default bg-surface-secondary px-3 py-1.5">
-               <summary className="flex min-h-10 cursor-pointer items-center text-[13px] font-medium text-text-secondary">
+               <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-text-secondary">
                   Technical variable reference
                </summary>
-               <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+               <p className="mt-2 text-sm leading-relaxed text-text-muted">
                   Add variables with the picker above. Full names and aliases
                   for reference:
                </p>
-               <ul className="mt-2 max-h-64 list-disc space-y-1 overflow-y-auto pl-5 pr-1 text-[13px] leading-relaxed text-text-muted">
+               <ul className="mt-2 max-h-64 list-disc space-y-1 overflow-y-auto pl-5 pr-1 text-sm leading-relaxed text-text-muted">
                   {ANNOUNCEMENT_PLACEHOLDERS.map((placeholder) => (
                      <li key={placeholder.token}>
                         <code className="font-mono text-text-secondary">
@@ -267,7 +267,7 @@ export function MessageEditor({
                   }
                />
             )}
-            <p className="text-[13px] leading-relaxed text-text-muted">
+            <p className="text-sm leading-relaxed text-text-muted">
                {channelHint}
             </p>
          </div>
@@ -276,7 +276,7 @@ export function MessageEditor({
             <p
                aria-live="polite"
                className={cn(
-                  "text-[13px]",
+                  "text-sm",
                   dirty ? "text-text-brand" : "text-text-muted"
                )}
             >

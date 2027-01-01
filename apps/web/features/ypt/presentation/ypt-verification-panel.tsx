@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
    Shield,
@@ -67,27 +67,31 @@ export function YptVerificationPanel() {
    const [rejectReason, setRejectReason] = useState("");
    const [pendingRevoke, setPendingRevoke] = useState<string | null>(null);
 
-   const loadClaims = async (statusParam?: YptClaimStatus | "ALL") => {
-      setIsLoading(true);
-      setError(null);
-      try {
-         const filter =
-            statusParam === "ALL" ? undefined : (statusParam as YptClaimStatus);
-         const res = await getAdminClaimsListAction({ status: filter });
-         if (res.ok) {
-            setClaimsData(res.data);
-         } else {
-            setError(res.message || "Failed to load identity requests.");
+   const loadClaims = useCallback(
+      async (statusParam?: YptClaimStatus | "ALL") => {
+         setIsLoading(true);
+         setError(null);
+         try {
+            const filter =
+               statusParam === "ALL"
+                  ? undefined
+                  : (statusParam as YptClaimStatus);
+            const res = await getAdminClaimsListAction({ status: filter });
+            if (res.ok) {
+               setClaimsData(res.data);
+            } else {
+               setError(res.message || "Failed to load identity requests.");
+            }
+         } finally {
+            setIsLoading(false);
          }
-      } finally {
-         setIsLoading(false);
-      }
-   };
+      },
+      []
+   );
 
    useEffect(() => {
       void loadClaims(claimsFilter);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [claimsFilter]);
+   }, [claimsFilter, loadClaims]);
 
    const handleApprove = async (claimId: string) => {
       setActionInProgress(claimId);

@@ -258,6 +258,7 @@ export function PokemonRevealModal({
                      />
 
                      {displayImage && !imageError ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- artwork URLs are admin-configured dynamic hosts
                         <img
                            src={displayImage}
                            alt={species.name}

@@ -51,7 +51,7 @@ export function DeliveryHistoryPanel({
             <h2 className="font-display text-xl font-semibold tracking-tight text-text-primary">
                Delivery history
             </h2>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-text-muted">
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">
                Recent messages HoldMeToIt has sent or scheduled for Discord.
             </p>
 
@@ -60,7 +60,7 @@ export function DeliveryHistoryPanel({
                   <p className="text-sm font-medium text-text-primary">
                      No announcements have been sent yet
                   </p>
-                  <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-text-muted">
+                  <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-text-muted">
                      Messages will appear here after a challenge is created,
                      teams are formed, or the challenge starts or ends.
                   </p>
@@ -87,7 +87,7 @@ export function DeliveryHistoryPanel({
                               <p className="text-sm font-medium text-text-primary">
                                  {event.label}
                               </p>
-                              <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
+                              <p className="mt-1 text-sm leading-relaxed text-text-muted">
                                  {channelDisplayName(
                                     row.channelId,
                                     guildOptions.channels
@@ -104,7 +104,7 @@ export function DeliveryHistoryPanel({
                            <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                               <span
                                  className={cn(
-                                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[13px] font-medium",
+                                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm font-medium",
                                     STATUS_BADGE_CLASS[status.tone]
                                  )}
                               >
@@ -113,7 +113,7 @@ export function DeliveryHistoryPanel({
                               </span>
 
                               {errorText ? (
-                                 <p className="max-w-xs text-[13px] leading-relaxed text-feedback-error-text sm:text-right">
+                                 <p className="max-w-xs text-sm leading-relaxed text-feedback-error-text sm:text-right">
                                     {errorText}
                                  </p>
                               ) : null}
@@ -134,8 +134,8 @@ export function DeliveryHistoryPanel({
                                        />
                                        {busy ? "Re-queueing…" : "Try again"}
                                     </Button>
-                                    <details className="w-full max-w-xs text-[12px] text-text-muted sm:text-right">
-                                       <summary className="flex min-h-8 cursor-pointer items-center text-[12px] text-text-muted sm:justify-end">
+                                    <details className="w-full max-w-xs text-xs text-text-muted sm:text-right">
+                                       <summary className="flex min-h-8 cursor-pointer items-center text-xs text-text-muted sm:justify-end">
                                           Technical details
                                        </summary>
                                        <dl className="mt-1 space-y-1 text-left sm:text-right">

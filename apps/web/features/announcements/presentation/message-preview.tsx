@@ -69,7 +69,7 @@ export function MessagePreview({
          </div>
 
          <div className="mt-3 overflow-hidden rounded-xl border border-border-default bg-surface-secondary">
-            <div className="border-b border-border-default bg-surface-tertiary px-3.5 py-2 text-[13px] text-text-muted">
+            <div className="border-b border-border-default bg-surface-tertiary px-3.5 py-2 text-sm text-text-muted">
                #{" "}
                <span className="font-medium text-text-secondary">
                   {channelLabel}
@@ -87,14 +87,14 @@ export function MessagePreview({
                      <span className="text-sm font-semibold text-text-primary">
                         HoldMeToIt
                      </span>
-                     <span className="text-[11px] text-text-muted">Bot</span>
-                     <span className="text-[11px] text-text-muted">
+                     <span className="text-meta text-text-muted">Bot</span>
+                     <span className="text-meta text-text-muted">
                         Today at 9:00 AM
                      </span>
                   </div>
 
                   {error ? (
-                     <p className="mt-2 text-[13px] leading-relaxed text-feedback-error-text">
+                     <p className="mt-2 text-sm leading-relaxed text-feedback-error-text">
                         Preview unavailable. {error}
                      </p>
                   ) : preview ? (
@@ -102,7 +102,7 @@ export function MessagePreview({
                         <div className="mt-2 space-y-3">
                            {preview.parts.map((part, index) => (
                               <div key={index}>
-                                 <p className="mb-1 text-[12px] text-text-muted">
+                                 <p className="mb-1 text-xs text-text-muted">
                                     Message {index + 1} of {preview.partCount}
                                  </p>
                                  <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-text-secondary">
@@ -113,7 +113,7 @@ export function MessagePreview({
                         </div>
                      ) : (
                         <>
-                           <div className="mt-1.5 whitespace-pre-wrap break-words text-[15px] font-semibold leading-snug text-text-primary">
+                           <div className="mt-1.5 whitespace-pre-wrap break-words text-body font-semibold leading-snug text-text-primary">
                               <MarkupText
                                  text={preview.title}
                                  labels={labels}
@@ -128,7 +128,7 @@ export function MessagePreview({
                         </>
                      )
                   ) : (
-                     <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+                     <p className="mt-2 text-sm leading-relaxed text-text-muted">
                         Start typing a title and message to see the preview.
                      </p>
                   )}
@@ -137,7 +137,7 @@ export function MessagePreview({
          </div>
 
          {preview && preview.partCount > 1 ? (
-            <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+            <p className="mt-2 text-sm leading-relaxed text-text-muted">
                This message will be sent as {preview.partCount} Discord
                messages.
             </p>
@@ -152,7 +152,7 @@ export function MessagePreview({
          >
             {sending ? "Sending…" : "Send test message"}
          </Button>
-         <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+         <p className="mt-2 text-sm leading-relaxed text-text-muted">
             {testHint}
          </p>
       </aside>

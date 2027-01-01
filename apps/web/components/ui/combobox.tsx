@@ -58,6 +58,7 @@ export function Combobox({
    contentClassName,
 }: ComboboxProps) {
    const [open, setOpen] = React.useState(false);
+   const listboxId = React.useId();
    const options = React.useMemo(
       () => groups.flatMap((group) => group.options),
       [groups]
@@ -71,6 +72,7 @@ export function Combobox({
                id={id}
                type="button"
                role="combobox"
+               aria-controls={listboxId}
                aria-expanded={open}
                aria-haspopup="listbox"
                disabled={disabled}
@@ -99,7 +101,10 @@ export function Combobox({
          >
             <Command>
                <CommandInput placeholder={searchPlaceholder} autoFocus />
-               <CommandList className="max-h-72 overscroll-contain">
+               <CommandList
+                  id={listboxId}
+                  className="max-h-72 overscroll-contain"
+               >
                   <CommandEmpty>{emptyMessage}</CommandEmpty>
                   {groups.map((group, index) => (
                      <CommandGroup

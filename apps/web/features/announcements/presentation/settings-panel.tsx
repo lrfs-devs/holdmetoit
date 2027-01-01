@@ -46,17 +46,17 @@ export function SettingsPanel({
             <h2 className="font-display text-xl font-semibold tracking-tight text-text-primary">
                Settings
             </h2>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-text-muted">
-               Choose where announcements post when a message doesn't choose its
-               own channel.
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">
+               Choose where announcements post when a message doesn&apos;t
+               choose its own channel.
             </p>
 
             <div className="mt-5 border-t border-border-default pt-5">
                <h3 className="text-sm font-semibold text-text-primary">
                   Default channel
                </h3>
-               <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
-                  Used when a message doesn't choose a different channel.
+               <p className="mt-1 text-sm leading-relaxed text-text-muted">
+                  Used when a message doesn&apos;t choose a different channel.
                </p>
                <div className="mt-3 grid max-w-sm gap-2">
                   <Label
@@ -97,13 +97,13 @@ export function SettingsPanel({
                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-text-secondary">
                   Technical details
                </summary>
-               <dl className="mt-1 grid grid-cols-1 gap-2 text-[13px] text-text-muted sm:grid-cols-[minmax(140px,auto)_minmax(0,1fr)] sm:gap-x-4">
+               <dl className="mt-1 grid grid-cols-1 gap-2 text-sm text-text-muted sm:grid-cols-[minmax(140px,auto)_minmax(0,1fr)] sm:gap-x-4">
                   <dt>Default channel ID</dt>
-                  <dd className="break-all font-mono text-[12px] text-text-secondary">
+                  <dd className="break-all font-mono text-xs text-text-secondary">
                      {channelId ?? "Not set"}
                   </dd>
                   <dt>Fixed channel mentions</dt>
-                  <dd className="break-all font-mono text-[12px] text-text-secondary">
+                  <dd className="break-all font-mono text-xs text-text-secondary">
                      accountability: {ANNOUNCEMENT_ACCOUNTABILITY_CHANNEL_ID} ·
                      weekly to-do: {ANNOUNCEMENT_WEEKLY_TODO_CHANNEL_ID} · daily
                      to-do: {ANNOUNCEMENT_DAILY_TODO_CHANNEL_ID}
@@ -111,7 +111,7 @@ export function SettingsPanel({
                   {!guildOptions.available && guildOptions.reason ? (
                      <>
                         <dt>Connection details</dt>
-                        <dd className="break-all font-mono text-[12px] text-text-secondary">
+                        <dd className="break-all font-mono text-xs text-text-secondary">
                            {guildOptions.reason}
                         </dd>
                      </>
@@ -123,7 +123,7 @@ export function SettingsPanel({
                <p
                   aria-live="polite"
                   className={cn(
-                     "text-[13px]",
+                     "text-sm",
                      dirty ? "text-text-brand" : "text-text-muted"
                   )}
                >

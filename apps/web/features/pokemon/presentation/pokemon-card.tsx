@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import { PokemonSpeciesWithCounts } from "../data/pokemon-catalogue.repository";
 import { getPokemonRarityConfig } from "../domain/pokemon-rarity";
 import { PokemonRarityBadge } from "./pokemon-rarity-badge";
@@ -107,6 +106,7 @@ export function PokemonCard({
             )}
 
             {displayImage && !imageError ? (
+               // eslint-disable-next-line @next/next/no-img-element -- artwork URLs are admin-configured dynamic hosts
                <img
                   src={displayImage}
                   alt={species.name}
