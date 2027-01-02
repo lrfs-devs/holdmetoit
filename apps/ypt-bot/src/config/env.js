@@ -68,6 +68,9 @@ export const env = Object.freeze({
       ? process.env.ACTIVE_CHALLENGE_ID.trim()
       : null,
 
+   DISCORD_ANNOUNCEMENT_CHANNEL_ID:
+      (process.env.DISCORD_ANNOUNCEMENT_CHANNEL_ID || "").trim() || null,
+
    CRON_LOG_RETENTION_DAYS: Math.max(
       1,
       parseIntFallback(process.env.CRON_LOG_RETENTION_DAYS, 30)

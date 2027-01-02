@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { getEffectiveSettings } from "./config/settings.js";
 import { logger } from "./lib/logger.js";
 import { startDailyBackupScheduler } from "./backup/scheduler.js";
+import { startAnnouncementScheduler } from "./announcement/scheduler.js";
 import {
    CRON_JOBS,
    pruneCronLogs,
@@ -37,6 +38,9 @@ let lastMissingGroupsState = null;
 let activeBackupScheduler = null;
 let lastBackupSignature = null;
 
+let activeAnnouncementScheduler = null;
+let lastAnnouncementSignature = null;
+
 function syncBackupScheduler(settings) {
    const signature = JSON.stringify({
       enabled: settings.backupEnabled,
@@ -58,6 +62,28 @@ function syncBackupScheduler(settings) {
       enabled: settings.backupEnabled,
       catchUpEnabled: settings.backupCatchUpEnabled,
       catchUpDelayMs: settings.backupCatchUpDelaySeconds * 1000,
+   });
+}
+
+function syncAnnouncementScheduler(settings) {
+   const signature = JSON.stringify({
+      enabled: settings.announcementsEnabled,
+      channelId: settings.announcementChannelId,
+   });
+
+   if (signature === lastAnnouncementSignature) {
+      return;
+   }
+
+   lastAnnouncementSignature = signature;
+   if (activeAnnouncementScheduler) {
+      activeAnnouncementScheduler.stop();
+      activeAnnouncementScheduler = null;
+   }
+
+   activeAnnouncementScheduler = startAnnouncementScheduler({
+      enabled: settings.announcementsEnabled,
+      tickSeconds: env.POLL_INTERVAL_IDLE_SEC,
    });
 }
 
@@ -116,6 +142,7 @@ async function scheduleLoop() {
       const settings = await getEffectiveSettings({ forceRefresh: true });
       pollIntervalSeconds = settings.pollIntervalSeconds;
       syncBackupScheduler(settings);
+      syncAnnouncementScheduler(settings);
       await ingestTick(settings);
    } catch (error) {
       logger.error("Scheduler tick error", error);
@@ -143,6 +170,7 @@ async function startServer() {
             `\n🚀 YPT bot listening on http://localhost:${PORT} (GET|HEAD /health)\n`
          );
          syncBackupScheduler(initialSettings);
+         syncAnnouncementScheduler(initialSettings);
       });
 
       await recoverInterruptedRuns();

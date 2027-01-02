@@ -14,6 +14,14 @@ import {
    getAutoTeamPlanContext,
 } from "@/features/challenges/data/auto-team.repository";
 import {
+   acceptPendingTeamFormationAnnouncement,
+   createPendingTeamFormationAnnouncement,
+   declinePendingTeamFormationAnnouncement,
+   getPendingTeamFormationAnnouncement,
+   type PendingTeamFormationAnnouncement,
+} from "@/features/announcements/data/announcement.repository";
+import { buildChallengeAnnouncementVars } from "@/features/announcements/data/announcement-vars";
+import {
    buildAutoTeamPlan,
    canAutoCreateTeams,
    getAutoTeamPresetFingerprint,
@@ -36,6 +44,14 @@ const applyAutoTeamPresetSchema = z.object({
    presetFingerprint: z.string().min(1),
 });
 
+const acceptTeamFormationAnnouncementSchema = z.object({
+   challengeId: z.string().min(1),
+});
+
+const declineTeamFormationAnnouncementSchema = z.object({
+   challengeId: z.string().min(1),
+});
+
 export type AutoTeamActionResult<T = undefined> =
    { ok: true; data?: T } | { ok: false; code: string; message: string };
 
@@ -45,6 +61,11 @@ export type AutoTeamPresetsResultData = {
    presets: AutoTeamPreset[];
    teamColors: Array<{ teamId: string; color: string | null }>;
    candidates: AutoTeamCandidateInput[];
+   pendingTeamFormationAnnouncement: PendingTeamFormationAnnouncement | null;
+};
+
+export type ApplyAutoTeamPresetResultData = {
+   teamFormationAnnouncement: PendingTeamFormationAnnouncement | null;
 };
 
 /**
@@ -97,6 +118,8 @@ export async function getAutoTeamPresetsAction(
          candidates: context.candidates,
          teams: context.teams,
       });
+      const pendingTeamFormationAnnouncement =
+         await getPendingTeamFormationAnnouncement(parsed.data.challengeId);
 
       logger.info(logEvents.autoTeamPresetsRequested, {
          context: {
@@ -114,6 +137,7 @@ export async function getAutoTeamPresetsAction(
             presets,
             teamColors: context.teamColors,
             candidates: context.candidates,
+            pendingTeamFormationAnnouncement,
          },
       };
    } catch (error) {
@@ -144,7 +168,7 @@ export async function getAutoTeamPresetsAction(
  */
 export async function applyAutoTeamPresetAction(
    input: z.infer<typeof applyAutoTeamPresetSchema>
-): Promise<AutoTeamActionResult> {
+): Promise<AutoTeamActionResult<ApplyAutoTeamPresetResultData>> {
    try {
       const admin = await requireAdminUser();
       const parsed = applyAutoTeamPresetSchema.safeParse(input);
@@ -233,7 +257,7 @@ export async function applyAutoTeamPresetAction(
 
       invalidateTags([
          cacheTags.challengeScoreboard(parsed.data.challengeId),
-         ...assigned.map((entry) =>
+         ...assigned.assigned.map((entry) =>
             cacheTags.participantCockpit(entry.userId, parsed.data.challengeId)
          ),
       ]);
@@ -242,16 +266,40 @@ export async function applyAutoTeamPresetAction(
       revalidatePath("/challenges");
       revalidatePath("/");
 
+      let teamFormationAnnouncement: PendingTeamFormationAnnouncement | null =
+         null;
+      if (assigned.teamFormationDone) {
+         try {
+            const vars = await buildChallengeAnnouncementVars(
+               parsed.data.challengeId,
+               "TEAM_FORMATION_DONE"
+            );
+            if (vars) {
+               teamFormationAnnouncement =
+                  await createPendingTeamFormationAnnouncement({
+                     challengeId: parsed.data.challengeId,
+                     vars,
+                     format: parsed.data.format,
+                  });
+            }
+         } catch {
+            teamFormationAnnouncement = null;
+         }
+      }
+
       logger.info(logEvents.autoTeamPresetApplied, {
          context: {
             challengeId: parsed.data.challengeId,
             presetId: preset.id,
             adminId: admin.id,
-            assignedCount: assigned.length,
+            assignedCount: assigned.assigned.length,
          },
       });
 
-      return { ok: true };
+      return {
+         ok: true,
+         data: { teamFormationAnnouncement },
+      };
    } catch (error) {
       if (error instanceof AdminAccessError) {
          return {
@@ -270,6 +318,120 @@ export async function applyAutoTeamPresetAction(
          ok: false,
          code: "AUTO_TEAM_FAILED",
          message: "Failed to apply the auto team preset.",
+      };
+   }
+}
+
+/**
+ * Releases the pending team-formation announcement immediately (or after its
+ * cooldown). Admin-only; re-validates that the roster is still complete.
+ */
+export async function acceptTeamFormationAnnouncementAction(
+   input: z.infer<typeof acceptTeamFormationAnnouncementSchema>
+): Promise<AutoTeamActionResult> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = acceptTeamFormationAnnouncementSchema.safeParse(input);
+
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message: parsed.error.issues[0]?.message ?? "Invalid input.",
+         };
+      }
+
+      const result = await acceptPendingTeamFormationAnnouncement(
+         parsed.data.challengeId
+      );
+      if (!result.ok) return result;
+
+      revalidatePath(`/challenge/${parsed.data.challengeId}`);
+      revalidatePath("/admin/announcements");
+
+      logger.info(logEvents.autoTeamAnnouncementAccepted, {
+         context: {
+            challengeId: parsed.data.challengeId,
+            adminId: admin.id,
+         },
+      });
+
+      return { ok: true };
+   } catch (error) {
+      if (error instanceof AdminAccessError) {
+         return {
+            ok: false,
+            code: "FORBIDDEN",
+            message: "Admin access required.",
+         };
+      }
+
+      logger.error(logEvents.autoTeamAnnouncementAccepted, {
+         context: { challengeId: input?.challengeId },
+         error,
+      });
+
+      return {
+         ok: false,
+         code: "ACCEPT_FAILED",
+         message: "Failed to accept the team formation announcement.",
+      };
+   }
+}
+
+/**
+ * Cancels the pending team-formation announcement. Admin-only; teams remain
+ * as assigned. The row is deleted so a future formation can enqueue again.
+ */
+export async function declineTeamFormationAnnouncementAction(
+   input: z.infer<typeof declineTeamFormationAnnouncementSchema>
+): Promise<AutoTeamActionResult> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = declineTeamFormationAnnouncementSchema.safeParse(input);
+
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message: parsed.error.issues[0]?.message ?? "Invalid input.",
+         };
+      }
+
+      const result = await declinePendingTeamFormationAnnouncement(
+         parsed.data.challengeId
+      );
+
+      revalidatePath(`/challenge/${parsed.data.challengeId}`);
+      revalidatePath("/admin/announcements");
+
+      logger.info(logEvents.autoTeamAnnouncementDeclined, {
+         context: {
+            challengeId: parsed.data.challengeId,
+            adminId: admin.id,
+            declined: result.declined,
+         },
+      });
+
+      return { ok: true };
+   } catch (error) {
+      if (error instanceof AdminAccessError) {
+         return {
+            ok: false,
+            code: "FORBIDDEN",
+            message: "Admin access required.",
+         };
+      }
+
+      logger.error(logEvents.autoTeamAnnouncementDeclined, {
+         context: { challengeId: input?.challengeId },
+         error,
+      });
+
+      return {
+         ok: false,
+         code: "DECLINE_FAILED",
+         message: "Failed to decline the team formation announcement.",
       };
    }
 }

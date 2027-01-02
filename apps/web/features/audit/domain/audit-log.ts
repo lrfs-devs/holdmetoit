@@ -41,7 +41,13 @@ export type AuditEventType =
    | "USERNAME_UPDATED"
    | "YPT_SETTINGS_UPDATED"
    | "YPT_SETTINGS_RESET_ALL"
-   | "YPT_GROUP_JOINED";
+   | "YPT_GROUP_JOINED"
+   | "ANNOUNCEMENT_TEMPLATE_UPDATED"
+   | "ANNOUNCEMENT_SCHEDULE_UPDATED"
+   | "ANNOUNCEMENT_SETTINGS_UPDATED"
+   | "ANNOUNCEMENT_CONFIG_UPDATED"
+   | "ANNOUNCEMENT_REQUEUED"
+   | "ANNOUNCEMENT_TESTED";
 
 export type AuditTargetType =
    | "YEARLY_WRAPPED_EDITION"
@@ -53,7 +59,12 @@ export type AuditTargetType =
    | "USER"
    | "YPT_CLAIM"
    | "TROPHY"
-   | "YPT_SETTINGS";
+   | "YPT_SETTINGS"
+   | "ANNOUNCEMENT_TEMPLATE"
+   | "ANNOUNCEMENT_SCHEDULE"
+   | "ANNOUNCEMENT_SETTINGS"
+   | "ANNOUNCEMENT_CONFIG"
+   | "ANNOUNCEMENT_OUTBOX";
 
 export interface AuditEvent {
    id: string;
@@ -188,6 +199,18 @@ export function formatAuditActionHuman(action: AuditEventType): string {
          return "YPT Settings Updated";
       case "YPT_GROUP_JOINED":
          return "YPT Group Joined";
+      case "ANNOUNCEMENT_TEMPLATE_UPDATED":
+         return "Announcement Template Updated";
+      case "ANNOUNCEMENT_SCHEDULE_UPDATED":
+         return "Announcement Schedule Updated";
+      case "ANNOUNCEMENT_SETTINGS_UPDATED":
+         return "Announcement Settings Updated";
+      case "ANNOUNCEMENT_CONFIG_UPDATED":
+         return "Announcement Placeholder Settings Updated";
+      case "ANNOUNCEMENT_REQUEUED":
+         return "Announcement Re-queued";
+      case "ANNOUNCEMENT_TESTED":
+         return "Test Announcement Sent";
       default:
          return action;
    }

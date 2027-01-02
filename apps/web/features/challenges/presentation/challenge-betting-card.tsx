@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { CoinsIcon } from "@/features/economy/presentation/coins-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,7 @@ export function ChallengeBettingCard({ challenge }: ChallengeBettingCardProps) {
    const hasReward = (challenge.rewardCoins ?? 0) > 0;
    const isBettingEnabled = Boolean(challenge.isBettingEnabled);
 
-   const loadUserWagers = async () => {
+   const loadUserWagers = useCallback(async () => {
       if (!challenge.currentUser?.isLoggedIn) return;
       try {
          const res = await getUserChallengeWagersAction(challenge.id);
@@ -48,11 +48,11 @@ export function ChallengeBettingCard({ challenge }: ChallengeBettingCardProps) {
       } catch {
          // Silently handle
       }
-   };
+   }, [challenge.id, challenge.currentUser?.isLoggedIn]);
 
    useEffect(() => {
-      loadUserWagers();
-   }, [challenge.id, challenge.currentUser?.isLoggedIn]);
+      void loadUserWagers();
+   }, [loadUserWagers]);
 
    if (!isBettingEnabled && !hasReward) {
       return null;

@@ -45,6 +45,7 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
       capChallengeHoursAtTarget: true,
+      soloMinWeeklyHours: 21,
       wrappedDisclosureAt: null,
    },
    overrides: {
@@ -64,6 +65,7 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: null,
       maxWeeklyTargetSeconds: null,
       capChallengeHoursAtTarget: null,
+      soloMinWeeklyHours: null,
       wrappedDisclosureAt: null,
    },
    fallbacks: {
@@ -83,6 +85,7 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: 3_600,
       maxWeeklyTargetSeconds: 378_000,
       capChallengeHoursAtTarget: true,
+      soloMinWeeklyHours: 21,
       wrappedDisclosureAt: null,
    },
    sources: {
@@ -102,6 +105,7 @@ const MOCK_VIEW_MODEL = {
       minWeeklyTargetSeconds: "DEFAULT" as const,
       maxWeeklyTargetSeconds: "DEFAULT" as const,
       capChallengeHoursAtTarget: "DEFAULT" as const,
+      soloMinWeeklyHours: "DEFAULT" as const,
       wrappedDisclosureAt: "DEFAULT" as const,
    },
    updatedAt: "2026-12-02T12:51:49.000Z",

@@ -70,6 +70,9 @@ vi.mock("@/core/db", () => {
       yptCronSettings: {
          findUnique: vi.fn().mockResolvedValue(null),
       },
+      announcementOutbox: {
+         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "c_1" }]),
       $transaction: vi.fn((cb) => cb(mockPrisma)),
    };
@@ -1646,7 +1649,27 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             admin: { id: "admin_1", username: "HostAdmin" },
          });
 
-         expect(result).toEqual({ unassignedCount: 2 });
+         expect(result).toEqual({
+            unassignedCount: 2,
+            declinedTeamFormationAnnouncement: false,
+         });
+         expect(prisma.announcementOutbox.deleteMany).toHaveBeenCalledWith({
+            where: {
+               kind: "TEAM_FORMATION_DONE",
+               challengeId: "c_1",
+               OR: [
+                  {
+                     status: "PENDING",
+                     acceptReadyAt: { not: null },
+                     claimedAt: null,
+                  },
+                  {
+                     status: "SKIPPED",
+                     lastError: "Declined by admin",
+                  },
+               ],
+            },
+         });
          expect(prisma.challengeParticipant.findMany).toHaveBeenCalledWith({
             where: { challengeId: "c_1", teamId: { not: null } },
             include: { team: true, user: true },
@@ -1704,6 +1727,45 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
          );
       });
 
+      it("declines a pending team formation announcement during reset", async () => {
+         vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+            { id: "c_2", title: "Pending Ping" },
+         ] as never);
+         vi.mocked(prisma.announcementOutbox.deleteMany).mockResolvedValueOnce({
+            count: 1,
+         });
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue(
+            [] as never
+         );
+
+         const result = await resetChallengeTeams({
+            challengeId: "c_2",
+            admin: { id: "admin_1", username: "HostAdmin" },
+         });
+
+         expect(result).toEqual({
+            unassignedCount: 0,
+            declinedTeamFormationAnnouncement: true,
+         });
+         expect(prisma.announcementOutbox.deleteMany).toHaveBeenCalledWith({
+            where: {
+               kind: "TEAM_FORMATION_DONE",
+               challengeId: "c_2",
+               OR: [
+                  {
+                     status: "PENDING",
+                     acceptReadyAt: { not: null },
+                     claimedAt: null,
+                  },
+                  {
+                     status: "SKIPPED",
+                     lastError: "Declined by admin",
+                  },
+               ],
+            },
+         });
+      });
+
       it("rejects resets after results have been locked", async () => {
          vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([] as never);
 
@@ -1716,6 +1778,7 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
             "Challenge was not found or its results are locked."
          );
 
+         expect(prisma.announcementOutbox.deleteMany).not.toHaveBeenCalled();
          expect(prisma.challengeParticipant.findMany).not.toHaveBeenCalled();
       });
 
@@ -1729,7 +1792,10 @@ describe("challenge admin repository (FEAT-CHAL-01, FEAT-CHAL-02, FEAT-CHAL-05)"
                challengeId: "c_1",
                admin: { id: "admin_1", username: "HostAdmin" },
             })
-         ).resolves.toEqual({ unassignedCount: 0 });
+         ).resolves.toEqual({
+            unassignedCount: 0,
+            declinedTeamFormationAnnouncement: false,
+         });
 
          expect(prisma.challengeParticipant.updateMany).not.toHaveBeenCalled();
          expect(auditRepo.recordAuditEvent).not.toHaveBeenCalled();

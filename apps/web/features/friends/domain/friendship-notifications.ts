@@ -94,7 +94,6 @@ export function sanitizeNotificationName(
 ): string {
    const cleaned = Array.from(
       (raw ?? "")
-         // eslint-disable-next-line no-control-regex
          .replace(
             /[\u0000-\u001f\u007f\u200b-\u200f\u2028\u2029\u202a-\u202e]+/g,
             " "

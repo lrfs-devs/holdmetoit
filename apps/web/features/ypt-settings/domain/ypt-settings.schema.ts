@@ -16,6 +16,7 @@ export const DEFAULT_CRON_LOG_RETENTION_DAYS = 30;
 export const DEFAULT_BACKUP_CATCH_UP_DELAY_SECONDS = 60;
 export const DEFAULT_BACKUP_RETENTION_DAYS = 30;
 export const DEFAULT_BACKUP_PREFIX = "backups";
+export const DEFAULT_SOLO_MIN_WEEKLY_HOURS = 21;
 
 export const yptGroupIdSchema = z
    .string()
@@ -128,6 +129,13 @@ export const updateYptSettingsSchema = z
          .nullable()
          .optional(),
       capChallengeHoursAtTarget: z.boolean().nullable().optional(),
+      soloMinWeeklyHours: z
+         .number()
+         .int()
+         .min(0, "SOLOS minimum weekly hours cannot be negative.")
+         .max(168, "SOLOS minimum weekly hours cannot exceed 168 hours.")
+         .nullable()
+         .optional(),
       wrappedDisclosureAt: z.iso.datetime().nullable().optional(),
    })
    .refine(

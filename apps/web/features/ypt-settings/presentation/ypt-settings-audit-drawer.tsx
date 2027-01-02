@@ -37,6 +37,7 @@ const FIELD_LABELS: Record<string, string> = {
    coinSecondsPerCoin: "Economy Coin Rate (s/coin)",
    minWeeklyTargetSeconds: "Min Weekly Target (s)",
    maxWeeklyTargetSeconds: "Max Weekly Target (s)",
+   soloMinWeeklyHours: "SOLOS Min Weekly Hours (h)",
 };
 
 function formatAuditValue(value: unknown): string {

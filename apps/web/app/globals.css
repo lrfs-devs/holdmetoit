@@ -15,6 +15,7 @@
    --primitive-color-neutral-100: #e0e0e0;
    --primitive-color-neutral-200: #d1d1d1;
    --primitive-color-neutral-300: #a3a3a3;
+   --primitive-color-neutral-350: #b8b8b8;
    --primitive-color-neutral-400: #868686;
    --primitive-color-neutral-500: #545454;
    --primitive-color-neutral-600: #484848;
@@ -217,6 +218,7 @@
    --color-text-primary: var(--primitive-color-neutral-50);
    --color-text-secondary: var(--primitive-color-neutral-200);
    --color-text-tertiary: var(--primitive-color-neutral-400);
+   --color-text-muted: var(--primitive-color-neutral-350);
    --color-text-inverse: var(--primitive-color-neutral-950);
    --color-text-disabled: var(--primitive-color-neutral-500);
    --color-text-link: var(--primitive-color-blue-500);
@@ -630,10 +632,29 @@
       animation: shy-blink 5s infinite 3s;
    }
 
+   @keyframes auto-team-toast-slide-in {
+      from {
+         opacity: 0;
+         transform: translateX(-24px);
+      }
+      to {
+         opacity: 1;
+         transform: translateX(0);
+      }
+   }
+
+   .auto-team-announcement-toast-card {
+      animation: auto-team-toast-slide-in 220ms ease-out both;
+   }
+
    @media (prefers-reduced-motion: reduce) {
       .animate-shy-nudge,
       .animate-shy-blink {
          animation: none !important;
+      }
+
+      .auto-team-announcement-toast-card {
+         animation: none;
       }
    }
 }

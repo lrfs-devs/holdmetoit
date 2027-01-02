@@ -7,8 +7,8 @@ export function Toaster(props: ToasterProps) {
       <Sonner
          theme="dark"
          position="bottom-right"
-         offset={{ bottom: 88, right: 16 }}
-         mobileOffset={{ bottom: 88, right: 16 }}
+         offset={{ top: 88, bottom: 88, right: 16 }}
+         mobileOffset={{ top: 88, bottom: 88, right: 16 }}
          richColors
          {...props}
       />

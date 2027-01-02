@@ -4,9 +4,10 @@ A Node.js service for ingesting YPT (Yeolpumta) study group analytics into HoldM
 
 ## Features
 
-- **Single Entry Point**: `npm start` runs the health endpoint, the study-log ingestion loop, and the nightly database backup scheduler.
+- **Single Entry Point**: `npm start` runs the health endpoint, the study-log ingestion loop, the nightly database backup scheduler, and the announcement scheduler.
 - **Unified Single-Grid Member Leaderboard**: Automatically consolidates all members across the configured groups/channels into a single unified grid, deduplicating members who belong to multiple groups while preserving their highest study times, live status, and group memberships.
 - **Automatic Database Backups**: Nightly PostgreSQL dump at 00:00 UTC with boot-time catch-up.
+- **Challenge Announcement Scheduler**: Every tick it detects due challenge lifecycle events (created, team formation done, started, ended) and enqueues them into `AnnouncementOutbox`, which the Tasker bot delivers to Discord. It never talks to Discord itself. Scheduled `CHALLENGE_STARTED`/`CHALLENGE_ENDED` milestones are skipped when their scheduled time predates `Challenge.createdAt`, so creating a challenge with a past/default-rounded start time does not also fire a start event. Offsets, templates, placeholder settings and the channel are managed from `/admin/announcements`; runs appear in the DevBoard Cron Logs tab as `ANNOUNCEMENTS`. Each event renders the full placeholder snapshot (roster, standings, winners, top performers, team mentions) from shared `@holdmetoit/discord/announcement` builders, falling back to the built-in default templates when no DB row exists.
 
 ---
 
@@ -26,9 +27,10 @@ Set the following in `apps/ypt-bot/.env` (or the deployment environment):
 YPT_EMAIL=your-dummy-account@example.com
 YPT_PASSWORD=yourpassword
 YPT_GROUP_IDS=6814572,7393477
+DISCORD_ANNOUNCEMENT_CHANNEL_ID=123456789012345678   # optional fallback channel
 ```
 
-Startup fails fast when `YPT_EMAIL` or `YPT_PASSWORD` are missing. Other operational settings (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, study limits, retention, and backup toggles) can be overridden at runtime via the `YptCronSettings` table in `/devboard?tab=platform-settings` (`DB override > .env > code default`).
+Startup fails fast when `YPT_EMAIL` or `YPT_PASSWORD` are missing. Other operational settings (`ingestEnabled`, `yptGroupIds`, `pollIntervalSeconds`, study limits, retention, backup toggles, `announcementsEnabled`/`announcementChannelId`, and `soloMinWeeklyHours`) can be overridden at runtime via the `YptCronSettings` table in `/devboard?tab=platform-settings` (`DB override > .env > code default`).
 
 ### 3. Run the Server
 

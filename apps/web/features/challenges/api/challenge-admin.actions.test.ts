@@ -1060,6 +1060,7 @@ describe("challenge-admin actions (FEAT-CHAL-02, FEAT-CHAL-05)", () => {
       it("resets all team assignments and refreshes challenge routes", async () => {
          vi.mocked(challengeAdminRepo.resetChallengeTeams).mockResolvedValue({
             unassignedCount: 15,
+            declinedTeamFormationAnnouncement: false,
          });
 
          const result = await resetChallengeTeamsAction({
@@ -1068,7 +1069,10 @@ describe("challenge-admin actions (FEAT-CHAL-02, FEAT-CHAL-05)", () => {
 
          expect(result).toEqual({
             ok: true,
-            data: { unassignedCount: 15 },
+            data: {
+               unassignedCount: 15,
+               declinedTeamFormationAnnouncement: false,
+            },
          });
          expect(challengeAdminRepo.resetChallengeTeams).toHaveBeenCalledWith({
             challengeId: "c_1",
@@ -1076,6 +1080,26 @@ describe("challenge-admin actions (FEAT-CHAL-02, FEAT-CHAL-05)", () => {
          });
          expect(revalidatePath).toHaveBeenCalledWith("/challenge/c_1");
          expect(revalidatePath).toHaveBeenCalledWith("/challenges");
+      });
+
+      it("revalidates announcements when reset declines a pending announcement", async () => {
+         vi.mocked(challengeAdminRepo.resetChallengeTeams).mockResolvedValue({
+            unassignedCount: 15,
+            declinedTeamFormationAnnouncement: true,
+         });
+
+         const result = await resetChallengeTeamsAction({
+            challengeId: "c_1",
+         });
+
+         expect(result).toEqual({
+            ok: true,
+            data: {
+               unassignedCount: 15,
+               declinedTeamFormationAnnouncement: true,
+            },
+         });
+         expect(revalidatePath).toHaveBeenCalledWith("/admin/announcements");
       });
 
       it("rejects invalid challenge ids before calling the repository", async () => {

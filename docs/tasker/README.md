@@ -22,9 +22,43 @@ disabled with `DISCORD_ENABLE_PREFIX_COMMANDS=false`.
   `discord.com/api` calls and no `discord.js` client construction.
 - Tasks and categories are the monorepo's canonical `Task` / `Category` tables, so a task
   created from Discord appears in the web cockpit and vice versa.
-- No new schema, no parallel tables, no per-bot database.
+- Uses the shared schema (including the announcement tables) — no parallel tables, no per-bot database.
 - Out of scope: the P1 `@HoldMeToItBot` commands (`/stats`, `/standings`, `/deficit`) and
-  scheduled broadcasts.
+  scheduled broadcasts. The bot does run the **announcement dispatcher** (below), which only
+  delivers queued rows written by trusted server code.
+
+### 2.6 Announcement dispatcher
+
+- `src/lib/announcement-dispatcher.ts` polls `AnnouncementOutbox` for `PENDING` rows on a
+  self-rescheduling timer started from `events/ready.ts`. Graceful shutdown awaits
+  `handle.stop()`, which clears the timer, prevents new claims, and drains the active row
+  before Prisma/client teardown.
+- Claims are leases: Tasker checks the effective global switches
+  (`YptCronSettings.announcementsEnabled` and `AnnouncementSchedule.enabled`) before claiming;
+  when either is off it returns no work and leaves rows `PENDING` so they resume after
+  re-enable. Each claim sets `claimedAt`, increments `attempts`, stores a random `claimToken`,
+  and proceeds only when the guarded `updateMany` matches one row. Progress and terminal
+  writes are fenced by `id + claimToken`; a stale worker that loses its lease stops sending new
+  parts and cannot overwrite the new owner. Active deliveries renew `claimedAt` every 60 seconds;
+  stale claims older than 5 minutes are reclaimed with `claimToken` cleared.
+- Per-event switches remain enqueue-time-only: turning a kind off stops new outbox rows for
+  that kind, but already queued rows continue delivering unless the master switch is turned off.
+- Delivery renders `AnnouncementPayload` from `@holdmetoit/discord` into a plain message
+  (title line + body), splits it into <= 2,000 character chunks when needed, and sends each
+  part in order to the row's channel. Allowed mentions are limited to the roles/users
+  referenced in the text (`parse: []`), so `@everyone`/`@here` are never pinged.
+- Multi-part progress is persisted per part (`sentParts`, `messageIds`); a retry resumes from
+  the next unsent part instead of re-posting earlier chunks.
+- Outcomes: `SENT` (with `messageId`/`messageIds`), transient failure returns the row to
+  `PENDING` with `nextAttemptAt = now + retryDelayMs` so it is not retried until a later poll,
+  `FAILED` after `ANNOUNCEMENT_MAX_ATTEMPTS`, `SKIPPED` for a missing channel or admin decline,
+  and `FAILED` for permanent access errors. `lastError` is sanitized by `sanitizeTaskerError`.
+  Delivery is at-least-once: dedupe prevents duplicate enqueue and claim fencing prevents
+  concurrent workers, but a process crash between Discord accepting a part and persisting
+  `sentParts` can still resend that part.
+- Env: `ANNOUNCEMENT_POLL_SECONDS` (default 30; also the default retry delay used by ready),
+  `ANNOUNCEMENT_MAX_ATTEMPTS` (default 5).
+- Full feature documentation: [`docs/announcements/README.md`](../announcements/README.md).
 
 ## 2. Domain State Machine & Decisions
 
@@ -141,6 +175,8 @@ npm run backfill -w @holdmetoit/tasker -- --apply
 | `GEMINI_API_KEY`, `_2`, `_3`, `GEMINI_MODEL` | No       | `/yapperize` only; keys rotate on 429, models on 503.                                                   |
 | `WEB_APP_URL`                                | No       | Sign-in link; default `https://holdmetoit.com`.                                                         |
 | `PORT`                                       | No       | Health server, default `3001`.                                                                          |
+| `ANNOUNCEMENT_POLL_SECONDS`                  | No       | Announcement outbox poll interval, default `30`.                                                        |
+| `ANNOUNCEMENT_MAX_ATTEMPTS`                  | No       | Max delivery attempts before `FAILED`, default `5`.                                                     |
 | `TASKER_SOURCE_DATABASE_URL`                 | No       | Backfill source only.                                                                                   |
 
 `src/config/env.ts` is the single point of contact: it loads the repo-root `.env` then the

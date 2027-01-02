@@ -310,6 +310,9 @@ export async function updateYptCronSettings(
                   data.capChallengeHoursAtTarget =
                      input.capChallengeHoursAtTarget;
                }
+               if (input.soloMinWeeklyHours !== undefined) {
+                  data.soloMinWeeklyHours = input.soloMinWeeklyHours;
+               }
                if (input.wrappedDisclosureAt !== undefined) {
                   data.wrappedDisclosureAt =
                      input.wrappedDisclosureAt === null
@@ -398,6 +401,8 @@ function buildFieldResetPatch(field: YptSettingField): UpdateYptSettingsInput {
          return { maxWeeklyTargetSeconds: null };
       case "capChallengeHoursAtTarget":
          return { capChallengeHoursAtTarget: null };
+      case "soloMinWeeklyHours":
+         return { soloMinWeeklyHours: null };
       case "wrappedDisclosureAt":
          return { wrappedDisclosureAt: null };
       default:

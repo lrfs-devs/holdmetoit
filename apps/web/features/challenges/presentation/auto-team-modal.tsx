@@ -27,6 +27,7 @@ import {
 } from "@/features/challenges/domain/auto-team-creation";
 import { getTeamColorPalette } from "@/features/challenges/domain/team-colors";
 import { formatSecondsToClock } from "@/features/study-logs/domain/duration";
+import { showAutoTeamAnnouncementToast } from "./auto-team-announcement-toast";
 
 interface AutoTeamModalProps {
    challengeId: string;
@@ -91,6 +92,15 @@ export function AutoTeamModal({
             setTeamColors(result.data.teamColors);
             setFormat(result.data.format);
             setSelectedPresetIndex(result.data.presets.length > 0 ? 0 : null);
+            if (result.data.pendingTeamFormationAnnouncement) {
+               showAutoTeamAnnouncementToast({
+                  challengeId,
+                  acceptReadyAt:
+                     result.data.pendingTeamFormationAnnouncement.acceptReadyAt,
+                  remainingMs:
+                     result.data.pendingTeamFormationAnnouncement.remainingMs,
+               });
+            }
             setIsLoading(false);
          })
          .catch(() => {
@@ -163,8 +173,16 @@ export function AutoTeamModal({
             return;
          }
 
-         onOpenChange(false);
+         const pending = result.data?.teamFormationAnnouncement ?? null;
          router.refresh();
+         onOpenChange(false);
+         if (pending) {
+            showAutoTeamAnnouncementToast({
+               challengeId,
+               acceptReadyAt: pending.acceptReadyAt,
+               remainingMs: pending.remainingMs,
+            });
+         }
       });
    };
 

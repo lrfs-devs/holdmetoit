@@ -93,6 +93,16 @@ const createChallengeSchema = z.object({
             color: z.string().optional().nullable(),
             iconEmoji: z.string().optional().nullable(),
             mascotUrl: z.string().optional().nullable(),
+            discordRoleId: z
+               .string()
+               .trim()
+               .max(32)
+               .optional()
+               .nullable()
+               .refine(
+                  (value) => !value || /^\d{17,20}$/.test(value),
+                  "Team role ID must be a Discord snowflake (17-20 digits)."
+               ),
          })
       )
       .min(1),
@@ -470,6 +480,16 @@ const updateChallengeSchema = z.object({
             color: z.string().optional().nullable(),
             iconEmoji: z.string().optional().nullable(),
             mascotUrl: z.string().optional().nullable(),
+            discordRoleId: z
+               .string()
+               .trim()
+               .max(32)
+               .optional()
+               .nullable()
+               .refine(
+                  (value) => !value || /^\d{17,20}$/.test(value),
+                  "Team role ID must be a Discord snowflake (17-20 digits)."
+               ),
          })
       )
       .min(1),
@@ -713,7 +733,12 @@ const resetChallengeTeamsSchema = z.object({
 
 export async function resetChallengeTeamsAction(
    input: z.infer<typeof resetChallengeTeamsSchema>
-): Promise<AdminActionResult<{ unassignedCount: number }>> {
+): Promise<
+   AdminActionResult<{
+      unassignedCount: number;
+      declinedTeamFormationAnnouncement: boolean;
+   }>
+> {
    try {
       const admin = await requireAdminUser();
       const parsed = resetChallengeTeamsSchema.safeParse(input);
@@ -735,11 +760,16 @@ export async function resetChallengeTeamsAction(
       revalidatePath("/challenges");
       revalidatePath("/admin");
       revalidatePath("/");
+      if (result.declinedTeamFormationAnnouncement) {
+         revalidatePath("/admin/announcements");
+      }
 
       logger.info(logEvents.challengeTeamsReset, {
          context: {
             challengeId: parsed.data.challengeId,
             unassignedCount: result.unassignedCount,
+            declinedTeamFormationAnnouncement:
+               result.declinedTeamFormationAnnouncement,
             adminId: admin.id,
          },
       });

@@ -189,6 +189,7 @@ export interface ChallengeCreationInput {
       color?: string | null;
       iconEmoji?: string | null;
       mascotUrl?: string | null;
+      discordRoleId?: string | null;
    }>;
 }
 

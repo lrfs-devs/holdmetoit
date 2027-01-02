@@ -7,6 +7,11 @@ import {
    MAX_COUNTED_DAILY_STUDY_SECONDS,
 } from "../config/limits.js";
 import { getEffectiveSettings } from "../config/settings.js";
+import {
+   announceChallengeEvent,
+   dedupeKeyFor,
+} from "./announcement-repository.js";
+import { loadAnnouncementVars } from "../announcement/vars.js";
 
 export const CHALLENGE_GRACE_WINDOW_MS = 0; // Grace period removed: challenges lock immediately upon ending
 
@@ -122,6 +127,7 @@ export async function lockExpiredChallengesAfterGrace(
       select: {
          id: true,
          title: true,
+         format: true,
          endAt: true,
          resultsLockedAt: true,
       },
@@ -227,6 +233,28 @@ export async function lockExpiredChallengesAfterGrace(
             lockedMaxCountedDailyStudySeconds: maxCountedDailyStudySeconds,
             lockedCapChallengeHoursAtTarget: capAtTarget,
          });
+
+         const endedVars = await loadAnnouncementVars({
+            db: prisma,
+            challengeId: challenge.id,
+            kind: "CHALLENGE_ENDED",
+            settings,
+            log,
+         }).catch(() => null);
+
+         await announceChallengeEvent(
+            {
+               kind: "CHALLENGE_ENDED",
+               challenge,
+               channelId: settings.announcementChannelId,
+               vars: endedVars || {
+                  challengeTitle: challenge.title,
+                  endAt: now.toISOString(),
+               },
+               dedupeKey: dedupeKeyFor("CHALLENGE_ENDED", challenge.id),
+            },
+            { log, db: prisma }
+         );
       }
    }
 

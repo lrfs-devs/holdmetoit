@@ -201,6 +201,56 @@ export async function sendChannelMessage(
    }
 }
 
+export type DirectMessageChannelResult =
+   { success: true; channelId: string } | { success: false; error: string };
+
+/**
+ * Opens (or reuses) the bot's DM channel with a Discord user.
+ */
+export async function openDirectMessageChannel(
+   userId: string
+): Promise<DirectMessageChannelResult> {
+   if (!getDiscordToken()) {
+      return { success: false, error: MISSING_TOKEN_ERROR };
+   }
+
+   try {
+      const channel = await requestDiscord<{ id: string }>(
+         "/users/@me/channels",
+         {
+            method: "POST",
+            body: { recipient_id: userId },
+         }
+      );
+      return { success: true, channelId: channel.id };
+   } catch (error) {
+      return { success: false, error: formatDiscordError(error) };
+   }
+}
+
+export interface SendDirectMessageInput extends ChannelMessageBodyInput {
+   userId: string;
+}
+
+/**
+ * Sends a message to a user's Discord DMs. Mention behavior matches channel
+ * messages (blocked unless explicitly allowed via `allowedMentions`).
+ */
+export async function sendDirectMessage(
+   input: SendDirectMessageInput
+): Promise<DiscordSendResult> {
+   const opened = await openDirectMessageChannel(input.userId);
+   if (!opened.success) {
+      return { success: false, error: opened.error };
+   }
+
+   const { userId: _userId, ...message } = input;
+   return sendChannelMessage({
+      ...message,
+      channelId: opened.channelId,
+   });
+}
+
 export interface EditChannelMessageInput extends ChannelMessageBodyInput {
    channelId: string;
    messageId: string;
@@ -259,6 +309,56 @@ export async function fetchGuildMember(
    } catch {
       return null;
    }
+}
+
+export interface DiscordGuildRole {
+   id: string;
+   name: string;
+   color: number;
+   position: number;
+   managed?: boolean;
+   mentionable?: boolean;
+}
+
+export interface DiscordGuildChannel {
+   id: string;
+   name: string;
+   type: number;
+   parentId?: string | null;
+   position?: number;
+}
+
+export interface DiscordGuildEmoji {
+   id: string;
+   name: string | null;
+   animated?: boolean;
+}
+
+export async function fetchGuildRoles(
+   guildId: string
+): Promise<DiscordGuildRole[]> {
+   const roles = await requestDiscord<DiscordGuildRole[]>(
+      Routes.guildRoles(guildId) as `/${string}`
+   );
+   return Array.isArray(roles) ? roles : [];
+}
+
+export async function fetchGuildChannels(
+   guildId: string
+): Promise<DiscordGuildChannel[]> {
+   const channels = await requestDiscord<DiscordGuildChannel[]>(
+      Routes.guildChannels(guildId) as `/${string}`
+   );
+   return Array.isArray(channels) ? channels : [];
+}
+
+export async function fetchGuildEmojis(
+   guildId: string
+): Promise<DiscordGuildEmoji[]> {
+   const emojis = await requestDiscord<DiscordGuildEmoji[]>(
+      `/guilds/${guildId}/emojis`
+   );
+   return Array.isArray(emojis) ? emojis : [];
 }
 
 export type GuildMemberLookup =

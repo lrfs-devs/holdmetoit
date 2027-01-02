@@ -17,6 +17,7 @@ export const YPT_SETTING_FIELDS = [
    "minWeeklyTargetSeconds",
    "maxWeeklyTargetSeconds",
    "capChallengeHoursAtTarget",
+   "soloMinWeeklyHours",
    "wrappedDisclosureAt",
 ] as const;
 
@@ -39,6 +40,7 @@ export interface EffectiveYptSettings {
    minWeeklyTargetSeconds: number;
    maxWeeklyTargetSeconds: number;
    capChallengeHoursAtTarget: boolean;
+   soloMinWeeklyHours: number;
    wrappedDisclosureAt: string | null;
 }
 
@@ -59,6 +61,7 @@ export interface YptSettingsOverrides {
    minWeeklyTargetSeconds: number | null;
    maxWeeklyTargetSeconds: number | null;
    capChallengeHoursAtTarget: boolean | null;
+   soloMinWeeklyHours: number | null;
    wrappedDisclosureAt: string | null;
 }
 

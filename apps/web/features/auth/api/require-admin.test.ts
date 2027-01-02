@@ -17,6 +17,7 @@ describe("require-admin", () => {
             id: "admin_1",
             displayName: "ServerHost",
             role: "ADMIN",
+            discordId: "300000000000000001",
          },
       } as never);
 
@@ -24,6 +25,7 @@ describe("require-admin", () => {
       expect(user.id).toBe("admin_1");
       expect(user.displayName).toBe("ServerHost");
       expect(user.role).toBe("ADMIN");
+      expect(user.discordId).toBe("300000000000000001");
    });
 
    it("returns admin session user when role is DEV", async () => {
@@ -39,6 +41,7 @@ describe("require-admin", () => {
       expect(user.id).toBe("dev_1");
       expect(user.displayName).toBe("CodeArchitect");
       expect(user.role).toBe("DEV");
+      expect(user.discordId).toBeNull();
    });
 
    it("falls back to 'Developer' when role is DEV and displayName is missing", async () => {

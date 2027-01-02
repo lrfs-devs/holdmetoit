@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 
 import { AutoTeamModal } from "./auto-team-modal";
+import { showAutoTeamAnnouncementToast } from "./auto-team-announcement-toast";
 import {
    applyAutoTeamPresetAction,
    getAutoTeamPresetsAction,
@@ -29,6 +30,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/features/challenges/api/auto-team.actions", () => ({
    getAutoTeamPresetsAction: vi.fn(),
    applyAutoTeamPresetAction: vi.fn(),
+}));
+
+vi.mock("./auto-team-announcement-toast", () => ({
+   showAutoTeamAnnouncementToast: vi.fn(),
+   dismissAutoTeamAnnouncementToast: vi.fn(),
 }));
 
 afterEach(cleanup);
@@ -120,9 +126,13 @@ describe("AutoTeamModal", () => {
                { teamId: "team-2", color: "#abcdef" },
             ],
             candidates: CANDIDATES,
+            pendingTeamFormationAnnouncement: null,
          },
       } as never);
-      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({ ok: true });
+      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+         ok: true,
+         data: { teamFormationAnnouncement: null },
+      } as never);
    });
 
    it("renders the member x preset matrix", async () => {
@@ -394,6 +404,89 @@ describe("AutoTeamModal", () => {
       );
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
       await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+      expect(showAutoTeamAnnouncementToast).not.toHaveBeenCalled();
+   });
+
+   it("closes the modal and shows the countdown toast after applying when announcement is pending", async () => {
+      const acceptReadyAt = new Date(Date.now() + 60_000).toISOString();
+      vi.mocked(applyAutoTeamPresetAction).mockResolvedValue({
+         ok: true,
+         data: {
+            teamFormationAnnouncement: {
+               id: "out-1",
+               acceptReadyAt,
+               remainingMs: 60_000,
+            },
+         },
+      } as never);
+      const onOpenChange = vi.fn();
+      render(
+         <AutoTeamModal
+            challengeId="chal-1"
+            isOpen
+            onOpenChange={onOpenChange}
+         />
+      );
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+      fireEvent.click(screen.getByText("Apply Preset 1"));
+
+      await waitFor(() =>
+         expect(showAutoTeamAnnouncementToast).toHaveBeenCalledWith({
+            challengeId: "chal-1",
+            acceptReadyAt,
+            remainingMs: 60_000,
+         })
+      );
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(refreshMock).toHaveBeenCalled();
+      expect(screen.queryByTestId("auto-team-acceptance-step")).toBeNull();
+      expect(screen.queryByTestId("auto-team-accept-button")).toBeNull();
+   });
+
+   it("shows normal presets and re-emits the toast when a pending announcement exists", async () => {
+      const acceptReadyAt = new Date(Date.now() + 30_000).toISOString();
+      vi.mocked(getAutoTeamPresetsAction).mockResolvedValue({
+         ok: true,
+         data: {
+            challengeId: "chal-1",
+            format: "TEAM_VS_TEAM" as AutoTeamEligibleFormat,
+            presets: [PRESET],
+            teamColors: [
+               { teamId: "team-1", color: "#123456" },
+               { teamId: "team-2", color: "#abcdef" },
+            ],
+            candidates: CANDIDATES,
+            pendingTeamFormationAnnouncement: {
+               id: "out-1",
+               acceptReadyAt,
+               remainingMs: 30_000,
+            },
+         },
+      } as never);
+      renderModal();
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+      expect(screen.queryByTestId("auto-team-acceptance-step")).toBeNull();
+      expect(showAutoTeamAnnouncementToast).toHaveBeenCalledWith({
+         challengeId: "chal-1",
+         acceptReadyAt,
+         remainingMs: 30_000,
+      });
+   });
+
+   it("shows normal presets with no toast when no pending announcement remains after reset", async () => {
+      renderModal();
+
+      await waitFor(() =>
+         expect(screen.getByTestId("auto-team-matrix")).toBeTruthy()
+      );
+      expect(showAutoTeamAnnouncementToast).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("auto-team-acceptance-step")).toBeNull();
    });
 
    it("shows an error state when loading presets fails", async () => {

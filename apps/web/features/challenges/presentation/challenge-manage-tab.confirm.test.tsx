@@ -14,6 +14,7 @@ import {
    deleteChallengeAction,
    resetChallengeTeamsAction,
 } from "@/features/challenges/api/challenge-admin.actions";
+import { dismissAutoTeamAnnouncementToast } from "./auto-team-announcement-toast-state";
 import type {
    ChallengeScoreboardViewModel,
    ScoreboardStandingEntry,
@@ -63,6 +64,10 @@ vi.mock("@/features/challenges/api/challenge-admin.actions", () => ({
 
 vi.mock("@/features/challenges/api/punishment-pfp.actions", () => ({
    discardChallengeImageUploadAction: vi.fn(),
+}));
+
+vi.mock("./auto-team-announcement-toast-state", () => ({
+   dismissAutoTeamAnnouncementToast: vi.fn(),
 }));
 
 function createStanding(id: string, name: string): ScoreboardStandingEntry {
@@ -141,7 +146,10 @@ describe("ChallengeManageTab confirm dialogs", () => {
       } as any);
       vi.mocked(resetChallengeTeamsAction).mockResolvedValue({
          ok: true,
-         data: { unassignedCount: 1 },
+         data: {
+            unassignedCount: 1,
+            declinedTeamFormationAnnouncement: false,
+         },
       } as any);
    });
 
@@ -195,10 +203,19 @@ describe("ChallengeManageTab confirm dialogs", () => {
       ).toBe(true);
 
       await act(async () => {
-         resolveReset({ ok: true, data: { unassignedCount: 1 } });
+         resolveReset({
+            ok: true,
+            data: {
+               unassignedCount: 1,
+               declinedTeamFormationAnnouncement: true,
+            },
+         });
       });
 
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(dismissAutoTeamAnnouncementToast).toHaveBeenCalledWith(
+         "chal-manage-1"
+      );
    });
 
    it("shows reset failures inside the open confirmation dialog", async () => {

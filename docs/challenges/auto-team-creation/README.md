@@ -19,6 +19,22 @@ Behavior by format:
   spread and variance of pair caliber averages. An odd median participant stays
   unassigned. Admins can compare the options and choose one.
 - `SOLOS`: no button, no presets.
+- After applying a preset, the action reports whether team formation is now complete.
+  When every non-withdrawn participant has a `teamId`, a pending `TEAM_FORMATION_DONE`
+  outbox row is created with `acceptReadyAt = now + 60s` (not sent immediately). The modal
+  closes normally and a top-right Sonner toast slides in with a live 60-second countdown and
+  **Accept** / **Decline** actions. **Accept** is available immediately while the countdown is
+  running; `acceptTeamFormationAnnouncementAction` re-validates the complete roster and clears
+  `acceptReadyAt` so Tasker delivers on its next poll. **Decline** marks the pending row
+  `SKIPPED` with a `Declined by admin` marker instead of deleting it, so the dedupe key keeps
+  the ypt-bot scheduler from re-enqueueing it after the countdown.
+  If neither action is taken, Tasker automatically claims the row once `acceptReadyAt` is due.
+  Resetting teams while the countdown is running deletes the pending row (or declined
+  tombstone) and dismisses the toast (automatic decline), allowing a later re-formation to
+  enqueue a fresh announcement. Reopening **Auto Create Teams** always shows the normal preset
+  flow, re-emitting the toast if a pending announcement still exists. Incomplete rosters
+  (e.g., odd DUOS leftover) create no pending row and keep the scheduler fallback for later
+  manual completion.
 
 A participant's caliber score is the nearest integer second of
 `0.6 × declared daily target + 0.4 × historical daily average`, where the
@@ -75,6 +91,13 @@ const applied = await applyAutoTeamPresetAction({
    challengeId,
    presetIndex: 0,
 });
+// applied.data?.teamFormationAnnouncement => { id, acceptReadyAt, remainingMs } | null
+
+// Accept immediately (even during the countdown) or after it
+const accepted = await acceptTeamFormationAnnouncementAction({ challengeId });
+
+// Cancel the pending announcement (teams stay as assigned)
+const declined = await declineTeamFormationAnnouncementAction({ challengeId });
 ```
 
 Domain usage:
@@ -110,10 +133,18 @@ cards, avoiding the wide member matrix. Each pair card shows the team's configur
 color and name, both members' weekly and daily targets, and their average weekly
 target. The summary reports the pair count and the range of pair-average weekly
 targets. Selecting either a matrix header or Duo preset button updates the
-selection; "Apply Preset N" applies it via `applyAutoTeamPresetAction`. The
-Manage tab also offers an admin-confirmed bulk reset that moves assigned
-participants to the unassigned roster without deleting teams or changing logs,
-targets, goals, or challenge enrollment.
+selection; "Apply Preset N" applies it via `applyAutoTeamPresetAction`. When the
+roster becomes complete the modal closes and `auto-team-announcement-toast.tsx`
+shows a top-right Sonner toast (`auto-team-announcement-toast`,
+`auto-team-announcement-toast-card`, `auto-team-announcement-toast-countdown`,
+`auto-team-announcement-toast-accept`, `auto-team-announcement-toast-decline`)
+with a live countdown and Accept/Decline actions. Reopening the modal while a
+pending announcement exists re-emits that toast but still renders the normal
+preset flow. The Manage tab also offers an admin-confirmed bulk reset that
+moves assigned participants to the unassigned roster without deleting teams or
+changing logs, targets, goals, or challenge enrollment; a successful reset
+also deletes any pending team-formation outbox row and dismisses the active
+toast.
 
 Tests: `apps/web/features/challenges/domain/auto-team-creation.test.ts`,
 `apps/web/features/challenges/data/auto-team.repository.test.ts`,
@@ -127,8 +158,10 @@ updates to `challenge-hero-banner.test.tsx`.
 - Only admins see the button; `SOLOS` never shows it.
 - The history query is server-side and batched by candidate user IDs. It excludes the current challenge, withdrawn participants, deleted challenges, and unlocked results. Internal user IDs are not returned in `AutoTeamCandidateInput`.
 - The apply path locks the `Challenge` row `FOR UPDATE` and re-validates state; a stale preset (participant already assigned, challenge completed/locked) throws and rolls back.
+- `acceptTeamFormationAnnouncementAction` is admin-gated and re-validates a complete active roster before clearing `acceptReadyAt`; Accept is allowed immediately during the countdown, and incomplete rosters delete the stale pending announcement row. `declineTeamFormationAnnouncementAction` is admin-gated and converts the pending unclaimed row into a `SKIPPED` tombstone (`Declined by admin`) that holds the dedupe key; the tombstone can be retried from delivery history, which rebuilds the latest template payload and sends it.
 - Capacity limits (`maxMembers`) are enforced before any write.
-- Bulk reset is admin-only and locks/revalidates the challenge before clearing assignments. It skips participants already unassigned and records one challenge-scoped `ROSTER_RESET` audit event in the same transaction, including grouped prior assignments and the count. Results-locked challenges reject the reset.
+- Bulk reset is admin-only and locks/revalidates the challenge before clearing assignments. It deletes pending unclaimed team-formation outbox rows and declined tombstones in the same transaction, skips participants already unassigned, and records one challenge-scoped `ROSTER_RESET` audit event including grouped prior assignments and the count. Results-locked challenges reject the reset.
+- Tasker only claims pending unclaimed rows whose `acceptReadyAt` is null or in the past, so accepted rows send on the next poll and expired countdowns auto-send without an admin action.
 
 ## 6. Feature Lifecycle & Decommissioning
 

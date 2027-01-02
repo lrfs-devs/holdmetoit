@@ -5,6 +5,12 @@ Notable changes to HoldMeToIt, newest first — grouped by date, no version numb
 Entries tagged `[user]` are user-facing and shown to everyone. Untagged entries are
 internal (engineering, tooling, and infrastructure) and are shown to admins only.
 
+## 2027-01-01
+
+### Challenge announcements foundation: templates, scheduling, reminder and Discord pickers [internal]
+
+Built the challenge announcements foundation across database, `@holdmetoit/discord`, web, ypt-bot and Tasker: `AnnouncementTemplate`/`AnnouncementSchedule`/`AnnouncementOutbox` schema and migrations (`20261209000000_challenge_announcements`, `20261229000000_announcement_vars_and_reminder`), format-specific default templates and placeholder engine with message splitting and allowed mentions, ypt-bot lifecycle scheduling and missing-enrollment reminder, Tasker resumable multi-part outbox delivery, team Discord role IDs, platform settings, and Discord-populated role/channel comboboxes with `:` server-emoji autocomplete. Removed configurable URL/copy settings, hardcoded HoldMeToIt/YPT links and fixed channel IDs, and stripped removed copy/channel blocks from defaults.
+
 ## 2026-12-24
 
 ### To-do dates fit across New Year [user]

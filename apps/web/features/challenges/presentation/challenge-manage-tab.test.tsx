@@ -66,6 +66,10 @@ vi.mock("@/features/challenges/api/punishment-pfp.actions", () => ({
    discardChallengeImageUploadAction: vi.fn(),
 }));
 
+vi.mock("./auto-team-announcement-toast-state", () => ({
+   dismissAutoTeamAnnouncementToast: vi.fn(),
+}));
+
 function createStanding(
    id: string,
    name: string,

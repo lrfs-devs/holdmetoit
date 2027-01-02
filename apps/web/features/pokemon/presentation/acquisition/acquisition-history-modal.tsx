@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getUserAcquisitionHistoryAction } from "../../api/acquisition.actions";
 import { UserAcquisitionHistoryItem } from "../../data/acquisition-history.repository";
 import { PokemonRarityBadge } from "../pokemon-rarity-badge";
@@ -33,39 +33,42 @@ export function AcquisitionHistoryModal({
    const [isLoading, setIsLoading] = useState(false);
    const [totalCount, setTotalCount] = useState<number>(0);
 
-   const loadHistory = async (cursor?: string) => {
-      setIsLoading(true);
-      try {
-         const res = await getUserAcquisitionHistoryAction({
-            bannerId,
-            limit: 15,
-            cursor,
-         });
+   const loadHistory = useCallback(
+      async (cursor?: string) => {
+         setIsLoading(true);
+         try {
+            const res = await getUserAcquisitionHistoryAction({
+               bannerId,
+               limit: 15,
+               cursor,
+            });
 
-         if (res.ok) {
-            if (cursor) {
-               setItems((prev) => [...prev, ...res.data.items]);
-            } else {
-               setItems(res.data.items);
+            if (res.ok) {
+               if (cursor) {
+                  setItems((prev) => [...prev, ...res.data.items]);
+               } else {
+                  setItems(res.data.items);
+               }
+               setNextCursor(res.data.nextCursor);
+               setTotalCount(res.data.totalCount);
             }
-            setNextCursor(res.data.nextCursor);
-            setTotalCount(res.data.totalCount);
+         } catch {
+            // Handled silently
+         } finally {
+            setIsLoading(false);
          }
-      } catch {
-         // Handled silently
-      } finally {
-         setIsLoading(false);
-      }
-   };
+      },
+      [bannerId]
+   );
 
    useEffect(() => {
       if (isOpen) {
-         loadHistory();
+         void loadHistory();
       } else {
          setItems([]);
          setNextCursor(null);
       }
-   }, [isOpen, bannerId]);
+   }, [isOpen, loadHistory]);
 
    // Escape key handler
    useEffect(() => {
@@ -133,6 +136,7 @@ export function AcquisitionHistoryModal({
                         >
                            <div className="flex items-center gap-3 min-w-0">
                               {item.species.imageUrl ? (
+                                 // eslint-disable-next-line @next/next/no-img-element -- artwork URLs are admin-configured dynamic hosts
                                  <img
                                     src={item.species.imageUrl}
                                     alt={item.species.name}

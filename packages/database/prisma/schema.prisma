@@ -75,6 +75,8 @@ model User {
   yptConnection               YptConnection?
   yptSyncRuns                 YptSyncRun[]
   yptCronSettingsUpdated      YptCronSettings[]     @relation("YptCronSettingsUpdater")
+  announcementTemplatesUpdated AnnouncementTemplate[] @relation("AnnouncementTemplateUpdater")
+  announcementSchedulesUpdated AnnouncementSchedule[] @relation("AnnouncementScheduleUpdater")
   platformFeedbacksAuthored   PlatformFeedbackForm[]     @relation("PlatformFeedbackAuthor")
   platformFeedbackResponses   PlatformFeedbackResponse[] @relation("PlatformFeedbackRespondent")
   friendshipsSent             Friendship[]          @relation("SentFriendships")
@@ -249,6 +251,8 @@ model Team {
   color       String?
   iconEmoji   String?
   mascotUrl   String?
+  /// Discord role snowflake for team mentions in announcements.
+  discordRoleId String? @db.VarChar(32)
   /// Law L1: Solo = 1, Duo = 2. Null for uncapped squad rosters (TEAM_VS_TEAM).
   maxMembers  Int?
   sortOrder   Int    @default(0)
@@ -1275,12 +1279,106 @@ model YptCronSettings {
   minWeeklyTargetSeconds      Int?
   maxWeeklyTargetSeconds      Int?
   capChallengeHoursAtTarget   Boolean?
+  announcementsEnabled        Boolean?
+  announcementChannelId       String?  @db.VarChar(32)
+  soloMinWeeklyHours          Int?
   wrappedDisclosureAt         DateTime?
   updatedById                 String?
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt
 
   updatedBy User? @relation("YptCronSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+// ---------------------------------------------------------------------------
+// Challenge announcements (admin-managed templates -> outbox -> Tasker bot)
+// ---------------------------------------------------------------------------
+
+enum AnnouncementKind {
+  CHALLENGE_CREATED
+  TEAM_FORMATION_DONE
+  CHALLENGE_STARTED
+  CHALLENGE_ENDED
+}
+
+enum AnnouncementStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model AnnouncementTemplate {
+  id          String           @id @default(cuid())
+  kind        AnnouncementKind
+  /// null = every format (shared fallback); otherwise this template only
+  /// applies to that challenge format.
+  format      ChallengeFormat?
+  /// null = global default; non-null = per-challenge override.
+  challengeId String?          @db.VarChar(64)
+  enabled     Boolean          @default(true)
+  channelId   String?          @db.VarChar(32)
+  title       String           @db.VarChar(256)
+  /// Supports placeholders: {challengeTitle}, {challengeFormat}, {startAt}, {endAt}, {teamCount}, {participantCount}
+  body        String           @db.Text
+  color       String?          @db.VarChar(16)
+  updatedById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  updatedBy   User? @relation("AnnouncementTemplateUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([kind, challengeId, format])
+  @@index([kind])
+}
+
+model AnnouncementSchedule {
+  id               String   @id @default("default") @db.VarChar(32)
+  /// null = fire immediately on the creation event.
+  createdLeadSec   Int?
+  /// Delay/check window for team formation detection.
+  teamFormationSec Int?
+  /// 0 = at startAt; negative = early reminder.
+  startedOffsetSec Int?
+  /// 0 = at endAt.
+  endedOffsetSec   Int?
+  enabled          Boolean  @default(true)
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  updatedBy        User? @relation("AnnouncementScheduleUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model AnnouncementOutbox {
+  id          String             @id @default(cuid())
+  kind        AnnouncementKind
+  dedupeKey   String             @unique @db.VarChar(128)
+  challengeId String?            @db.VarChar(64)
+  channelId   String             @db.VarChar(32)
+  payload     Json
+  status      AnnouncementStatus @default(PENDING)
+  /// Non-null while an admin must accept the row after cooldown; holds cooldown end.
+  acceptReadyAt DateTime?
+  attempts    Int                @default(0)
+  lastError   String?            @db.Text
+  claimedAt   DateTime?
+  /// Fencing token for the current Tasker claim; cleared on stale reclaim/release.
+  claimToken  String?            @db.VarChar(64)
+  /// Earliest time a transiently failed row may be claimed again.
+  nextAttemptAt DateTime?
+  sentAt      DateTime?
+  messageId   String?            @db.VarChar(32)
+  /// Number of split message parts already delivered (resume on retry).
+  sentParts   Int                @default(0)
+  /// Discord message IDs for all delivered parts, in order.
+  messageIds  Json?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([challengeId, kind])
 }
 
 // ---------------------------------------------------------------------------

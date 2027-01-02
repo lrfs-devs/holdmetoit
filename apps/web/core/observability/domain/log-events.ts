@@ -32,6 +32,8 @@ export const logEvents = {
    challengeImageDiscarded: "challenge.image_discarded",
    autoTeamPresetsRequested: "challenge.auto_team_presets_requested",
    autoTeamPresetApplied: "challenge.auto_team_preset_applied",
+   autoTeamAnnouncementAccepted: "challenge.auto_team_announcement_accepted",
+   autoTeamAnnouncementDeclined: "challenge.auto_team_announcement_declined",
 
    studyLogAdded: "study_log.added",
    studyLogOverride: "study_log.override",

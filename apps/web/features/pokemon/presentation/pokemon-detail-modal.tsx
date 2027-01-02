@@ -125,6 +125,7 @@ export function PokemonDetailModal({
                {/* Center Visual & Artwork */}
                <div className="relative flex items-center justify-center py-4 bg-surface-secondary/60 rounded-xl border border-border-default/60">
                   {displayImage && !imageError ? (
+                     // eslint-disable-next-line @next/next/no-img-element -- artwork URLs are admin-configured dynamic hosts
                      <img
                         src={displayImage}
                         alt={species.name}

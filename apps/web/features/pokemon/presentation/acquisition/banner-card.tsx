@@ -161,6 +161,7 @@ export function BannerCard({
                   </div>
 
                   {banner.featuredSpecies.imageUrl && (
+                     // eslint-disable-next-line @next/next/no-img-element -- artwork URLs are admin-configured dynamic hosts
                      <img
                         src={banner.featuredSpecies.imageUrl}
                         alt={banner.featuredSpecies.name}

@@ -330,6 +330,9 @@ describe("auto team repository", () => {
             id: "p1",
             user: { id: "user-1", displayName: "Alice", username: "alice" },
          } as never);
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue([
+            { teamId: "team-1" },
+         ] as never);
 
          const result = await applyAutoTeamPreset({
             challengeId: "chal-1",
@@ -337,7 +340,14 @@ describe("auto team repository", () => {
             admin: { id: "admin-1", username: "admin" },
          });
 
-         expect(result).toEqual([{ participantId: "p1", userId: "user-1" }]);
+         expect(result).toEqual({
+            assigned: [{ participantId: "p1", userId: "user-1" }],
+            teamFormationDone: true,
+         });
+         expect(prisma.challengeParticipant.findMany).toHaveBeenCalledWith({
+            where: { challengeId: "chal-1", isWithdrawn: false },
+            select: { teamId: true },
+         });
          expect(
             vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]
          ).toBeLessThan(
@@ -375,6 +385,43 @@ describe("auto team repository", () => {
             }),
             { transactionClient: expect.anything() }
          );
+      });
+
+      it("reports false when another active participant remains unassigned", async () => {
+         vi.mocked(prisma.challenge.findUnique).mockResolvedValue(
+            activeChallenge() as never
+         );
+         vi.mocked(prisma.challengeParticipant.findUnique).mockResolvedValue({
+            id: "p1",
+            challengeId: "chal-1",
+            teamId: null,
+            isWithdrawn: false,
+         } as never);
+         vi.mocked(prisma.team.findUnique).mockResolvedValue({
+            id: "team-1",
+            challengeId: "chal-1",
+            isDeleted: false,
+            maxMembers: null,
+         } as never);
+         vi.mocked(prisma.challengeParticipant.count).mockResolvedValue(
+            0 as never
+         );
+         vi.mocked(prisma.challengeParticipant.update).mockResolvedValue({
+            id: "p1",
+            user: { id: "user-1", displayName: "Alice", username: "alice" },
+         } as never);
+         vi.mocked(prisma.challengeParticipant.findMany).mockResolvedValue([
+            { teamId: "team-1" },
+            { teamId: null },
+         ] as never);
+
+         const result = await applyAutoTeamPreset({
+            challengeId: "chal-1",
+            preset,
+            admin: { id: "admin-1", username: "admin" },
+         });
+
+         expect(result.teamFormationDone).toBe(false);
       });
 
       it("throws when the participant is no longer unassigned (stale plan)", async () => {

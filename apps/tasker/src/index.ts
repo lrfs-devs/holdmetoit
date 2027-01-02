@@ -11,6 +11,7 @@ import {
 } from "@holdmetoit/discord/bot";
 import { env } from "./config/env.js";
 import { prisma } from "./db.js";
+import { announcementDispatcher } from "./events/ready.js";
 
 async function main() {
    const client = createBotClient({
@@ -48,6 +49,7 @@ async function main() {
    console.log(`🌐 Health check listening on 0.0.0.0:${env.PORT}`);
 
    installGracefulShutdown([
+      () => announcementDispatcher.current?.stop(),
       () => health.close(),
       () => prisma.$disconnect(),
       () => client.destroy(),
