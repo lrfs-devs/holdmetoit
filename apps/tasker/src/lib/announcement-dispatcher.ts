@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
    buildAnnouncementAllowedMentions,
    buildAnnouncementMessages,
@@ -15,19 +16,27 @@ export interface ClaimableAnnouncement {
    sentParts?: number;
    /** Discord message ids already recorded for delivered parts. */
    messageIds?: string[];
+   /** Fencing token generated for this claim. */
+   claimToken: string;
 }
 
 export interface AnnouncementStore {
    claimNextAnnouncement(): Promise<ClaimableAnnouncement | null>;
+   renewClaim(id: string, claimToken: string): Promise<boolean>;
    markPartDelivered(
       id: string,
+      claimToken: string,
       messageIds: string[],
       sentParts: number
-   ): Promise<unknown>;
-   markSent(id: string, messageIds: string[]): Promise<unknown>;
-   markRetry(id: string, error: string): Promise<unknown>;
-   markFailed(id: string, error: string): Promise<unknown>;
-   markSkipped(id: string, error: string): Promise<unknown>;
+   ): Promise<boolean>;
+   markSent(
+      id: string,
+      claimToken: string,
+      messageIds: string[]
+   ): Promise<boolean>;
+   markRetry(id: string, claimToken: string, error: string): Promise<boolean>;
+   markFailed(id: string, claimToken: string, error: string): Promise<boolean>;
+   markSkipped(id: string, claimToken: string, error: string): Promise<boolean>;
 }
 
 export interface AnnouncementChannel {
@@ -45,8 +54,11 @@ export interface AnnouncementClient {
 
 export interface DispatchOptions {
    maxAttempts: number;
+   /** How often an active delivery renews its claim lease. Defaults to 60s. */
+   leaseRenewMs?: number;
 }
 
+const DEFAULT_LEASE_RENEW_MS = 60_000;
 const UNKNOWN_CHANNEL_CODES = ["10003", "50001"];
 
 /**
@@ -70,22 +82,62 @@ export async function dispatchAnnouncement(
    const row = await store.claimNextAnnouncement();
    if (!row) return false;
 
-   const payload = parseAnnouncementPayload(row.payload);
-   if (!payload) {
-      await store.markFailed(row.id, "Invalid announcement payload.");
-      return true;
-   }
+   let ownershipLost = false;
+   let renewalInFlight = false;
+
+   const renewLease = async () => {
+      if (ownershipLost || renewalInFlight) return;
+      renewalInFlight = true;
+      try {
+         const renewed = await store.renewClaim(row.id, row.claimToken);
+         if (!renewed) ownershipLost = true;
+      } catch {
+         ownershipLost = true;
+      } finally {
+         renewalInFlight = false;
+      }
+   };
+
+   const leaseRenewMs = Math.max(
+      1,
+      options.leaseRenewMs ?? DEFAULT_LEASE_RENEW_MS
+   );
+   const heartbeat = setInterval(() => {
+      void renewLease();
+   }, leaseRenewMs);
+   if (typeof heartbeat.unref === "function") heartbeat.unref();
 
    try {
+      const payload = parseAnnouncementPayload(row.payload);
+      if (!payload) {
+         if (!ownershipLost) {
+            await store.markFailed(
+               row.id,
+               row.claimToken,
+               "Invalid announcement payload."
+            );
+         }
+         return true;
+      }
+
       const channel = await client.channels.fetch(row.channelId);
+      if (ownershipLost) return true;
       if (!channel) {
-         await store.markSkipped(row.id, "Announcement channel not found.");
+         await store.markSkipped(
+            row.id,
+            row.claimToken,
+            "Announcement channel not found."
+         );
          return true;
       }
 
       const messages = buildAnnouncementMessages(payload);
       if (messages.length === 0) {
-         await store.markFailed(row.id, "Empty announcement payload.");
+         await store.markFailed(
+            row.id,
+            row.claimToken,
+            "Empty announcement payload."
+         );
          return true;
       }
 
@@ -96,18 +148,31 @@ export async function dispatchAnnouncement(
       const messageIds = [...(row.messageIds ?? [])];
 
       for (let index = alreadySent; index < messages.length; index += 1) {
+         if (ownershipLost) return true;
+
          const content = messages[index]!;
          const message = await channel.send({
             content,
             allowedMentions: buildAnnouncementAllowedMentions(content),
          });
+         if (ownershipLost) return true;
          if (message?.id) messageIds.push(message.id);
-         await store.markPartDelivered(row.id, messageIds, index + 1);
+
+         const saved = await store.markPartDelivered(
+            row.id,
+            row.claimToken,
+            messageIds,
+            index + 1
+         );
+         if (!saved) return true;
       }
 
-      await store.markSent(row.id, messageIds);
+      if (ownershipLost) return true;
+      await store.markSent(row.id, row.claimToken, messageIds);
       return true;
    } catch (error) {
+      if (ownershipLost) return true;
+
       const safeError = sanitizeTaskerError(
          error,
          "Failed to deliver the announcement to Discord."
@@ -117,12 +182,19 @@ export async function dispatchAnnouncement(
          isPermanentChannelError(error) ||
          row.attempts >= options.maxAttempts
       ) {
-         await store.markFailed(row.id, safeError);
+         await store.markFailed(row.id, row.claimToken, safeError);
       } else {
-         await store.markRetry(row.id, safeError);
+         await store.markRetry(row.id, row.claimToken, safeError);
       }
       return true;
+   } finally {
+      clearInterval(heartbeat);
    }
+}
+
+export interface PendingDispatchOptions extends DispatchOptions {
+   batchSize?: number;
+   shouldStop?: () => boolean;
 }
 
 /**
@@ -131,12 +203,13 @@ export async function dispatchAnnouncement(
 export async function dispatchPendingAnnouncements(
    client: AnnouncementClient,
    store: AnnouncementStore,
-   options: DispatchOptions & { batchSize?: number }
+   options: PendingDispatchOptions
 ): Promise<number> {
    const batchSize = options.batchSize ?? 10;
    let handled = 0;
 
    while (handled < batchSize) {
+      if (options.shouldStop?.()) break;
       const didWork = await dispatchAnnouncement(client, store, options);
       if (!didWork) break;
       handled += 1;
@@ -155,7 +228,7 @@ export interface DispatcherOptions extends DispatchOptions {
 }
 
 export interface DispatcherHandle {
-   stop(): void;
+   stop(): Promise<void>;
 }
 
 /**
@@ -173,6 +246,7 @@ export function startAnnouncementDispatcher(
    let stopped = false;
    let inFlight = false;
    let timer: ReturnType<typeof setTimeout> | null = null;
+   let activeTick: Promise<void> | null = null;
 
    const tick = async () => {
       if (stopped) return;
@@ -185,7 +259,10 @@ export function startAnnouncementDispatcher(
 
       inFlight = true;
       try {
-         await dispatchPendingAnnouncements(client, store, options);
+         await dispatchPendingAnnouncements(client, store, {
+            ...options,
+            shouldStop: () => stopped,
+         });
       } catch (error) {
          log.error("Announcement dispatch tick failed.", {
             error: sanitizeTaskerError(error),
@@ -198,17 +275,30 @@ export function startAnnouncementDispatcher(
    const scheduleNext = () => {
       if (stopped) return;
       timer = setTimeout(() => {
-         void tick().finally(scheduleNext);
+         const current = tick();
+         activeTick = current;
+         void current.finally(() => {
+            if (activeTick === current) activeTick = null;
+            scheduleNext();
+         });
       }, intervalMs);
       if (typeof timer.unref === "function") timer.unref();
    };
 
    scheduleNext();
 
+   let stopPromise: Promise<void> | null = null;
+
    return {
       stop() {
+         if (stopPromise) return stopPromise;
          stopped = true;
-         if (timer) clearTimeout(timer);
+         if (timer) {
+            clearTimeout(timer);
+            timer = null;
+         }
+         stopPromise = (activeTick ?? Promise.resolve()).then(() => undefined);
+         return stopPromise;
       },
    };
 }
@@ -220,9 +310,10 @@ export function startAnnouncementDispatcher(
  */
 export function createPrismaAnnouncementStore(
    prisma: any,
-   options: { staleClaimMs?: number } = {}
+   options: { staleClaimMs?: number; retryDelayMs?: number } = {}
 ): AnnouncementStore {
    const staleClaimMs = options.staleClaimMs ?? 5 * 60 * 1000;
+   const retryDelayMs = options.retryDelayMs ?? 30_000;
 
    const reclaimStale = async () => {
       const cutoff = new Date(Date.now() - staleClaimMs);
@@ -231,17 +322,57 @@ export function createPrismaAnnouncementStore(
             status: "PENDING",
             claimedAt: { not: null, lt: cutoff },
          },
-         data: { claimedAt: null },
+         data: { claimedAt: null, claimToken: null },
       });
+   };
+
+   const updateClaimed = async (
+      id: string,
+      claimToken: string,
+      data: Record<string, unknown>
+   ): Promise<boolean> => {
+      const result = await prisma.announcementOutbox.updateMany({
+         where: { id, claimToken, status: "PENDING" },
+         data,
+      });
+      return result.count === 1;
    };
 
    return {
       async claimNextAnnouncement() {
+         const [settings, schedule] = await Promise.all([
+            prisma.yptCronSettings.findUnique({
+               where: { id: "default" },
+               select: { announcementsEnabled: true },
+            }),
+            prisma.announcementSchedule.findUnique({
+               where: { id: "default" },
+               select: { enabled: true },
+            }),
+         ]);
+         const masterEnabled =
+            settings?.announcementsEnabled !== false &&
+            schedule?.enabled !== false;
+         if (!masterEnabled) return null;
+
          await reclaimStale().catch(() => {});
 
          const now = new Date();
          const dueFilter = {
-            OR: [{ acceptReadyAt: null }, { acceptReadyAt: { lte: now } }],
+            AND: [
+               {
+                  OR: [
+                     { acceptReadyAt: null },
+                     { acceptReadyAt: { lte: now } },
+                  ],
+               },
+               {
+                  OR: [
+                     { nextAttemptAt: null },
+                     { nextAttemptAt: { lte: now } },
+                  ],
+               },
+            ],
          };
 
          const candidate = await prisma.announcementOutbox.findFirst({
@@ -254,6 +385,7 @@ export function createPrismaAnnouncementStore(
          });
          if (!candidate) return null;
 
+         const claimToken = randomUUID();
          const claim = await prisma.announcementOutbox.updateMany({
             where: {
                id: candidate.id,
@@ -261,62 +393,84 @@ export function createPrismaAnnouncementStore(
                claimedAt: null,
                ...dueFilter,
             },
-            data: { claimedAt: new Date(), attempts: { increment: 1 } },
+            data: { claimedAt: now, attempts: { increment: 1 }, claimToken },
          });
          if (claim.count !== 1) return null;
 
-         const messageIds = Array.isArray(candidate.messageIds)
-            ? (candidate.messageIds as unknown[]).filter(
+         const claimed = await prisma.announcementOutbox.findUnique({
+            where: { id: candidate.id },
+            select: {
+               id: true,
+               channelId: true,
+               payload: true,
+               attempts: true,
+               sentParts: true,
+               messageIds: true,
+               claimToken: true,
+            },
+         });
+         if (!claimed?.claimToken) return null;
+
+         const messageIds = Array.isArray(claimed.messageIds)
+            ? (claimed.messageIds as unknown[]).filter(
                  (value): value is string => typeof value === "string"
               )
             : [];
 
          return {
-            id: candidate.id,
-            channelId: candidate.channelId,
-            payload: candidate.payload,
-            attempts: candidate.attempts + 1,
+            id: claimed.id,
+            channelId: claimed.channelId,
+            payload: claimed.payload,
+            attempts: claimed.attempts,
             sentParts:
-               typeof candidate.sentParts === "number"
-                  ? candidate.sentParts
-                  : 0,
+               typeof claimed.sentParts === "number" ? claimed.sentParts : 0,
             messageIds,
+            claimToken: claimed.claimToken,
          };
       },
-      markPartDelivered(id, messageIds, sentParts) {
-         return prisma.announcementOutbox.update({
-            where: { id },
-            data: { messageIds, sentParts },
+      renewClaim(id, claimToken) {
+         return updateClaimed(id, claimToken, { claimedAt: new Date() });
+      },
+      markPartDelivered(id, claimToken, messageIds, sentParts) {
+         return updateClaimed(id, claimToken, { messageIds, sentParts });
+      },
+      markSent(id, claimToken, messageIds) {
+         return updateClaimed(id, claimToken, {
+            status: "SENT",
+            claimedAt: null,
+            claimToken: null,
+            nextAttemptAt: null,
+            sentAt: new Date(),
+            messageId: messageIds[0] ?? null,
+            messageIds,
+            lastError: null,
          });
       },
-      markSent(id, messageIds) {
-         return prisma.announcementOutbox.update({
-            where: { id },
-            data: {
-               status: "SENT",
-               sentAt: new Date(),
-               messageId: messageIds[0] ?? null,
-               messageIds,
-               lastError: null,
-            },
+      markRetry(id, claimToken, error) {
+         return updateClaimed(id, claimToken, {
+            status: "PENDING",
+            claimedAt: null,
+            claimToken: null,
+            nextAttemptAt: new Date(Date.now() + retryDelayMs),
+            lastError: error,
          });
       },
-      markRetry(id, error) {
-         return prisma.announcementOutbox.update({
-            where: { id },
-            data: { status: "PENDING", claimedAt: null, lastError: error },
+      markFailed(id, claimToken, error) {
+         return updateClaimed(id, claimToken, {
+            status: "FAILED",
+            claimedAt: null,
+            claimToken: null,
+            nextAttemptAt: null,
+            lastError: error,
          });
       },
-      markFailed(id, error) {
-         return prisma.announcementOutbox.update({
-            where: { id },
-            data: { status: "FAILED", lastError: error },
-         });
-      },
-      markSkipped(id, error) {
-         return prisma.announcementOutbox.update({
-            where: { id },
-            data: { status: "SKIPPED", lastError: error },
+      markSkipped(id, claimToken, error) {
+         return updateClaimed(id, claimToken, {
+            status: "SKIPPED",
+            claimedAt: null,
+            claimToken: null,
+            nextAttemptAt: null,
+            lastError: error,
          });
       },
    };

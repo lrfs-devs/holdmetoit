@@ -590,6 +590,8 @@ export async function requeueAnnouncement(
          status: "PENDING",
          attempts: 0,
          claimedAt: null,
+         claimToken: null,
+         nextAttemptAt: null,
          lastError: null,
          acceptReadyAt: null,
          sentAt: null,

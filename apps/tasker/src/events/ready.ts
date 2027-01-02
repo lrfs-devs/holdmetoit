@@ -26,7 +26,9 @@ export default {
       if (!announcementDispatcher.current) {
          announcementDispatcher.current = startAnnouncementDispatcher(
             client as unknown as AnnouncementClient,
-            createPrismaAnnouncementStore(prisma),
+            createPrismaAnnouncementStore(prisma, {
+               retryDelayMs: env.ANNOUNCEMENT_POLL_SECONDS * 1000,
+            }),
             {
                pollSeconds: env.ANNOUNCEMENT_POLL_SECONDS,
                maxAttempts: env.ANNOUNCEMENT_MAX_ATTEMPTS,

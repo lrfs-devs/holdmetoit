@@ -67,20 +67,32 @@ ypt-bot scheduler (create / start / end / teams) ─┴─▶ AnnouncementOutbox
   per-team `{TEAM_N_ROLE}` / `{TEAM_N_*}` placeholders; editable in the challenge creator and
   the Manage tab team editor.
 - **Outbox** (`AnnouncementOutbox`) holds concrete deliveries. `dedupeKey` is unique, so the
-  same event can be enqueued from many places (web action, scheduler tick, lock hook) and is
-  only ever delivered once. `sentParts` + `messageIds` let a retry resume a partially sent
+  same event can be enqueued from many places (web action, scheduler tick, lock hook) without
+  creating duplicate rows. `sentParts` + `messageIds` let a retry resume a partially sent
   multi-message announcement without duplicating earlier parts. `acceptReadyAt` (nullable)
   marks a pending row awaiting admin acceptance or automatic delivery at the deadline; Tasker
   skips rows with a future `acceptReadyAt`, while `acceptTeamFormationAnnouncementAction`
   clears it immediately (after re-validating the roster), decline marks the row `SKIPPED`
-  with the decline marker, and reset deletes pending rows/tombstones.
-- **Delivery claim:** Tasker claims a row with
-  `OR: [{ acceptReadyAt: null }, { acceptReadyAt: { lte: now } }]` plus
-  `status: PENDING, claimedAt: null`, and proceeds only when `count === 1`, so multiple Tasker
-  instances race safely and gated rows auto-send once the countdown ends. Stale claims are reclaimed.
-- **Retry:** transient failures reset the row to `PENDING`; after `ANNOUNCEMENT_MAX_ATTEMPTS`
-  it becomes `FAILED`. A missing channel is marked `SKIPPED`; permanent access errors are marked
-  `FAILED`.
+  with the decline marker, and reset deletes pending rows/tombstones. `claimToken` fences the
+  active worker's lease and `nextAttemptAt` defers transient retries until a later poll.
+- **Delivery claim:** Tasker checks the effective global switches
+  (`YptCronSettings.announcementsEnabled` and `AnnouncementSchedule.enabled`) before claiming.
+  When either is off, queued rows stay `PENDING` and resume after re-enable; per-event switches
+  only stop new enqueues for that kind. Tasker claims with
+  `AND: [{ OR: [{ acceptReadyAt: null }, { acceptReadyAt: { lte: now } }] }, { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] }]`
+  plus `status: PENDING, claimedAt: null`, stores a random `claimToken`, and proceeds only when
+  the guarded `updateMany` matches one row; the returned progress is re-read from the claimed
+  row. Active deliveries renew `claimedAt` every 60 seconds, and all progress/terminal writes
+  are fenced by `id + claimToken`. Stale claims older than 5 minutes are reclaimed and their
+  token cleared, so an expired worker stops before sending another part and cannot overwrite
+  the new owner. `handle.stop()` awaits the active delivery and prevents new claims during
+  graceful shutdown.
+- **Retry:** transient failures reset the row to `PENDING` with
+  `nextAttemptAt = now + retryDelayMs` (poll interval), so one poll cannot exhaust all attempts;
+  after `ANNOUNCEMENT_MAX_ATTEMPTS` it becomes `FAILED`. A missing channel is marked `SKIPPED`;
+  permanent access errors are marked `FAILED`. Delivery is **at-least-once**: dedupe prevents
+  duplicate enqueue and fencing prevents concurrent workers, but a crash between Discord
+  accepting a part and persisting `sentParts` can resend that part.
 
 ### 2.1 Placeholder engine
 
@@ -147,13 +159,16 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 - `AnnouncementTemplate` (`kind`, `format`, `challengeId`, `enabled`, `channelId`, `title`, `body`, `updatedById`)
 - `AnnouncementSchedule` (`id = "default"`, four offset columns, `enabled`, `updatedById`)
 - `AnnouncementOutbox` (`kind`, `dedupeKey @unique`, `challengeId`, `channelId`, `payload Json`,
-  `status`, `acceptReadyAt`, `attempts`, `lastError`, `claimedAt`, `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
+  `status`, `acceptReadyAt`, `attempts`, `lastError`, `claimedAt`, `claimToken`, `nextAttemptAt`,
+  `sentAt`, `messageId`, `messageIds Json`, `sentParts`)
 - `Team.discordRoleId` (`VARCHAR(32)`, nullable)
 - `YptCronSettings.announcementsEnabled`, `announcementChannelId`, `soloMinWeeklyHours`
 - Migrations: `20261230000000_remove_announcement_role_config` drops the removed
   `AnnouncementSettings` table; `20270101000000_add_outbox_accept_ready_at` adds the
   team-formation countdown gate; `20270101010000_remove_enrollment_reminder` removes the
-  enrollment reminder kind, templates/outbox rows, and `YptCronSettings.enrollmentReminderLeadHours`.
+  enrollment reminder kind, templates/outbox rows, and `YptCronSettings.enrollmentReminderLeadHours`;
+  `20270102000000_add_outbox_claim_token_next_attempt_at` adds Tasker lease fencing and retry
+  backoff fields.
 
 ## 4. Developer & Operator Usage Guide
 

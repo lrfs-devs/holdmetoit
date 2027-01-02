@@ -1363,6 +1363,10 @@ model AnnouncementOutbox {
   attempts    Int                @default(0)
   lastError   String?            @db.Text
   claimedAt   DateTime?
+  /// Fencing token for the current Tasker claim; cleared on stale reclaim/release.
+  claimToken  String?            @db.VarChar(64)
+  /// Earliest time a transiently failed row may be claimed again.
+  nextAttemptAt DateTime?
   sentAt      DateTime?
   messageId   String?            @db.VarChar(32)
   /// Number of split message parts already delivered (resume on retry).
@@ -1373,6 +1377,7 @@ model AnnouncementOutbox {
   updatedAt   DateTime           @updatedAt
 
   @@index([status, createdAt])
+  @@index([status, nextAttemptAt, createdAt])
   @@index([challengeId, kind])
 }
 
