@@ -395,13 +395,19 @@ describe("createPrismaAnnouncementStore", () => {
          id: "a1",
          status: "PENDING",
          claimedAt: null,
-         acceptReadyAt: null,
+         OR: [
+            { acceptReadyAt: null },
+            { acceptReadyAt: { lte: expect.any(Date) } },
+         ],
       });
       expect(prisma.announcementOutbox.findFirst).toHaveBeenCalledWith({
          where: {
             status: "PENDING",
             claimedAt: null,
-            acceptReadyAt: null,
+            OR: [
+               { acceptReadyAt: null },
+               { acceptReadyAt: { lte: expect.any(Date) } },
+            ],
          },
          orderBy: { createdAt: "asc" },
       });
@@ -409,7 +415,7 @@ describe("createPrismaAnnouncementStore", () => {
       expect(claimArgs.data.claimedAt).toBeInstanceOf(Date);
    });
 
-   it("does not claim rows still waiting for admin acceptance", async () => {
+   it("queries ungated rows and rows whose acceptReadyAt is due", async () => {
       prisma.announcementOutbox.updateMany.mockResolvedValue({ count: 0 });
       prisma.announcementOutbox.findFirst.mockResolvedValue(null);
 
@@ -417,9 +423,50 @@ describe("createPrismaAnnouncementStore", () => {
       await expect(store.claimNextAnnouncement()).resolves.toBeNull();
       expect(prisma.announcementOutbox.findFirst).toHaveBeenCalledWith(
          expect.objectContaining({
-            where: expect.objectContaining({ acceptReadyAt: null }),
+            where: expect.objectContaining({
+               OR: [
+                  { acceptReadyAt: null },
+                  { acceptReadyAt: { lte: expect.any(Date) } },
+               ],
+            }),
          })
       );
+   });
+
+   it("claims an announcement once its countdown has elapsed", async () => {
+      vi.useFakeTimers();
+      try {
+         const now = new Date("2027-01-01T00:01:00.000Z");
+         vi.setSystemTime(now);
+         prisma.announcementOutbox.updateMany
+            .mockResolvedValueOnce({ count: 0 })
+            .mockResolvedValueOnce({ count: 1 });
+         prisma.announcementOutbox.findFirst.mockResolvedValue({
+            id: "a1",
+            channelId: "c",
+            payload,
+            attempts: 0,
+            acceptReadyAt: new Date(now.getTime() - 1_000),
+         });
+
+         const store = createPrismaAnnouncementStore(prisma);
+         await expect(store.claimNextAnnouncement()).resolves.toMatchObject({
+            id: "a1",
+            attempts: 1,
+         });
+         expect(prisma.announcementOutbox.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({
+               where: expect.objectContaining({
+                  OR: [
+                     { acceptReadyAt: null },
+                     { acceptReadyAt: { lte: now } },
+                  ],
+               }),
+            })
+         );
+      } finally {
+         vi.useRealTimers();
+      }
    });
 
    it("writes terminal statuses with the sanitized error", async () => {

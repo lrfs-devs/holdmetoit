@@ -16,6 +16,7 @@ import {
 import {
    acceptPendingTeamFormationAnnouncement,
    createPendingTeamFormationAnnouncement,
+   declinePendingTeamFormationAnnouncement,
    getPendingTeamFormationAnnouncement,
    type PendingTeamFormationAnnouncement,
 } from "@/features/announcements/data/announcement.repository";
@@ -44,6 +45,10 @@ const applyAutoTeamPresetSchema = z.object({
 });
 
 const acceptTeamFormationAnnouncementSchema = z.object({
+   challengeId: z.string().min(1),
+});
+
+const declineTeamFormationAnnouncementSchema = z.object({
    challengeId: z.string().min(1),
 });
 
@@ -318,8 +323,8 @@ export async function applyAutoTeamPresetAction(
 }
 
 /**
- * Releases the pending team-formation announcement after its 60s cooldown.
- * Admin-only; re-validates that the roster is still complete.
+ * Releases the pending team-formation announcement immediately (or after its
+ * cooldown). Admin-only; re-validates that the roster is still complete.
  */
 export async function acceptTeamFormationAnnouncementAction(
    input: z.infer<typeof acceptTeamFormationAnnouncementSchema>
@@ -370,6 +375,63 @@ export async function acceptTeamFormationAnnouncementAction(
          ok: false,
          code: "ACCEPT_FAILED",
          message: "Failed to accept the team formation announcement.",
+      };
+   }
+}
+
+/**
+ * Cancels the pending team-formation announcement. Admin-only; teams remain
+ * as assigned. The row is deleted so a future formation can enqueue again.
+ */
+export async function declineTeamFormationAnnouncementAction(
+   input: z.infer<typeof declineTeamFormationAnnouncementSchema>
+): Promise<AutoTeamActionResult> {
+   try {
+      const admin = await requireAdminUser();
+      const parsed = declineTeamFormationAnnouncementSchema.safeParse(input);
+
+      if (!parsed.success) {
+         return {
+            ok: false,
+            code: "INVALID_INPUT",
+            message: parsed.error.issues[0]?.message ?? "Invalid input.",
+         };
+      }
+
+      const result = await declinePendingTeamFormationAnnouncement(
+         parsed.data.challengeId
+      );
+
+      revalidatePath(`/challenge/${parsed.data.challengeId}`);
+      revalidatePath("/admin/announcements");
+
+      logger.info(logEvents.autoTeamAnnouncementDeclined, {
+         context: {
+            challengeId: parsed.data.challengeId,
+            adminId: admin.id,
+            declined: result.declined,
+         },
+      });
+
+      return { ok: true };
+   } catch (error) {
+      if (error instanceof AdminAccessError) {
+         return {
+            ok: false,
+            code: "FORBIDDEN",
+            message: "Admin access required.",
+         };
+      }
+
+      logger.error(logEvents.autoTeamAnnouncementDeclined, {
+         context: { challengeId: input?.challengeId },
+         error,
+      });
+
+      return {
+         ok: false,
+         code: "DECLINE_FAILED",
+         message: "Failed to decline the team formation announcement.",
       };
    }
 }

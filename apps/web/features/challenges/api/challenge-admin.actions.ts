@@ -733,7 +733,12 @@ const resetChallengeTeamsSchema = z.object({
 
 export async function resetChallengeTeamsAction(
    input: z.infer<typeof resetChallengeTeamsSchema>
-): Promise<AdminActionResult<{ unassignedCount: number }>> {
+): Promise<
+   AdminActionResult<{
+      unassignedCount: number;
+      declinedTeamFormationAnnouncement: boolean;
+   }>
+> {
    try {
       const admin = await requireAdminUser();
       const parsed = resetChallengeTeamsSchema.safeParse(input);
@@ -755,11 +760,16 @@ export async function resetChallengeTeamsAction(
       revalidatePath("/challenges");
       revalidatePath("/admin");
       revalidatePath("/");
+      if (result.declinedTeamFormationAnnouncement) {
+         revalidatePath("/admin/announcements");
+      }
 
       logger.info(logEvents.challengeTeamsReset, {
          context: {
             challengeId: parsed.data.challengeId,
             unassignedCount: result.unassignedCount,
+            declinedTeamFormationAnnouncement:
+               result.declinedTeamFormationAnnouncement,
             adminId: admin.id,
          },
       });

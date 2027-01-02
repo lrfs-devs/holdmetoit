@@ -239,11 +239,16 @@ export function createPrismaAnnouncementStore(
       async claimNextAnnouncement() {
          await reclaimStale().catch(() => {});
 
+         const now = new Date();
+         const dueFilter = {
+            OR: [{ acceptReadyAt: null }, { acceptReadyAt: { lte: now } }],
+         };
+
          const candidate = await prisma.announcementOutbox.findFirst({
             where: {
                status: "PENDING",
                claimedAt: null,
-               acceptReadyAt: null,
+               ...dueFilter,
             },
             orderBy: { createdAt: "asc" },
          });
@@ -254,7 +259,7 @@ export function createPrismaAnnouncementStore(
                id: candidate.id,
                status: "PENDING",
                claimedAt: null,
-               acceptReadyAt: null,
+               ...dueFilter,
             },
             data: { claimedAt: new Date(), attempts: { increment: 1 } },
          });

@@ -8,12 +8,12 @@
 Automated Discord announcements for challenge lifecycle events, managed by admins from the
 web admin panel and scheduled by the ypt-bot.
 
-| Event kind            | Fires when                                                                                                                             |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| `CHALLENGE_CREATED`   | A host creates a challenge                                                                                                             |
-| `TEAM_FORMATION_DONE` | Every active participant has been assigned to a team (team formats); auto-team apply creates a 60s cooldown + Accept-gated pending row |
-| `CHALLENGE_STARTED`   | `startAt` (+ offset) has passed                                                                                                        |
-| `CHALLENGE_ENDED`     | `endAt` (+ offset) has passed, or results are locked                                                                                   |
+| Event kind            | Fires when                                                                                                                                                          |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CHALLENGE_CREATED`   | A host creates a challenge                                                                                                                                          |
+| `TEAM_FORMATION_DONE` | Every active participant has been assigned to a team (team formats); auto-team apply starts a 60s countdown toast and auto-sends on expiry unless accepted/declined |
+| `CHALLENGE_STARTED`   | `startAt` (+ offset) has passed                                                                                                                                     |
+| `CHALLENGE_ENDED`     | `endAt` (+ offset) has passed, or results are locked                                                                                                                |
 
 **Architectural guardrails**
 
@@ -48,7 +48,7 @@ ypt-bot scheduler (create / start / end / teams) ─┴─▶ AnnouncementOutbox
   `createdLeadSec`, `teamFormationSec`, `startedOffsetSec`, `endedOffsetSec`. The admin Timing
   tab edits human-friendly values (before/at/after creation/start/end in minutes/hours/days)
   and converts them to seconds. `teamFormationSec` is retained for compatibility but is not
-  read by the scheduler: manual roster completion fires via the scheduler as soon as rosters are finalized, while `applyAutoTeamPresetAction` creates a pending `TEAM_FORMATION_DONE` outbox row with `acceptReadyAt = now + 60s`. The auto-team modal shows a live 60-second cooldown and an **Accept** button that unlocks at 0:00; clicking Accept (admin-gated `acceptTeamFormationAnnouncementAction`) clears `acceptReadyAt` so Tasker can deliver it. While `acceptReadyAt` is set, Tasker skips the row and the scheduler skips it via the existing `teamformed:<challengeId>` dedupe key. The global announcements switch writes both
+  read by the scheduler: manual roster completion fires via the scheduler as soon as rosters are finalized, while `applyAutoTeamPresetAction` creates a pending `TEAM_FORMATION_DONE` outbox row with `acceptReadyAt = now + 60s` and closes the modal. A top-right Sonner toast slides in with a live 60-second countdown and **Accept** / **Decline** actions: Accept is allowed immediately while the countdown runs (admin-gated `acceptTeamFormationAnnouncementAction` clears `acceptReadyAt`), Decline marks the row `SKIPPED` with the `Declined by admin` marker so its dedupe key blocks re-enqueueing, and at `0:00` Tasker claims the row automatically on its next poll. Reopening the modal re-emits the toast if a pending row exists but still renders the normal preset flow. Resetting teams deletes any pending row or declined tombstone and dismisses the toast, so the announcement is automatically declined and a later re-formation can enqueue fresh. While a future `acceptReadyAt` is set, Tasker skips the row and the scheduler skips it via the existing `teamformed:<challengeId>` dedupe key. The scheduler never auto-fires `CHALLENGE_STARTED` or `CHALLENGE_ENDED` when the scheduled milestone (`startAt`/`endAt` + offset) predates `Challenge.createdAt` — creating a challenge with a default-rounded or explicitly past start time sends only `CHALLENGE_CREATED`, not an immediate start event. The global announcements switch writes both
   `YptCronSettings.announcementsEnabled` and `AnnouncementSchedule.enabled` together.
 - **Role mentions:** there is no configurable role-ID settings table or role placeholder
   variables. Admins type `@` in the title or message editor to search the Discord server's
@@ -70,12 +70,14 @@ ypt-bot scheduler (create / start / end / teams) ─┴─▶ AnnouncementOutbox
   same event can be enqueued from many places (web action, scheduler tick, lock hook) and is
   only ever delivered once. `sentParts` + `messageIds` let a retry resume a partially sent
   multi-message announcement without duplicating earlier parts. `acceptReadyAt` (nullable)
-  marks a pending row awaiting admin acceptance after cooldown; Tasker ignores rows where it
-  is non-null, and `acceptTeamFormationAnnouncementAction` clears it after re-validating the
-  roster and cooldown.
+  marks a pending row awaiting admin acceptance or automatic delivery at the deadline; Tasker
+  skips rows with a future `acceptReadyAt`, while `acceptTeamFormationAnnouncementAction`
+  clears it immediately (after re-validating the roster), decline marks the row `SKIPPED`
+  with the decline marker, and reset deletes pending rows/tombstones.
 - **Delivery claim:** Tasker claims a row with
-  `updateMany({ where: { id, status: PENDING, claimedAt: null, acceptReadyAt: null } })` and proceeds only when
-  `count === 1`, so multiple Tasker instances race safely. Stale claims are reclaimed.
+  `OR: [{ acceptReadyAt: null }, { acceptReadyAt: { lte: now } }]` plus
+  `status: PENDING, claimedAt: null`, and proceeds only when `count === 1`, so multiple Tasker
+  instances race safely and gated rows auto-send once the countdown ends. Stale claims are reclaimed.
 - **Retry:** transient failures reset the row to `PENDING`; after `ANNOUNCEMENT_MAX_ATTEMPTS`
   it becomes `FAILED`. A missing channel is marked `SKIPPED`; permanent access errors are marked
   `FAILED`.
@@ -150,7 +152,7 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
 - `YptCronSettings.announcementsEnabled`, `announcementChannelId`, `soloMinWeeklyHours`
 - Migrations: `20261230000000_remove_announcement_role_config` drops the removed
   `AnnouncementSettings` table; `20270101000000_add_outbox_accept_ready_at` adds the
-  team-formation acceptance gate; `20270101010000_remove_enrollment_reminder` removes the
+  team-formation countdown gate; `20270101010000_remove_enrollment_reminder` removes the
   enrollment reminder kind, templates/outbox rows, and `YptCronSettings.enrollmentReminderLeadHours`.
 
 ## 4. Developer & Operator Usage Guide
@@ -171,9 +173,7 @@ Payload contract: `packages/discord/src/announcement.ts` (`ANNOUNCEMENT_PAYLOAD_
    - **Timing tab:** plain-language timing rows (created/start/end offsets in before/at/after
      with minutes/hours/days; teams-formed row is static because no delay is applied) saved
      through `saveAnnouncementScheduleAction` with the minute/hour/day offsets.
-   - **Delivery history tab:** human event names, channel and time, status labels (`Sent`,
-     `Scheduled`, `Awaiting acceptance` for pending rows with `acceptReadyAt`, `Needs attention`) with icons + text, friendly errors, labelled **Try again**
-     for FAILED/SKIPPED, empty state, and raw error/attempts/dedupe key inside Technical details.
+   - **Delivery history tab:** challenge/event title, event name, channel and time, status labels (`Sent`, `Scheduled`, `Awaiting acceptance` for pending rows with `acceptReadyAt`, `Declined` for a declined team-formation tombstone, `Needs attention`) with icons + text, friendly errors, labelled **Retry** for `SENT`, `FAILED`, and `SKIPPED` rows (including declined tombstones), empty state, and raw error/attempts/dedupe key inside Technical details. Retry rebuilds the outbox payload and channel from the latest saved template and current challenge variables, then resets delivery progress so every message part is sent again with the latest copy.
    - **Settings tab:** default channel picker, one **Save settings** action
      (`saveAnnouncementSetupAction`), and closed Technical details with channel IDs/connection
      reason. There is no role configuration section; role mentions are inserted in the message

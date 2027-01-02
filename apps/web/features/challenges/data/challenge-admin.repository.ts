@@ -34,6 +34,7 @@ import {
 } from "@/features/trophies/data/trophy.repository";
 import { filterLogsBeforeWithdrawal } from "@/features/challenges/domain/withdrawal";
 import { enqueueChallengeAnnouncement } from "@/features/announcements/data/announcement.repository";
+import { TEAM_FORMATION_DECLINED_REASON } from "@/features/announcements/domain/announcement.types";
 import { buildChallengeAnnouncementVars } from "@/features/announcements/data/announcement-vars";
 import { applyParticipantWithdrawal } from "./participant.repository";
 import { listAllChallenges } from "./challenge.repository";
@@ -1098,7 +1099,10 @@ export async function reassignParticipantTeam(params: {
 export async function resetChallengeTeams(params: {
    challengeId: string;
    admin: { id: string; username: string };
-}): Promise<{ unassignedCount: number }> {
+}): Promise<{
+   unassignedCount: number;
+   declinedTeamFormationAnnouncement: boolean;
+}> {
    return prisma.$transaction(async (tx) => {
       const challengeRows = await tx.$queryRaw<
          Array<{ id: string; title: string }>
@@ -1114,12 +1118,31 @@ export async function resetChallengeTeams(params: {
          throw new Error("Challenge was not found or its results are locked.");
       }
 
+      const declinedAnnouncements = await tx.announcementOutbox.deleteMany({
+         where: {
+            kind: "TEAM_FORMATION_DONE",
+            challengeId: params.challengeId,
+            OR: [
+               {
+                  status: "PENDING",
+                  acceptReadyAt: { not: null },
+                  claimedAt: null,
+               },
+               {
+                  status: "SKIPPED",
+                  lastError: TEAM_FORMATION_DECLINED_REASON,
+               },
+            ],
+         },
+      });
+      const declinedTeamFormationAnnouncement = declinedAnnouncements.count > 0;
+
       const assignedParticipants = await tx.challengeParticipant.findMany({
          where: { challengeId: params.challengeId, teamId: { not: null } },
          include: { team: true, user: true },
       });
       if (assignedParticipants.length === 0) {
-         return { unassignedCount: 0 };
+         return { unassignedCount: 0, declinedTeamFormationAnnouncement };
       }
 
       await tx.challengeParticipant.updateMany({
@@ -1180,7 +1203,7 @@ export async function resetChallengeTeams(params: {
          { transactionClient: tx }
       );
 
-      return { unassignedCount };
+      return { unassignedCount, declinedTeamFormationAnnouncement };
    });
 }
 

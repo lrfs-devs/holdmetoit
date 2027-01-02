@@ -8,6 +8,9 @@ export type AnnouncementStatusValue = "PENDING" | "SENT" | "FAILED" | "SKIPPED";
 
 export const TEAM_FORMATION_ACCEPTANCE_COOLDOWN_SECONDS = 60;
 
+/** Marker stored on a skipped team-formation row after an admin declines it. */
+export const TEAM_FORMATION_DECLINED_REASON = "Declined by admin";
+
 export interface AnnouncementTemplateView {
    id: string;
    kind: AnnouncementKindValue;
@@ -40,6 +43,7 @@ export interface AnnouncementOutboxRowView {
    id: string;
    kind: AnnouncementKindValue;
    challengeId: string | null;
+   challengeTitle: string | null;
    channelId: string;
    status: AnnouncementStatusValue;
    attempts: number;

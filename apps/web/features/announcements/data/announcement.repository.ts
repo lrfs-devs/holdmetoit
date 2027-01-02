@@ -16,6 +16,7 @@ import {
    sendChannelMessage,
 } from "@holdmetoit/discord";
 import { getDefaultAnnouncementTemplate } from "../domain/announcement-templates";
+import { buildChallengeAnnouncementVars } from "./announcement-vars";
 import {
    isAnnouncementEnabled,
    normalizeAnnouncementFormat,
@@ -28,6 +29,7 @@ import type {
 } from "../domain/announcement.schema";
 import {
    TEAM_FORMATION_ACCEPTANCE_COOLDOWN_SECONDS,
+   TEAM_FORMATION_DECLINED_REASON,
    type AnnouncementAdminView,
    type AnnouncementKindValue,
    type AnnouncementOutboxRowView,
@@ -117,6 +119,25 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
       }),
    ]);
 
+   const outboxRows = outbox;
+   const challengeIds = [
+      ...new Set(
+         outboxRows
+            .map((row) => row.challengeId)
+            .filter((id): id is string => Boolean(id))
+      ),
+   ];
+   const challengeTitleById = new Map<string, string>();
+   if (challengeIds.length > 0) {
+      const challenges = await prisma.challenge.findMany({
+         where: { id: { in: challengeIds } },
+         select: { id: true, title: true },
+      });
+      for (const challenge of challenges) {
+         challengeTitleById.set(challenge.id, challenge.title);
+      }
+   }
+
    return {
       templates: templates.map((row) => toTemplateView(row as TemplateRow)),
       schedule: schedule
@@ -133,10 +154,13 @@ export async function getAnnouncementAdminView(): Promise<AnnouncementAdminView>
          channelId: settings?.announcementChannelId ?? null,
          enabled: settings?.announcementsEnabled ?? true,
       },
-      outbox: outbox.map((row): AnnouncementOutboxRowView => ({
+      outbox: outboxRows.map((row): AnnouncementOutboxRowView => ({
          id: row.id,
          kind: row.kind as AnnouncementKindValue,
          challengeId: row.challengeId,
+         challengeTitle: row.challengeId
+            ? (challengeTitleById.get(row.challengeId) ?? null)
+            : null,
          channelId: row.channelId,
          status: row.status as AnnouncementOutboxRowView["status"],
          attempts: row.attempts,
@@ -509,19 +533,71 @@ export async function saveAnnouncementSetup(
 }
 
 /**
- * Puts a FAILED/SKIPPED row back in the queue for the Tasker dispatcher.
+ * Puts a SENT/FAILED/SKIPPED row back in the queue for the Tasker dispatcher.
+ * Rebuilds the payload and channel from the current template and challenge
+ * variables, and resets delivery progress so the retry sends the latest copy
+ * from the first message part.
  */
 export async function requeueAnnouncement(
    outboxId: string,
    actor: AnnouncementActor
 ): Promise<boolean> {
+   const row = await prisma.announcementOutbox.findUnique({
+      where: { id: outboxId },
+      select: { status: true, kind: true, challengeId: true, lastError: true },
+   });
+   if (
+      !row ||
+      (row.status !== "SENT" &&
+         row.status !== "FAILED" &&
+         row.status !== "SKIPPED")
+   ) {
+      return false;
+   }
+
+   const isDeclined =
+      row.kind === "TEAM_FORMATION_DONE" &&
+      row.status === "SKIPPED" &&
+      row.lastError === TEAM_FORMATION_DECLINED_REASON;
+   const kind = row.kind as AnnouncementKindValue;
+   let entry: Awaited<ReturnType<typeof buildOutboxEntry>> = null;
+
+   if (row.challengeId) {
+      const [challenge, vars] = await Promise.all([
+         prisma.challenge.findUnique({
+            where: { id: row.challengeId },
+            select: { format: true },
+         }),
+         buildChallengeAnnouncementVars(row.challengeId, kind),
+      ]);
+      if (!challenge || !vars) return false;
+      entry = await buildOutboxEntry(
+         kind,
+         row.challengeId,
+         vars,
+         challenge.format
+      );
+   } else {
+      entry = await buildOutboxEntry(kind, null, {}, null);
+   }
+
+   if (!entry) return false;
+
+   const resend = row.status === "SENT";
    const result = await prisma.announcementOutbox.updateMany({
-      where: { id: outboxId, status: { in: ["FAILED", "SKIPPED"] } },
+      where: { id: outboxId, status: row.status },
       data: {
          status: "PENDING",
          attempts: 0,
          claimedAt: null,
          lastError: null,
+         acceptReadyAt: null,
+         sentAt: null,
+         messageId: null,
+         sentParts: 0,
+         messageIds: [],
+         channelId: entry.channelId,
+         payload: entry.payload as Prisma.InputJsonValue,
       },
    });
 
@@ -534,8 +610,13 @@ export async function requeueAnnouncement(
          targetEntityId: outboxId,
          targetEntityType: "ANNOUNCEMENT_OUTBOX",
          targetEntityName: "Announcement delivery",
-         newValue: { status: "PENDING" },
-         auditReason: "Admin re-queued a failed announcement",
+         newValue: { status: "PENDING", resend },
+         auditReason:
+            row.status === "SENT"
+               ? "Admin requested a resend of a sent announcement"
+               : isDeclined
+                 ? "Admin re-queued a declined team formation announcement"
+                 : "Admin re-queued a failed announcement",
       });
    }
 
@@ -769,6 +850,7 @@ export async function getPendingTeamFormationAnnouncement(
             challengeId,
             status: "PENDING",
             acceptReadyAt: { not: null },
+            claimedAt: null,
          },
          orderBy: { createdAt: "desc" },
          select: { id: true, acceptReadyAt: true },
@@ -834,14 +916,15 @@ export type AcceptTeamFormationResult =
    | { ok: true }
    | {
         ok: false;
-        code: "NOT_FOUND" | "COOLDOWN_ACTIVE" | "ROSTER_INCOMPLETE";
+        code: "NOT_FOUND" | "ROSTER_INCOMPLETE";
         message: string;
      };
 
 /**
- * Releases a pending team-formation announcement after its cooldown elapsed,
- * re-validating that the roster is still complete. Incomplete/stale rows are
- * removed so the scheduler can enqueue later once the roster is finalized.
+ * Releases a pending team-formation announcement (allowed immediately while
+ * the cooldown is active), re-validating that the roster is still complete.
+ * Incomplete/stale rows are removed so the scheduler can enqueue later once
+ * the roster is finalized.
  */
 export async function acceptPendingTeamFormationAnnouncement(
    challengeId: string
@@ -852,6 +935,7 @@ export async function acceptPendingTeamFormationAnnouncement(
          challengeId,
          status: "PENDING",
          acceptReadyAt: { not: null },
+         claimedAt: null,
       },
       orderBy: { createdAt: "desc" },
       select: { id: true, acceptReadyAt: true },
@@ -861,17 +945,6 @@ export async function acceptPendingTeamFormationAnnouncement(
          ok: false,
          code: "NOT_FOUND",
          message: "No team formation announcement is waiting for acceptance.",
-      };
-   }
-
-   const now = Date.now();
-   const remainingMs = row.acceptReadyAt.getTime() - now;
-   if (remainingMs > 0) {
-      const seconds = Math.ceil(remainingMs / 1000);
-      return {
-         ok: false,
-         code: "COOLDOWN_ACTIVE",
-         message: `Cooldown is still active. Try again in ${seconds}s.`,
       };
    }
 
@@ -898,7 +971,13 @@ export async function acceptPendingTeamFormationAnnouncement(
       !isTeamFormationDone(challenge, participants)
    ) {
       await prisma.announcementOutbox
-         .deleteMany({ where: { id: row.id, acceptReadyAt: { not: null } } })
+         .deleteMany({
+            where: {
+               id: row.id,
+               acceptReadyAt: { not: null },
+               claimedAt: null,
+            },
+         })
          .catch(() => undefined);
       return {
          ok: false,
@@ -909,7 +988,12 @@ export async function acceptPendingTeamFormationAnnouncement(
    }
 
    const updated = await prisma.announcementOutbox.updateMany({
-      where: { id: row.id, status: "PENDING", acceptReadyAt: { not: null } },
+      where: {
+         id: row.id,
+         status: "PENDING",
+         acceptReadyAt: { not: null },
+         claimedAt: null,
+      },
       data: { acceptReadyAt: null },
    });
    if (updated.count === 0) {
@@ -921,4 +1005,30 @@ export async function acceptPendingTeamFormationAnnouncement(
    }
 
    return { ok: true };
+}
+
+/**
+ * Cancels a pending team-formation announcement before delivery. The row is
+ * kept as a SKIPPED tombstone so the dedupe key blocks the scheduler from
+ * re-enqueueing it; team reset clears the tombstone when a fresh formation is
+ * intended.
+ */
+export async function declinePendingTeamFormationAnnouncement(
+   challengeId: string
+): Promise<{ declined: boolean }> {
+   const result = await prisma.announcementOutbox.updateMany({
+      where: {
+         kind: "TEAM_FORMATION_DONE",
+         challengeId,
+         status: "PENDING",
+         acceptReadyAt: { not: null },
+         claimedAt: null,
+      },
+      data: {
+         status: "SKIPPED",
+         lastError: TEAM_FORMATION_DECLINED_REASON,
+         acceptReadyAt: null,
+      },
+   });
+   return { declined: result.count > 0 };
 }

@@ -60,6 +60,7 @@ import {
    updateChallengeAction,
 } from "@/features/challenges/api/challenge-admin.actions";
 import { discardChallengeImageUploadAction } from "@/features/challenges/api/punishment-pfp.actions";
+import { dismissAutoTeamAnnouncementToast } from "@/features/challenges/presentation/auto-team-announcement-toast-state";
 import { ChallengeImageInput } from "@/features/challenges/presentation/challenge-image-input";
 import { ChallengeDescriptionEditor } from "@/features/challenges/presentation/challenge-description-editor";
 import {
@@ -661,6 +662,7 @@ export function ChallengeManageTab({
             return;
          }
 
+         dismissAutoTeamAnnouncementToast(challenge.id);
          setParticipantTeamMap((previous) => {
             const next = { ...previous };
             for (const participant of challenge.standings) {

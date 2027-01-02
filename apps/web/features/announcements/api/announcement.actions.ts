@@ -336,7 +336,8 @@ export async function requeueAnnouncementAction(
          return {
             ok: false,
             code: "NOT_REQUEUEABLE",
-            message: "Only failed or skipped announcements can be re-queued.",
+            message:
+               "Only sent, failed, or skipped announcements can be retried, and the template must be enabled with a destination channel.",
          };
       }
 

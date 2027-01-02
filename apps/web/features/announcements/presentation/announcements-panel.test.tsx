@@ -85,6 +85,7 @@ const view: AnnouncementAdminView = {
          id: "out-1",
          kind: "CHALLENGE_CREATED",
          challengeId: "chal-1",
+         challengeTitle: "First Challenge",
          channelId: "1503063279423979551",
          status: "FAILED",
          attempts: 3,
@@ -99,6 +100,7 @@ const view: AnnouncementAdminView = {
          id: "out-2",
          kind: "TEAM_FORMATION_DONE",
          challengeId: "chal-2",
+         challengeTitle: "Second Challenge",
          channelId: "1503063279423979551",
          status: "PENDING",
          attempts: 0,
@@ -108,6 +110,36 @@ const view: AnnouncementAdminView = {
          messageId: null,
          createdAt: "2027-01-01T00:00:00.000Z",
          acceptReadyAt: "2027-01-01T00:01:00.000Z",
+      },
+      {
+         id: "out-3",
+         kind: "CHALLENGE_STARTED",
+         challengeId: "chal-3",
+         challengeTitle: "Third Challenge",
+         channelId: "1503063279423979551",
+         status: "SENT",
+         attempts: 1,
+         lastError: null,
+         dedupeKey: "started:chal-3",
+         sentAt: "2027-01-02T10:00:05.000Z",
+         messageId: "discord-message-3",
+         createdAt: "2027-01-02T10:00:00.000Z",
+         acceptReadyAt: null,
+      },
+      {
+         id: "out-4",
+         kind: "TEAM_FORMATION_DONE",
+         challengeId: "chal-4",
+         challengeTitle: "Fourth Challenge",
+         channelId: "1503063279423979551",
+         status: "SKIPPED",
+         attempts: 0,
+         lastError: "Declined by admin",
+         dedupeKey: "teamformed:chal-4",
+         sentAt: null,
+         messageId: null,
+         createdAt: "2027-01-02T11:00:00.000Z",
+         acceptReadyAt: null,
       },
    ],
    settings: { channelId: "1503063279423979551", enabled: true },
@@ -383,22 +415,42 @@ describe("AnnouncementsPanel", () => {
       });
    });
 
-   it("shows human delivery history with a labelled retry action", async () => {
+   it("shows event names and retry buttons for sent and failed delivery history rows", async () => {
       renderPanel();
       fireEvent.click(screen.getByRole("tab", { name: "Delivery history" }));
 
+      expect(screen.getByText("First Challenge")).toBeTruthy();
+      expect(screen.getByText("Third Challenge")).toBeTruthy();
+      expect(screen.getByText("Fourth Challenge")).toBeTruthy();
       expect(screen.getByText("Needs attention")).toBeTruthy();
       expect(screen.getByText("Awaiting acceptance")).toBeTruthy();
+      expect(screen.getByText("Sent")).toBeTruthy();
+      expect(screen.getByText("Declined")).toBeTruthy();
       expect(
          screen.getByText(
             "Discord temporarily rejected the message. Try again."
          )
       ).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(3);
+      expect(screen.queryByTestId("retry-announcement-out-2")).toBeNull();
+      expect(screen.getByTestId("retry-announcement-out-4")).toBeTruthy();
 
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      fireEvent.click(screen.getByTestId("retry-announcement-out-1"));
       await waitFor(() => {
          expect(mocks.actions.requeueAnnouncementAction).toHaveBeenCalledWith({
             outboxId: "out-1",
+         });
+      });
+      fireEvent.click(screen.getByTestId("retry-announcement-out-3"));
+      await waitFor(() => {
+         expect(mocks.actions.requeueAnnouncementAction).toHaveBeenCalledWith({
+            outboxId: "out-3",
+         });
+      });
+      fireEvent.click(screen.getByTestId("retry-announcement-out-4"));
+      await waitFor(() => {
+         expect(mocks.actions.requeueAnnouncementAction).toHaveBeenCalledWith({
+            outboxId: "out-4",
          });
       });
       expect(mocks.toast.success).toHaveBeenCalledWith(

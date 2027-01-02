@@ -15,6 +15,7 @@ import type {
    AnnouncementGuildOptions,
    AnnouncementOutboxRowView,
 } from "../domain/announcement.types";
+import { TEAM_FORMATION_DECLINED_REASON } from "../domain/announcement.types";
 
 function StatusIcon({ icon }: { icon: "check" | "clock" | "alert" }) {
    if (icon === "check") {
@@ -69,21 +70,32 @@ export function DeliveryHistoryPanel({
                <ul className="mt-4 divide-y divide-border-default">
                   {outbox.map((row) => {
                      const event = getAnnouncementEventDisplay(row.kind);
+                     const declined =
+                        row.kind === "TEAM_FORMATION_DONE" &&
+                        row.status === "SKIPPED" &&
+                        row.lastError === TEAM_FORMATION_DECLINED_REASON;
                      const awaitingAcceptance =
                         row.status === "PENDING" && row.acceptReadyAt !== null;
-                     const status = awaitingAcceptance
+                     const status = declined
                         ? {
-                             label: "Awaiting acceptance",
+                             label: "Declined",
                              tone: "neutral" as const,
                              icon: "clock" as const,
                           }
-                        : getAnnouncementStatusDisplay(row.status);
-                     const errorText = friendlyDeliveryError(
-                        row.status,
-                        row.lastError
-                     );
+                        : awaitingAcceptance
+                          ? {
+                               label: "Awaiting acceptance",
+                               tone: "neutral" as const,
+                               icon: "clock" as const,
+                            }
+                          : getAnnouncementStatusDisplay(row.status);
+                     const errorText = declined
+                        ? null
+                        : friendlyDeliveryError(row.status, row.lastError);
                      const canRetry =
-                        row.status === "FAILED" || row.status === "SKIPPED";
+                        row.status === "SENT" ||
+                        row.status === "FAILED" ||
+                        row.status === "SKIPPED";
                      const busy = busyId === row.id;
 
                      return (
@@ -93,8 +105,13 @@ export function DeliveryHistoryPanel({
                         >
                            <div className="min-w-0">
                               <p className="text-sm font-medium text-text-primary">
-                                 {event.label}
+                                 {row.challengeTitle ?? event.label}
                               </p>
+                              {row.challengeTitle ? (
+                                 <p className="mt-0.5 text-xs font-medium text-text-secondary">
+                                    {event.label}
+                                 </p>
+                              ) : null}
                               <p className="mt-1 text-sm leading-relaxed text-text-muted">
                                  {channelDisplayName(
                                     row.channelId,
@@ -132,6 +149,7 @@ export function DeliveryHistoryPanel({
                                        type="button"
                                        variant="outline"
                                        size="sm"
+                                       data-testid={`retry-announcement-${row.id}`}
                                        disabled={busy}
                                        onClick={() => onRequeue(row.id)}
                                        className="min-h-11 sm:min-h-9"
@@ -140,7 +158,7 @@ export function DeliveryHistoryPanel({
                                           aria-hidden="true"
                                           className="h-3.5 w-3.5"
                                        />
-                                       {busy ? "Re-queueing…" : "Try again"}
+                                       {busy ? "Retrying…" : "Retry"}
                                     </Button>
                                     <details className="w-full max-w-xs text-xs text-text-muted sm:text-right">
                                        <summary className="flex min-h-8 cursor-pointer items-center text-xs text-text-muted sm:justify-end">

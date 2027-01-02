@@ -224,28 +224,37 @@ export function dedupeKeyFor(kind, challengeId) {
    return `${prefix}:${challengeId}`;
 }
 
+function isMilestoneAfterChallengeCreation(challenge, milestoneMs) {
+   if (!challenge?.createdAt) return true;
+   const createdAtMs = new Date(challenge.createdAt).getTime();
+   if (!Number.isFinite(createdAtMs)) return true;
+   return milestoneMs > createdAtMs;
+}
+
 /**
  * Pure: is the started announcement due for this challenge?
- * Fires once startAt (+ startedOffsetSec) has passed.
+ * Fires once startAt (+ startedOffsetSec) has passed, but never when the
+ * scheduled start predates the challenge itself (e.g. default-rounded
+ * start time at creation).
  */
 export function isStartedDue(challenge, schedule, now) {
    if (!challenge?.startAt) return false;
    const offsetMs = normalizeOffset(schedule?.startedOffsetSec, 0);
-   return (
-      new Date(now).getTime() >=
-      new Date(challenge.startAt).getTime() + offsetMs
-   );
+   const startedAtMs = new Date(challenge.startAt).getTime() + offsetMs;
+   if (!isMilestoneAfterChallengeCreation(challenge, startedAtMs)) return false;
+   return new Date(now).getTime() >= startedAtMs;
 }
 
 /**
- * Pure: is the ended announcement due? Fires once endAt (+ endedOffsetSec) passed.
+ * Pure: is the ended announcement due? Fires once endAt (+ endedOffsetSec)
+ * has passed, but never when the scheduled end predates the challenge itself.
  */
 export function isEndedDue(challenge, schedule, now) {
    if (!challenge?.endAt) return false;
    const offsetMs = normalizeOffset(schedule?.endedOffsetSec, 0);
-   return (
-      new Date(now).getTime() >= new Date(challenge.endAt).getTime() + offsetMs
-   );
+   const endedAtMs = new Date(challenge.endAt).getTime() + offsetMs;
+   if (!isMilestoneAfterChallengeCreation(challenge, endedAtMs)) return false;
+   return new Date(now).getTime() >= endedAtMs;
 }
 
 /**

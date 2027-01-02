@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
    acceptTeamFormationAnnouncementAction,
    applyAutoTeamPresetAction,
+   declineTeamFormationAnnouncementAction,
    getAutoTeamPresetsAction,
 } from "@/features/challenges/api/auto-team.actions";
 import * as requireAdminModule from "@/features/auth/api/require-admin";
@@ -47,6 +48,7 @@ vi.mock("@/features/challenges/data/auto-team.repository", () => ({
 vi.mock("@/features/announcements/data/announcement.repository", () => ({
    acceptPendingTeamFormationAnnouncement: vi.fn(),
    createPendingTeamFormationAnnouncement: vi.fn(),
+   declinePendingTeamFormationAnnouncement: vi.fn(),
    getPendingTeamFormationAnnouncement: vi.fn(),
 }));
 
@@ -109,6 +111,12 @@ describe("auto team actions", () => {
       vi.mocked(
          announcementRepo.createPendingTeamFormationAnnouncement
       ).mockResolvedValue(PENDING_ANNOUNCEMENT);
+      vi.mocked(
+         announcementRepo.acceptPendingTeamFormationAnnouncement
+      ).mockResolvedValue({ ok: true });
+      vi.mocked(
+         announcementRepo.declinePendingTeamFormationAnnouncement
+      ).mockResolvedValue({ declined: true });
    });
 
    describe("getAutoTeamPresetsAction", () => {
@@ -314,13 +322,14 @@ describe("auto team actions", () => {
          expect(revalidatePath).toHaveBeenCalledWith("/admin/announcements");
       });
 
-      it("passes through cooldown and roster errors", async () => {
+      it("passes through roster errors", async () => {
          vi.mocked(
             announcementRepo.acceptPendingTeamFormationAnnouncement
          ).mockResolvedValue({
             ok: false,
-            code: "COOLDOWN_ACTIVE",
-            message: "Cooldown is still active. Try again in 5s.",
+            code: "ROSTER_INCOMPLETE",
+            message:
+               "Team roster changed; team formation is not complete anymore.",
          });
 
          const result = await acceptTeamFormationAnnouncementAction({
@@ -329,8 +338,9 @@ describe("auto team actions", () => {
 
          expect(result).toEqual({
             ok: false,
-            code: "COOLDOWN_ACTIVE",
-            message: "Cooldown is still active. Try again in 5s.",
+            code: "ROSTER_INCOMPLETE",
+            message:
+               "Team roster changed; team formation is not complete anymore.",
          });
       });
 
@@ -370,6 +380,63 @@ describe("auto team actions", () => {
          });
 
          expect(result).toMatchObject({ ok: false, code: "ACCEPT_FAILED" });
+      });
+   });
+
+   describe("declineTeamFormationAnnouncementAction", () => {
+      it("declines the pending announcement and revalidates pages", async () => {
+         vi.mocked(
+            announcementRepo.declinePendingTeamFormationAnnouncement
+         ).mockResolvedValue({ declined: true });
+
+         const result = await declineTeamFormationAnnouncementAction({
+            challengeId: "chal-1",
+         });
+
+         expect(result).toEqual({ ok: true });
+         expect(
+            announcementRepo.declinePendingTeamFormationAnnouncement
+         ).toHaveBeenCalledWith("chal-1");
+         expect(revalidatePath).toHaveBeenCalledWith("/challenge/chal-1");
+         expect(revalidatePath).toHaveBeenCalledWith("/admin/announcements");
+      });
+
+      it("rejects invalid input before declining", async () => {
+         const result = await declineTeamFormationAnnouncementAction({
+            challengeId: "",
+         });
+
+         expect(result).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+         expect(
+            announcementRepo.declinePendingTeamFormationAnnouncement
+         ).not.toHaveBeenCalled();
+      });
+
+      it("requires admin access", async () => {
+         vi.mocked(requireAdminModule.requireAdminUser).mockRejectedValue(
+            new requireAdminModule.AdminAccessError("forbidden")
+         );
+
+         const result = await declineTeamFormationAnnouncementAction({
+            challengeId: "chal-1",
+         });
+
+         expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
+         expect(
+            announcementRepo.declinePendingTeamFormationAnnouncement
+         ).not.toHaveBeenCalled();
+      });
+
+      it("maps unexpected repository failures", async () => {
+         vi.mocked(
+            announcementRepo.declinePendingTeamFormationAnnouncement
+         ).mockRejectedValue(new Error("db down"));
+
+         const result = await declineTeamFormationAnnouncementAction({
+            challengeId: "chal-1",
+         });
+
+         expect(result).toMatchObject({ ok: false, code: "DECLINE_FAILED" });
       });
    });
 });

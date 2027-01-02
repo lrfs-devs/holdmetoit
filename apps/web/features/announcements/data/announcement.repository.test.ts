@@ -29,25 +29,32 @@ const mocks = vi.hoisted(() => {
             callback(tx)
          ),
          announcementTemplate: { findMany: vi.fn() },
+         announcementSchedule: { findUnique: vi.fn() },
          announcementOutbox: {
             create: vi.fn(),
             createMany: vi.fn(),
             findFirst: vi.fn(),
+            findMany: vi.fn(),
+            findUnique: vi.fn(),
             updateMany: vi.fn(),
             deleteMany: vi.fn(),
          },
          yptCronSettings: { findUnique: vi.fn() },
-         challenge: { findUnique: vi.fn() },
+         challenge: { findUnique: vi.fn(), findMany: vi.fn() },
          challengeParticipant: { findMany: vi.fn() },
       },
       recordAuditEvent: vi.fn(),
       resetYptSettingsCache: vi.fn(),
       openDirectMessageChannel: vi.fn(),
       sendChannelMessage: vi.fn(),
+      buildChallengeAnnouncementVars: vi.fn(),
    };
 });
 
 vi.mock("@/core/db", () => ({ prisma: mocks.prisma }));
+vi.mock("@/features/announcements/data/announcement-vars", () => ({
+   buildChallengeAnnouncementVars: mocks.buildChallengeAnnouncementVars,
+}));
 vi.mock("@/features/audit/data/audit-log.repository", () => ({
    recordAuditEvent: mocks.recordAuditEvent,
 }));
@@ -66,7 +73,10 @@ vi.mock("@holdmetoit/discord", async (importOriginal) => {
 import {
    acceptPendingTeamFormationAnnouncement,
    createPendingTeamFormationAnnouncement,
+   declinePendingTeamFormationAnnouncement,
+   getAnnouncementAdminView,
    getPendingTeamFormationAnnouncement,
+   requeueAnnouncement,
    saveAnnouncementSchedule,
    saveAnnouncementSetup,
    saveAnnouncementTemplate,
@@ -474,6 +484,7 @@ describe("pending team formation announcements", () => {
                challengeId: "chal-1",
                status: "PENDING",
                acceptReadyAt: { not: null },
+               claimedAt: null,
             }),
          })
       );
@@ -493,16 +504,37 @@ describe("pending team formation announcements", () => {
       ).resolves.toMatchObject({ ok: false, code: "NOT_FOUND" });
    });
 
-   it("rejects accepting while the cooldown is still active", async () => {
+   it("accepts immediately while the cooldown is still active", async () => {
       mocks.prisma.announcementOutbox.findFirst.mockResolvedValue({
          id: "out-1",
          acceptReadyAt: new Date(Date.now() + 5_000),
       });
+      mocks.prisma.challenge.findUnique.mockResolvedValue({
+         id: "chal-1",
+         format: "TEAM_VS_TEAM",
+         isDeleted: false,
+         resultsLockedAt: null,
+      });
+      mocks.prisma.challengeParticipant.findMany.mockResolvedValue([
+         { teamId: "team-1" },
+         { teamId: "team-2" },
+      ]);
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 1,
+      });
 
       const result = await acceptPendingTeamFormationAnnouncement("chal-1");
 
-      expect(result).toMatchObject({ ok: false, code: "COOLDOWN_ACTIVE" });
-      expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
+      expect(result).toEqual({ ok: true });
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: {
+            id: "out-1",
+            status: "PENDING",
+            acceptReadyAt: { not: null },
+            claimedAt: null,
+         },
+         data: { acceptReadyAt: null },
+      });
    });
 
    it("removes the pending row when the roster is no longer complete", async () => {
@@ -531,7 +563,11 @@ describe("pending team formation announcements", () => {
          code: "ROSTER_INCOMPLETE",
       });
       expect(mocks.prisma.announcementOutbox.deleteMany).toHaveBeenCalledWith({
-         where: { id: "out-1", acceptReadyAt: { not: null } },
+         where: {
+            id: "out-1",
+            acceptReadyAt: { not: null },
+            claimedAt: null,
+         },
       });
       expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
    });
@@ -563,8 +599,253 @@ describe("pending team formation announcements", () => {
             id: "out-1",
             status: "PENDING",
             acceptReadyAt: { not: null },
+            claimedAt: null,
          },
          data: { acceptReadyAt: null },
       });
+   });
+
+   it("declines by keeping a skipped tombstone row that holds the dedupe key", async () => {
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 1,
+      });
+
+      const result = await declinePendingTeamFormationAnnouncement("chal-1");
+
+      expect(result).toEqual({ declined: true });
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: {
+            kind: "TEAM_FORMATION_DONE",
+            challengeId: "chal-1",
+            status: "PENDING",
+            acceptReadyAt: { not: null },
+            claimedAt: null,
+         },
+         data: {
+            status: "SKIPPED",
+            lastError: "Declined by admin",
+            acceptReadyAt: null,
+         },
+      });
+      expect(mocks.prisma.announcementOutbox.deleteMany).not.toHaveBeenCalled();
+   });
+
+   it("returns declined false when no pending row exists", async () => {
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 0,
+      });
+
+      await expect(
+         declinePendingTeamFormationAnnouncement("chal-1")
+      ).resolves.toEqual({ declined: false });
+   });
+});
+
+describe("admin announcement view and retry", () => {
+   const updatedTemplate = {
+      id: "tpl-1",
+      kind: "CHALLENGE_CREATED",
+      format: null,
+      challengeId: null,
+      enabled: true,
+      channelId: "1503063279423979551",
+      title: "Updated {CHALLENGE_NAME}",
+      body: "Updated body copy",
+      color: null,
+      updatedAt: new Date("2027-01-02T11:55:11.000Z"),
+   };
+
+   function mockRequeueRebuild(status: "SENT" | "FAILED" | "SKIPPED") {
+      mocks.prisma.announcementOutbox.findUnique.mockResolvedValue({
+         status,
+         kind: "CHALLENGE_CREATED",
+         challengeId: "chal-1",
+      });
+      mocks.prisma.challenge.findUnique.mockResolvedValue({
+         format: "TEAM_VS_TEAM",
+      });
+      mocks.buildChallengeAnnouncementVars.mockResolvedValue({
+         CHALLENGE_NAME: "Winter Grind",
+      });
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([
+         updatedTemplate,
+      ]);
+      mocks.prisma.yptCronSettings.findUnique.mockResolvedValue(null);
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 1,
+      });
+   }
+
+   it("includes challenge titles for outbox rows", async () => {
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([]);
+      mocks.prisma.announcementSchedule.findUnique.mockResolvedValue(null);
+      mocks.prisma.yptCronSettings.findUnique.mockResolvedValue(null);
+      mocks.prisma.announcementOutbox.findMany.mockResolvedValue([
+         {
+            id: "out-1",
+            kind: "CHALLENGE_CREATED",
+            challengeId: "chal-1",
+            channelId: "c1",
+            status: "SENT",
+            attempts: 1,
+            lastError: null,
+            dedupeKey: "created:chal-1",
+            sentAt: new Date("2027-01-02T10:00:05.000Z"),
+            messageId: "m1",
+            createdAt: new Date("2027-01-02T10:00:00.000Z"),
+            acceptReadyAt: null,
+         },
+      ]);
+      mocks.prisma.challenge.findMany.mockResolvedValue([
+         { id: "chal-1", title: "Winter Grind" },
+      ]);
+
+      const view = await getAnnouncementAdminView();
+
+      expect(view.outbox[0]?.challengeTitle).toBe("Winter Grind");
+      expect(mocks.prisma.challenge.findMany).toHaveBeenCalledWith({
+         where: { id: { in: ["chal-1"] } },
+         select: { id: true, title: true },
+      });
+   });
+
+   it("rebuilds the payload from the current template and resets delivery progress on retry", async () => {
+      mockRequeueRebuild("SENT");
+
+      await expect(requeueAnnouncement("out-1", actor)).resolves.toBe(true);
+
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: { id: "out-1", status: "SENT" },
+         data: {
+            status: "PENDING",
+            attempts: 0,
+            claimedAt: null,
+            lastError: null,
+            acceptReadyAt: null,
+            sentAt: null,
+            messageId: null,
+            sentParts: 0,
+            messageIds: [],
+            channelId: "1503063279423979551",
+            payload: {
+               version: 1,
+               kind: "CHALLENGE_CREATED",
+               title: "Updated Winter Grind",
+               description: "Updated body copy",
+            },
+         },
+      });
+      expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
+         expect.objectContaining({
+            actionType: "ANNOUNCEMENT_REQUEUED",
+            newValue: { status: "PENDING", resend: true },
+            auditReason: "Admin requested a resend of a sent announcement",
+         })
+      );
+   });
+
+   it("rebuilds the payload and resets progress when retrying a FAILED row", async () => {
+      mockRequeueRebuild("FAILED");
+
+      await expect(requeueAnnouncement("out-2", actor)).resolves.toBe(true);
+
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: { id: "out-2", status: "FAILED" },
+         data: {
+            status: "PENDING",
+            attempts: 0,
+            claimedAt: null,
+            lastError: null,
+            acceptReadyAt: null,
+            sentAt: null,
+            messageId: null,
+            sentParts: 0,
+            messageIds: [],
+            channelId: "1503063279423979551",
+            payload: {
+               version: 1,
+               kind: "CHALLENGE_CREATED",
+               title: "Updated Winter Grind",
+               description: "Updated body copy",
+            },
+         },
+      });
+   });
+
+   it("rejects retrying when the template is disabled or has no channel", async () => {
+      mockRequeueRebuild("SENT");
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([
+         { ...updatedTemplate, enabled: false },
+      ]);
+
+      await expect(requeueAnnouncement("out-1", actor)).resolves.toBe(false);
+      expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
+   });
+
+   it("rejects retrying a PENDING row", async () => {
+      mocks.prisma.announcementOutbox.findUnique.mockResolvedValue({
+         status: "PENDING",
+      });
+
+      await expect(requeueAnnouncement("out-3", actor)).resolves.toBe(false);
+      expect(mocks.prisma.announcementOutbox.updateMany).not.toHaveBeenCalled();
+   });
+
+   it("allows retrying a declined team-formation tombstone", async () => {
+      mocks.prisma.announcementOutbox.findUnique.mockResolvedValue({
+         status: "SKIPPED",
+         kind: "TEAM_FORMATION_DONE",
+         challengeId: "chal-1",
+         lastError: "Declined by admin",
+      });
+      mocks.prisma.challenge.findUnique.mockResolvedValue({
+         format: "TEAM_VS_TEAM",
+      });
+      mocks.buildChallengeAnnouncementVars.mockResolvedValue({
+         CHALLENGE_NAME: "Winter Grind",
+      });
+      mocks.prisma.announcementTemplate.findMany.mockResolvedValue([
+         {
+            ...updatedTemplate,
+            kind: "TEAM_FORMATION_DONE",
+            title: "Teams formed for {CHALLENGE_NAME}",
+            body: "Roster ready",
+         },
+      ]);
+      mocks.prisma.yptCronSettings.findUnique.mockResolvedValue(null);
+      mocks.prisma.announcementOutbox.updateMany.mockResolvedValue({
+         count: 1,
+      });
+
+      await expect(requeueAnnouncement("out-4", actor)).resolves.toBe(true);
+
+      expect(mocks.prisma.announcementOutbox.updateMany).toHaveBeenCalledWith({
+         where: { id: "out-4", status: "SKIPPED" },
+         data: {
+            status: "PENDING",
+            attempts: 0,
+            claimedAt: null,
+            lastError: null,
+            acceptReadyAt: null,
+            sentAt: null,
+            messageId: null,
+            sentParts: 0,
+            messageIds: [],
+            channelId: "1503063279423979551",
+            payload: {
+               version: 1,
+               kind: "TEAM_FORMATION_DONE",
+               title: "Teams formed for Winter Grind",
+               description: "Roster ready",
+            },
+         },
+      });
+      expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
+         expect.objectContaining({
+            actionType: "ANNOUNCEMENT_REQUEUED",
+            auditReason:
+               "Admin re-queued a declined team formation announcement",
+         })
+      );
    });
 });

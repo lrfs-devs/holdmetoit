@@ -632,10 +632,29 @@
       animation: shy-blink 5s infinite 3s;
    }
 
+   @keyframes auto-team-toast-slide-in {
+      from {
+         opacity: 0;
+         transform: translateX(-24px);
+      }
+      to {
+         opacity: 1;
+         transform: translateX(0);
+      }
+   }
+
+   .auto-team-announcement-toast-card {
+      animation: auto-team-toast-slide-in 220ms ease-out both;
+   }
+
    @media (prefers-reduced-motion: reduce) {
       .animate-shy-nudge,
       .animate-shy-blink {
          animation: none !important;
+      }
+
+      .auto-team-announcement-toast-card {
+         animation: none;
       }
    }
 }

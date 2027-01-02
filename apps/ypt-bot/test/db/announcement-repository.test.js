@@ -27,8 +27,14 @@ function createLoggerStub() {
    };
 }
 
-function createDb({ templates = [], candidates = [], participants = [] } = {}) {
+function createDb({
+   templates = [],
+   candidates = [],
+   participants = [],
+   existingOutbox = [],
+} = {}) {
    const state = { enqueued: [] };
+   const allOutbox = () => [...existingOutbox, ...state.enqueued];
 
    return {
       state,
@@ -45,14 +51,13 @@ function createDb({ templates = [], candidates = [], participants = [] } = {}) {
       announcementOutbox: {
          async findMany(args) {
             const keys = args?.where?.dedupeKey?.in ?? [];
-            return state.enqueued
+            return allOutbox()
                .filter((row) => keys.includes(row.dedupeKey))
                .map((row) => ({ dedupeKey: row.dedupeKey }));
          },
          async createMany(args) {
             const fresh = args.data.filter(
-               (row) =>
-                  !state.enqueued.some((e) => e.dedupeKey === row.dedupeKey)
+               (row) => !allOutbox().some((e) => e.dedupeKey === row.dedupeKey)
             );
             state.enqueued.push(...fresh);
             return { count: fresh.length };
@@ -183,11 +188,34 @@ describe("due checks", () => {
       );
    });
 
+   it("does not start when the start predates challenge creation", () => {
+      const createdAfterStart = {
+         ...challenge,
+         createdAt: new Date("2026-12-09T12:00:00.000Z"),
+      };
+      assert.equal(isStartedDue(createdAfterStart, null, new Date(now)), false);
+   });
+
    it("ends due only after endAt", () => {
       assert.equal(isEndedDue(challenge, null, now), false);
       assert.equal(
          isEndedDue(challenge, null, new Date("2026-12-16T10:00:01.000Z")),
          true
+      );
+   });
+
+   it("does not end when the end predates challenge creation", () => {
+      const createdAfterEnd = {
+         ...challenge,
+         createdAt: new Date("2026-12-16T12:00:00.000Z"),
+      };
+      assert.equal(
+         isEndedDue(
+            createdAfterEnd,
+            null,
+            new Date("2026-12-16T12:00:01.000Z")
+         ),
+         false
       );
    });
 
@@ -467,5 +495,77 @@ describe("runAnnouncementTick", () => {
       );
       assert.ok(created);
       assert.equal(created.channelId, "999999999999999999");
+   });
+
+   it("enqueues only CHALLENGE_CREATED when a challenge is created after its start time", async () => {
+      const justCreated = {
+         id: "c3",
+         title: "Just Created",
+         format: "TEAM_VS_TEAM",
+         createdAt: new Date("2027-01-02T10:00:01.000Z"),
+         startAt: new Date("2027-01-02T09:30:00.000Z"),
+         endAt: new Date("2027-01-09T09:30:00.000Z"),
+      };
+      const db = createDb({
+         templates: [
+            template("CHALLENGE_CREATED"),
+            template("CHALLENGE_STARTED"),
+            template("CHALLENGE_ENDED"),
+            template("TEAM_FORMATION_DONE"),
+         ],
+         candidates: [justCreated],
+      });
+      const log = createLoggerStub();
+
+      const result = await runAnnouncementTick({
+         now: new Date("2027-01-02T10:00:03.000Z"),
+         settings: {
+            announcementsEnabled: true,
+            announcementChannelId: "111111111111111111",
+         },
+         deps: { db, log },
+      });
+
+      assert.equal(result.enqueued, 1);
+      assert.deepEqual(
+         db.state.enqueued.map((entry) => entry.kind),
+         ["CHALLENGE_CREATED"]
+      );
+   });
+
+   it("does not re-enqueue a declined team formation announcement", async () => {
+      const db = createDb({
+         templates: [
+            template("CHALLENGE_CREATED"),
+            template("CHALLENGE_STARTED"),
+            template("CHALLENGE_ENDED"),
+            template("TEAM_FORMATION_DONE"),
+         ],
+         candidates: [challenge],
+         participants: [{ teamId: "t1", isWithdrawn: false }],
+         existingOutbox: [
+            { dedupeKey: "created:c1" },
+            { dedupeKey: "started:c1" },
+            { dedupeKey: "ended:c1" },
+            {
+               dedupeKey: "teamformed:c1",
+               status: "SKIPPED",
+               lastError: "Declined by admin",
+            },
+         ],
+      });
+      const log = createLoggerStub();
+
+      const result = await runAnnouncementTick({
+         now,
+         settings: {
+            announcementsEnabled: true,
+            announcementChannelId: "111111111111111111",
+         },
+         deps: { db, log },
+      });
+
+      assert.equal(result.enqueued, 0);
+      assert.equal(db.state.enqueued.length, 0);
    });
 });
